@@ -34,6 +34,7 @@ import NumberField from '@/components/NumberField.jsx';
 import AttachmentList from './Attachments.jsx';
 import { Callout, CopyIcon, Field, FormModal, StatusPill, blockedProps } from './components.jsx';
 import TermBreakdown from './TermBreakdown.jsx';
+import GoodsPlanFields, { fullGoodsPlan, validGoodsPlan } from './GoodsPlanFields.jsx';
 import { periodOptions, personLabel, TODAY } from './data.js';
 import { logEntry, receiptKind, signApproval } from './permissions.js';
 import { snapshotTerm, termFields } from './paymentTerms.js';
@@ -164,16 +165,19 @@ function buildTerm(f, spec) {
 export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   // Permintaan yang isinya jasa semua jadi SPK, jadi termin bayarnya pakai katalog jasa.
   const isJasa = poAllJasa(fppbj);
+  const hasJasa = fppbj.items.some((i) => i.kind === 'jasa');
+  const hasBarang = fppbj.items.some((i) => i.kind !== 'jasa');
   // Katalog syarat pembayaran datang dari Pengaturan, bukan daftar tetap di kode.
   // Hanya termin aktif yang berlaku untuk jenis permintaan ini yang ditawarkan.
   const termCatalog = (pb.paymentTerms ?? []).filter(
-    (t) => t.active !== false && (t.scope === 'both' || t.scope === (isJasa ? 'jasa' : 'barang')),
+    (t) => t.active !== false && (t.scope === 'both' || (!(hasJasa && hasBarang) && t.scope === (isJasa ? 'jasa' : 'barang'))),
   );
   const defaultTerm = termCatalog.find((t) => t.id === editing?.term?.type) ?? termCatalog[0] ?? null;
   const d0 = defaultTerm?.defaults ?? {};
 
   // Mode ubah: formulir terisi dari penawaran yang sudah ada.
   const [vendorId, setVendorId] = useState(editing?.vendorId ?? null);
+  const [deliveryPlan, setDeliveryPlan] = useState(() => editing?.deliveryPlan ?? fullGoodsPlan(fppbj.items));
   const [f, setF] = useState(() => ({
     no: editing?.no ?? '',
     validUntil: editing?.validUntil ?? addDays(TODAY, 14),
@@ -215,7 +219,8 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const setLine = (id, p) => { setSub(true); setLines((l) => ({ ...l, [id]: { ...l[id], ...p } })); };
 
   // Spesifikasi termin yang sedang dipilih; `fields` menentukan isian tambahan yang wajib.
-  const spec = termCatalog.find((t) => t.id === f.termType) ?? defaultTerm;
+  const selectedSpec = termCatalog.find((t) => t.id === f.termType) ?? defaultTerm;
+  const spec = selectedSpec ? { ...selectedSpec, ...(!hasJasa && { scope: 'barang', split: 'receipt' }), ...(hasBarang && { dpOutOfSchedule: false }) } : null;
   const needs = (key) => termFields(spec).includes(key);
   // Ganti termin = pakai nilai awal termin yang baru, supaya definisi di Pengaturan terasa.
   const pickTerm = (id) => {
@@ -249,14 +254,16 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const shipRp = Math.max(0, Number(f.shipping) || 0);
   const quoteNet = quoteGross - discRp + shipRp;
   // Termin dibagi dari nilai yang benar-benar ditagih vendor, jadi sesudah diskon dan ongkir.
-  const base = scheduleBase(quoteNet, buildTerm(f, spec));
+  const jasaGross = fppbj.items.filter((i) => i.kind === 'jasa').reduce((n, i) => n + i.qty * (lines[i.id]?.price || 0), 0);
+  const scheduleNet = hasBarang ? (quoteGross > 0 ? (quoteGross - discRp) * jasaGross / quoteGross : 0) : quoteNet;
+  const base = scheduleBase(scheduleNet, buildTerm(f, spec));
   // Pratinjau jadwal tagihan: persen termin dari nilai penawaran, lalu tiap faktur termin
   // dipotong DP (sebanding) dan retensi. Yang dibaca pengguna adalah kolom "Dibayar", supaya
   // jelas bahwa DP + seluruh termin + retensi tetap berjumlah nilai penawaran, bukan lebih.
   const dpOut = scheduleExcludesDp(buildTerm(f, spec));
   const dpPctNow = needs('dp') ? Number(f.dpPct) || 0 : 0;
   const retPctNow = needs('retention') ? Number(f.retentionPct) || 0 : 0;
-  const dpRp = dpPctNow > 0 ? Math.round((quoteNet * dpPctNow) / 100) : 0;
+  const dpRp = dpPctNow > 0 ? Math.round((scheduleNet * dpPctNow) / 100) : 0;
   // Termin terakhir menyerap sisa pembulatan (nilai dan potongan DP) bila bobotnya pas 100%.
   const exact = Math.abs(pctSum - 100) <= 0.05;
   const rawVals = pcts.map((p) => Math.round((base * (Number(p) || 0)) / 100));
@@ -279,6 +286,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     .filter((v) => !usedVendors.includes(v.id) || v.id === vendorId)
     .map((v) => ({ value: v.id, label: v.name }));
   const errors = {
+    deliveryPlan: hasBarang && !validGoodsPlan(fppbj.items, deliveryPlan) && 'Total qty setiap barang harus sama dengan permintaan dan setiap termin harus berisi barang.',
     vendor: !vendorId && 'Vendor wajib dipilih',
     no: !f.no.trim() && 'No. penawaran wajib diisi',
     file: !f.file && 'Berkas penawaran wajib diunggah',
@@ -311,9 +319,10 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
       desc: f.desc,
       file: f.file,
       term: buildTerm(f, spec),
+      deliveryPlan: hasBarang ? deliveryPlan : [],
       lead: Number(f.lead),
       warranty: f.warrantyValue > 0 ? `${f.warrantyValue} ${f.warrantyUnit}` : '',
-      withReceipt: f.withReceipt,
+      withReceipt: hasBarang || f.withReceipt,
       // Keduanya opsional: 0 / null berarti vendor tidak menagih ongkir dan tidak memberi diskon.
       shipping: shipRp,
       discount: Number(f.discValue) > 0 ? { mode: f.discMode, value: Number(f.discValue) } : null,
@@ -548,6 +557,18 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
               value={f.termType}
               onChange={pickTerm}
             />
+            {hasBarang && <Stack gap="sm">
+              <Text fz="sm" fw={600}>Rencana termin barang</Text>
+              <Text fz="sm" c="slate.6">Tentukan qty yang diterima per termin sejak pengadaan. Rencana ini otomatis dibawa ke PO dan masih bisa diedit sebelum dikirim ke vendor. Tagihan mengikuti penerimaan aktual.{hasJasa ? ' Bobot persentase di bagian jasa dihitung terpisah.' : ''}</Text>
+              <GoodsPlanFields items={fppbj.items} value={deliveryPlan} onChange={setDeliveryPlan} renderValue={(stage) => {
+                const dpp = fppbj.items.filter((i) => i.kind !== 'jasa').reduce((n, i) => {
+                  const gross = (Number(stage.quantities?.[i.id]) || 0) * (lines[i.id]?.price || 0);
+                  return n + gross * (quoteGross > 0 ? 1 - discRp / quoteGross : 1);
+                }, 0);
+                return <Text fz="xs" c="slate.6" mt={4}>Nilai barang sebelum pajak: {rupiah(dpp)} · setelah diskon, sebelum potongan DP dan retensi</Text>;
+              }} />
+              {errors.deliveryPlan && <Text c="red.7" fz="xs">{errors.deliveryPlan}</Text>}
+            </Stack>}
             {termFields(spec).length > 0 && (
               <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }}>
                 {needs('dp') && (
@@ -648,7 +669,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                   <Text fz="xs" c="slate.6">
                     {dpOut
                       ? `Bobot termin dihitung dari sisa setelah uang muka ${dpPctNow}% (${rupiah(base)}).`
-                      : `Bobot termin dihitung dari nilai penawaran ${rupiah(quoteNet)}.`}
+                      : `Bobot termin dihitung dari nilai jasa ${rupiah(scheduleNet)}.`}
                     {showDpCut ? ` Tiap termin dipotong DP ${dpPctNow}% sampai uang muka habis.` : ''}
                     {retPctNow > 0 ? ` Retensi ${retPctNow}% ditahan dari tiap termin.` : ''}
                   </Text>
@@ -657,8 +678,8 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                       Bobot termin {pctSum}%{Math.abs(pctSum - 100) > 0.05 ? ` (harus 100%)` : ''}
                     </Text>
                     {base > 0 && (
-                      <Text fz="xs" c={Math.abs(billedRp - quoteNet) > 1 ? 'red.7' : 'slate.6'} style={{ whiteSpace: 'nowrap' }}>
-                        Total dibayar {rupiah(billedRp)} dari {rupiah(quoteNet)}
+                      <Text fz="xs" c={Math.abs(billedRp - scheduleNet) > 1 ? 'red.7' : 'slate.6'} style={{ whiteSpace: 'nowrap' }}>
+                        Total jasa {rupiah(billedRp)} dari {rupiah(scheduleNet)}
                       </Text>
                     )}
                   </Box>
@@ -680,7 +701,8 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                   description={f.withReceipt
                     ? `${isJasa ? 'Pekerjaan diperiksa dan dituangkan dalam berita acara' : 'Barang diterima gudang dan dicatat'} dulu; faktur dibuat dari ${isJasa ? 'BAPP' : 'FPB'} itu.`
                     : `Tidak ada serah terima. Setelah ${isJasa ? 'SPK' : 'PO'} terbit, fakturnya langsung dibuat dari ${isJasa ? 'SPK' : 'PO'} itu.`}
-                  checked={f.withReceipt}
+                  checked={hasBarang || f.withReceipt}
+                  disabled={hasBarang}
                   onChange={(e) => set({ withReceipt: e.currentTarget.checked })}
                   styles={{ body: { alignItems: 'center' }, labelWrapper: { flex: 1 } }}
                 />
@@ -2247,7 +2269,7 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
           {/* Termin dirinci per tahap: berapa dan kapan jatuh tempo tiap pembayaran. */}
           <Box mt="sm">
             <Text fz={11} c="slate.6" mb={4}>Termin bayar</Text>
-            <TermBreakdown term={q.term} total={t.total} jasa={isJasa} />
+            <TermBreakdown term={q.term} total={t.total} jasa={isJasa} mixed={!isJasa && fppbj.items.some((i) => i.kind === 'jasa')} />
           </Box>
         </InfoCard>
 

@@ -19,7 +19,7 @@ function dueText(t, mech, jasa) {
 
 // Dipakai untuk PO/SPK maupun penawaran vendor: cukup termin, nilai total, dan apakah
 // isinya jasa semua (menentukan sebutan "BAPP" vs "barang diterima").
-export function termStages({ term: t, total = 0, jasa = false, dppRatio = 1 }) {
+export function termStages({ term: t, total = 0, jasa = false, mixed = false, dppRatio = 1 }) {
   if (!t) return [];
   const mech = termMechanics(t);
   const pct = advancePct(t);
@@ -47,7 +47,12 @@ export function termStages({ term: t, total = 0, jasa = false, dppRatio = 1 }) {
   const paid = rest - ret;
   const due = dueText(t, mech, jasa);
 
-  if (mech.split === 'terms') {
+  if (!jasa) stages.push({ key: 'goods', label: 'Penerimaan barang', sub: 'Qty diterima dan belum difaktur × harga satuan, dikurangi DP dan retensi bila ada', amount: null, due });
+  if (mixed) {
+    stages.push({ key: 'service', label: 'Progres jasa', sub: mech.split === 'terms' ? `${scheduleCount(t)} termin BAPP: ${termPcts(t).join('% / ')}% dari nilai jasa` : mech.split === 'periods' ? 'Sesuai BAPP per periode' : 'Satu tagihan setelah BAPP penyelesaian', amount: null, due: dueText(t, mech, true) });
+  } else if (!jasa) {
+    // Nilai tagihan barang mengikuti penerimaan aktual.
+  } else if (mech.split === 'terms') {
     const n = scheduleCount(t);
     const pcts = termPcts(t);
     if (n <= MAX_ROWS) {
@@ -73,11 +78,11 @@ export function termStages({ term: t, total = 0, jasa = false, dppRatio = 1 }) {
 }
 
 // Pakai `po` untuk pesanan, atau `term` + `total` (+ `jasa`) untuk penawaran.
-export default function TermBreakdown({ po, term, total, jasa, noPrice = false }) {
+export default function TermBreakdown({ po, term, total, jasa, mixed = false, noPrice = false }) {
   const t = po ? effectivePoTerm(po) : term;
   const mech = termMechanics(t);
   const name = (mech.label ?? t?.type ?? '—').split(' (')[0];
-  const stages = termStages(po ? { term: t, total: poTotal(po), jasa: poAllJasa(po), dppRatio: poTotal(po) ? poSubtotal(po) / poTotal(po) : 1 } : { term: t, total, jasa });
+  const stages = termStages(po ? { term: t, total: poTotal(po), jasa: poAllJasa(po), mixed: po.items.some((i) => i.kind === 'jasa') && !poAllJasa(po), dppRatio: poTotal(po) ? poSubtotal(po) / poTotal(po) : 1 } : { term: t, total, jasa, mixed });
   return (
     <Stack gap={8}>
       <Text fz="sm" fw={700} c="slate.9">{name}</Text>
@@ -103,7 +108,7 @@ export default function TermBreakdown({ po, term, total, jasa, noPrice = false }
                 </Text>
                 <Text fz={11} fw={400} c="slate.6">Jatuh tempo: {s.due}</Text>
               </Box>
-              {!noPrice && (
+              {!noPrice && s.amount != null && (
                 <Text fz="xs" fw={700} c="slate.9" style={{ whiteSpace: 'nowrap' }}>
                   {rupiah(s.amount)}
                   {s.amountSuffix && <Text span fz={11} fw={400} c="slate.6">{s.amountSuffix}</Text>}

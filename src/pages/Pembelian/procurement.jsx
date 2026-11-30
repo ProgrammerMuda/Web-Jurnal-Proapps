@@ -275,7 +275,7 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
             dulu menumpuk semuanya jadi satu. */}
         <Box>
           <Text fz={11} fw={600} c="slate.6" mb={4}>Termin bayar</Text>
-          <TermBreakdown term={q.term} total={vendorTotals(f, q.vendorId).total} jasa={poAllJasa(f)} />
+          <TermBreakdown term={q.term} total={vendorTotals(f, q.vendorId).total} jasa={poAllJasa(f)} mixed={!poAllJasa(f) && f.items.some((i) => i.kind === 'jasa')} />
         </Box>
         <Box style={frame}>
           <Table verticalSpacing="xs" horizontalSpacing="sm" miw={approved ? 420 : 560} styles={th}>

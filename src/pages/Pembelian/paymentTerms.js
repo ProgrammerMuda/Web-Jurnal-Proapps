@@ -30,8 +30,8 @@ export function termFields(def) {
   if (!def) return [];
   return [
     def.advance === 'partial' && 'dp',
-    def.split === 'terms' && 'terms',
-    def.split === 'periods' && 'period',
+    def.scope !== 'barang' && def.split === 'terms' && 'terms',
+    def.scope !== 'barang' && def.split === 'periods' && 'period',
     def.retention && 'retention',
     def.due && 'due',
   ].filter(Boolean);
@@ -138,7 +138,7 @@ export const snapshotTerm = (def) => ({
   label: def.label,
   mech: {
     advance: def.advance ?? 'none',
-    split: def.split ?? 'none',
+    split: def.scope === 'barang' ? 'receipt' : def.split ?? 'none',
     dpOutOfSchedule: !!def.dpOutOfSchedule,
     retention: !!def.retention,
     due: !!def.due,

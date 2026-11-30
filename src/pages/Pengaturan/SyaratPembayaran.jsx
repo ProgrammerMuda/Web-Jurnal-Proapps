@@ -69,6 +69,8 @@ const payMode = (t) => {
   return { label: 'Di belakang', detail: 'setelah diterima', color: 'teal' };
 };
 const splitMode = (t) => {
+  if (t.scope === 'barang') return { label: 'Qty diterima', detail: 'per penerimaan barang', color: 'teal' };
+  if (t.scope === 'both') return { label: 'Sesuai jenis item', detail: 'barang: qty · jasa: jadwal BAPP', color: 'primary' };
   if (t.split === 'terms') return { label: `${t.defaults?.terms ?? 2} termin`, detail: 'per milestone', color: 'primary' };
   if (t.split === 'periods') return { label: `${t.defaults?.periods ?? 1} periode`, detail: 'berulang', color: 'grape' };
   return { label: 'Sekali tagih', detail: 'satu faktur', color: 'gray' };
@@ -123,8 +125,10 @@ function TermModal({ opened, onClose, term, onSave }) {
           <Text fz={11} fw={700} c="slate.6" tt="uppercase" style={{ letterSpacing: 0.5 }} mb={6}>Mekanisme</Text>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label="Pembayaran di muka" size="sm" radius="md" allowDeselect={false} data={ADVANCE} value={f.advance} onChange={(v) => set({ advance: v })} />
-            <Select label="Pemecahan tagihan" size="sm" radius="md" allowDeselect={false} data={SPLIT} value={f.split} onChange={(v) => set({ split: v })} />
+            {f.scope !== 'barang' && <Select label="Penagihan jasa" size="sm" radius="md" allowDeselect={false} data={SPLIT} value={f.split === 'receipt' ? 'none' : f.split} onChange={(v) => set({ split: v })} />}
           </SimpleGrid>
+          {f.scope !== 'jasa' && <Text fz="sm" mt="sm">Barang ditagih berdasarkan qty yang diterima dan belum difaktur, dikalikan harga satuan. Jumlah pengiriman mengikuti penerimaan aktual.</Text>}
+          {f.scope === 'both' && <Text fz="xs" c="slate.6" mt={4}>Jadwal dan bobot persentase hanya berlaku untuk item jasa. DP dan retensi mengikuti nilai item yang ditagih.</Text>}
           {(
             <Stack gap={8} mt="sm">
               <Switch
@@ -138,10 +142,10 @@ function TermModal({ opened, onClose, term, onSave }) {
                 checked={f.due}
                 onChange={(e) => set({ due: e.currentTarget.checked })}
               />
-              {f.split === 'terms' && (
+              {f.split !== 'periods' && f.advance !== 'full' && (
                 <Switch size="sm" label="Tahan sebagian sampai masa pemeliharaan selesai (retensi)" checked={!!f.retention} onChange={(e) => set({ retention: e.currentTarget.checked })} />
               )}
-              {f.advance === 'partial' && f.split === 'terms' && (
+              {f.scope === 'jasa' && f.advance === 'partial' && f.split === 'terms' && (
                 <Switch
                   size="sm"
                   label="Uang muka dikeluarkan dari nilai yang dibagi ke termin"
@@ -235,7 +239,9 @@ function flowSteps(t) {
     // Kalau uang muka dikeluarkan dari jadwal, termin membagi sisanya. Kalau tidak, termin
     // membagi nilai penuh dan uang mukanya dipotong proporsional saat difaktur.
     const base = t.dpOutOfSchedule ? 100 - dp - ret : 100 - ret;
-    if (t.split === 'terms') {
+    if (t.scope === 'barang') {
+      out.push({ key: 'goods', label: 'Penerimaan barang', sub: 'Qty diterima × harga satuan, dikurangi DP dan retensi bila ada', color: 'teal' });
+    } else if (t.split === 'terms') {
       const n = Math.max(d.terms ?? 2, 1);
       const share = Math.round((base / n) * 10) / 10;
       for (let i = 0; i < Math.min(n, 4); i += 1) {
@@ -257,6 +263,7 @@ function flowSteps(t) {
   if (ret > 0) {
     out.push({ key: 'ret', label: `Retensi ${ret}%`, sub: `cair ${t.defaults?.retentionMonths ?? 0} bln setelah selesai`, color: 'slate' });
   }
+  if (t.scope === 'both') out.push({ key: 'goods', label: 'Item barang', sub: 'Ditagih sesuai qty diterima; jadwal di atas hanya untuk jasa', color: 'teal' });
   return out;
 }
 
@@ -360,6 +367,7 @@ export default function SyaratPembayaran() {
 
   const write = (fn) => setPb((d) => ({ ...d, paymentTerms: fn(d.paymentTerms ?? []) }));
   const save = (t) => {
+    t = { ...t, ...(t.scope === 'barang' && { split: 'receipt' }), ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }) };
     write((list) => (list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t]));
     setEdit(null);
     toast(terms.some((x) => x.id === t.id) ? 'Syarat pembayaran diperbarui.' : 'Syarat pembayaran ditambahkan.');

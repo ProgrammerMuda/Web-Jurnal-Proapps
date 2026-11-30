@@ -805,6 +805,8 @@ export function expandSchedule(items, term, startIso) {
   const single = termMechanics(term).split === 'none';
   const pcts = termPcts(term);
   return items.flatMap((it) => {
+    // Barang tetap dalam satuan pesanan; faktur mengikuti qty pada penerimaan.
+    if (it.kind !== 'jasa') return [it];
     const gross = it.qty * it.price;
     const work = scheduleBase(gross, term);
     let used = 0;
@@ -869,6 +871,7 @@ export function termParts(t) {
   // dengan nama saat dokumen itu dibuat walau katalognya sudah diubah.
   const name = (mech.label ?? t.type).split(' (')[0];
   const parts = [];
+  if (mech.split === 'receipt') parts.push('sesuai qty diterima');
   if (fields.includes('terms')) parts.push(`${t.terms ?? 0} termin`);
   if (fields.includes('retention')) parts.push(`retensi ${t.retentionPct ?? 0}% · pemeliharaan ${t.retentionMonths ?? 0} bln`);
   if (fields.includes('period')) {
@@ -1127,6 +1130,9 @@ export function buildPOs(f, pos, vendors) {
     // Termin dibawa utuh supaya parameter jasa (termin, retensi, periode) ikut ke SPK.
     term: termOnly(finalTermOf(f, g.vendorId) ?? g.q?.term ?? {}),
     items: g.items,
+    deliveryPlan: (g.q?.deliveryPlan ?? [{ quantities: Object.fromEntries(g.items.filter((i) => i.kind !== 'jasa').map((i) => [i.id, i.qty])) }])
+      .map((stage) => ({ ...stage, quantities: Object.fromEntries(g.items.filter((i) => i.kind !== 'jasa').map((i) => [i.id, Number(stage.quantities?.[i.id]) || 0])) }))
+      .filter((stage) => Object.values(stage.quantities).some((qty) => qty > 0)),
     note,
     lead: (finalTermOf(f, g.vendorId)?.lead ?? g.q?.lead) ?? 7,
     // Ada serah terima atau tidak — disepakati di penawaran, lalu dibawa ke PO/SPK.
@@ -1417,6 +1423,7 @@ export function createPOs(f, pb) {
       vendorId: b.vendorId,
       sent: false,
       term: b.term,
+      deliveryPlan: b.deliveryPlan,
       expectedAt: new Date(Date.parse(TODAY) + b.lead * 864e5).toISOString().slice(0, 10),
       // Gudang tujuan diwarisi dari lokasi kirim pada permintaannya; bila permintaan
       // belum menyebutkannya, dipakai gudang utama. SPK (semua jasa) tidak mengirim

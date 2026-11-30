@@ -8,6 +8,7 @@ import PurchaseFlow from './PurchaseFlow.jsx';
 import TermBreakdown, { termStages } from './TermBreakdown.jsx';
 import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
 import SpkScope from './SpkScope.jsx';
+import GoodsSchedule, { GoodsScheduleSummary } from './GoodsSchedule.jsx';
 import RequestCard, { CompareTable } from './RequestCard.jsx';
 import { ReasonModal, SendPoModal } from './Dialogs.jsx';
 import { personLabel, TODAY } from './data.js';
@@ -662,7 +663,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
                     ) : <Text span fz="sm" fw={400} c="slate.6">Tanpa permintaan (data lama)</Text>],
                   ro?.reason && [ro.increased === false ? 'Catatan pesan ulang' : 'Alasan kenaikan harga', ro.reason],
                   roChildren.length > 0 && ['Dipesan ulang di', <Group key="rc" gap={8}>{roChildren.map((c) => <DocNumber key={c.id} onClick={() => go({ name: 'po', id: c.id })}>{c.number}</DocNumber>)}</Group>],
-                  ['Termin bayar', <TermBreakdown key="term" po={po} noPrice={noPrice} />],
+                  ['Termin bayar', <Stack key="term" gap="sm"><TermBreakdown po={po} noPrice={noPrice} />{!isJasa && <GoodsScheduleSummary po={po} noPrice={noPrice} />}</Stack>],
                   // Mengirim ke vendor opsional: barisnya hanya muncul setelah terkirim. Selama belum,
                   // tidak ada yang perlu dibaca di sini; tombol Kirim ke vendor ada di kepala halaman.
                   po.sent && [
@@ -700,6 +701,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
               </SimpleGrid>
             </Card>
 
+            {!isJasa && pakaiTerima && <Section divided flush icon={Truck} title="Lingkup pengadaan barang" description="Rencana penerimaan dan pembayaran per termin, beserta realisasinya"><GoodsSchedule po={po} pb={pb} noPrice={noPrice} /></Section>}
             {isJasa ? (
               <Section divided flush icon={ClipboardText} title="Lingkup pekerjaan" description={pakaiTerima ? 'Jadwal tagihan, serah terima (BAPP), dan faktur per tahap' : 'Jadwal tagihan dan faktur per tahap'}>
                 <SpkScope po={po} pb={pb} receipts={receipts} pakaiTerima={pakaiTerima} noPrice={noPrice} />
