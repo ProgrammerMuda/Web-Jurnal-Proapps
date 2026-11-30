@@ -45,11 +45,13 @@ const monthLabel = (key) => {
 const daysLate = (dueDate) =>
   Math.floor((new Date(`${TODAY}T00:00:00Z`) - new Date(`${dueDate}T00:00:00Z`)) / 86400000);
 
+// Lima kelompok, sama dengan Piutang Usaha dan Ringkasan Penjualan (Penjualan/receivables.js).
 const AGING_BUCKETS = [
   { label: 'Belum jatuh tempo', max: 0, color: 'primary.3' },
   { label: 'Terlambat 1–30 hari', max: 30, color: 'yellow.5' },
   { label: 'Terlambat 31–60 hari', max: 60, color: 'orange.6' },
-  { label: 'Terlambat > 60 hari', max: Infinity, color: 'red.6' },
+  { label: 'Terlambat 61–90 hari', max: 90, color: 'red.5' },
+  { label: 'Terlambat > 90 hari', max: Infinity, color: 'red.8' },
 ];
 
 export function buildSummary(sales, contactsById) {

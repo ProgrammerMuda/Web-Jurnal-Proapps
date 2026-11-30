@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { theme } from '@/theme/theme.js';
 import { IconProvider } from '@/components/Icon.jsx';
 import AppLayout from '@/components/layout/AppLayout.jsx';
@@ -33,6 +33,8 @@ import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
 import PublicInvoice from '@/pages/Penjualan/PublicInvoice.jsx';
+
+const Tim = lazy(() => import('@/pages/Tim/Tim.jsx'));
 
 // Registry halaman prototype (belum memakai router; navigasi lewat state).
 const pages = {
@@ -70,6 +72,7 @@ export default function App() {
   // #invoice/<id>: faktur yang dibagikan ke pelanggan. Dibuka tanpa sidebar dan tanpa
   // menu aplikasi, karena yang membukanya bukan pengguna aplikasi ini.
   const publicInvoiceId = hash.startsWith('#invoice/') ? hash.slice('#invoice/'.length) : null;
+  if (hash === '#tim' || new URLSearchParams(window.location.search).get('ruang') === 'tim') return <Suspense fallback={null}><Tim hash={hash} /></Suspense>;
   if (publicInvoiceId) {
     return (
       <MantineProvider theme={theme} defaultColorScheme="light">

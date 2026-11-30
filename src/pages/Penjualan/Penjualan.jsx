@@ -1,20 +1,14 @@
 // Shell modul Penjualan: menentukan tab aktif dari hash, lalu memasang halaman tab itu.
-// Tab yang belum dibangun memakai Placeholder — struktur menu dan rutenya sudah jalan.
-import { Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useState } from 'react';
-import {
-  ChartBar,
-  CheckCircle,
-  Invoice as InvoiceIcon,
-} from '@/components/Icon.jsx';
+import { CheckCircle } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import Invoices from './Invoices.jsx';
 import Orders from './Orders.jsx';
 import Overview from './Overview.jsx';
 import Payments from './Payments.jsx';
 import Quotes from './Quotes.jsx';
-import Placeholder from './Placeholder.jsx';
+import Piutang from './Piutang.jsx';
 import Returns from './Returns.jsx';
 import ReturnForm from './ReturnForm.jsx';
 import SaleForm from './SaleForm.jsx';
@@ -43,35 +37,25 @@ import {
 } from './quotes.js';
 import { formatHash, parseHash } from './routes.js';
 import { formatAddress } from '@/pages/Kontak/utils.js';
-import { LATE_FEE_RATE, paymentTerms, TODAY } from './data.js';
+import { paymentTerms, TODAY } from './data.js';
 import {
   addDays,
   canEdit,
-  lateFeeAmount,
+  formatDate,
+  lateFeePolicy,
+  lateFeePolicyLabel,
+  lateFeeQuote,
   nextInvoiceNumber,
   nowIso,
   numberTaken,
 } from './utils.js';
 
-// Isi tiap tab yang belum dibangun: ikon, judul, deskripsi, dan rencana isinya.
-// Tab yang belum dibangun: ikon, judul, deskripsi, dan rencana isinya.
-const stubs = {
-  receivables: {
-    icon: ChartBar,
-    title: 'Piutang Usaha',
-    description:
-      'Umur piutang per pelanggan, dihitung dari faktur yang belum lunas dan tanggal jatuh temponya.',
-    plan: [
-      'Kelompok umur: belum jatuh tempo, 1\u201330, 31\u201360, 61\u201390, > 90 hari',
-      'Rekap per pelanggan dengan rincian faktur di dalamnya',
-      'Ekspor dan penanda faktur yang perlu segera ditagih',
-    ],
-  },
-};
-
-// #29: isian faktur denda — satu baris denda, nilainya dari sisa tagihan yang telat.
-function lateFeePrefill(sale) {
-  const { bulan, amount } = lateFeeAmount(sale, LATE_FEE_RATE);
+// #29: isian faktur denda — satu baris denda atas periode yang belum ditagih. Faktur ini
+// mencatat faktur asal dan periodenya (`lateFeeFor`) supaya periode yang sama tidak
+// ditagih dua kali.
+function lateFeePrefill(sale, quote) {
+  const { amount, days, from, until, policy } = quote;
+  const periode = `${formatDate(from)} – ${formatDate(until)}`;
   return {
     customerId: sale.customerId,
     unit: sale.unit,
@@ -82,13 +66,14 @@ function lateFeePrefill(sale) {
     items: [
       {
         productId: 'denda',
-        description: `Denda ${bulan} bulan atas ${sale.number} (jatuh tempo ${sale.dueDate})`,
+        description: `Denda ${days} hari atas ${sale.number} (${periode})`,
         qty: 1,
         price: amount,
         tax: null,
       },
     ],
-    memo: `Denda keterlambatan ${LATE_FEE_RATE * 100}% per bulan atas faktur ${sale.number}.`,
+    memo: `Denda keterlambatan ${lateFeePolicyLabel(policy).split(' · ')[0]} atas faktur ${sale.number}, jatuh tempo ${formatDate(sale.dueDate)}. Periode ${periode}.`,
+    lateFeeFor: { saleId: sale.id, saleNumber: sale.number, from, until, days, rate: policy.rate, basis: policy.basis },
   };
 }
 
@@ -110,7 +95,7 @@ function SalePage({ view }) {
     ? (paymentTerms.find((t) => t.value === sumber.term)?.days ?? 30)
     : null;
   const prefill = telat
-    ? lateFeePrefill(telat)
+    ? lateFeePrefill(telat, lateFeeQuote(telat, sales, lateFeePolicy(contactsById[telat.customerId])))
     : order
     ? invoicePrefillFromOrder(order, {
         billingAddress: kontak ? formatAddress(kontak.billing) : '',
@@ -415,7 +400,7 @@ const goHash = (v) => {
 };
 
 // params (dari halaman lain): { saleId } membuka rincian faktur, { createFor } membuka form.
-export default function Penjualan({ params }) {
+export default function Penjualan({ params, onNavigate }) {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const on = () => setHash(window.location.hash);
@@ -468,15 +453,6 @@ export default function Penjualan({ params }) {
     );
   }
 
-  const stub = stubs[tab];
-  return (
-    <Stack gap="lg" p="lg" maw={1440} mx="auto">
-      <Placeholder
-        icon={stub.icon ?? InvoiceIcon}
-        title={stub.title}
-        description={stub.description}
-        plan={stub.plan}
-      />
-    </Stack>
-  );
+  // Tab tersisa: Piutang Usaha.
+  return <Piutang onNavigate={onNavigate} />;
 }

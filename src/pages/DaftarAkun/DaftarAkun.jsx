@@ -329,7 +329,7 @@ function DaftarAkunList() {
   // Saldo akhir dihitung dari jurnal per hari ini, sama dengan Neraca Saldo dan detail akun.
   const balances = useMemo(
     () => accountBalances(buildLedger(data), TODAY),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [tab, setTab] = useState('all');
   const [query, setQuery] = useState('');

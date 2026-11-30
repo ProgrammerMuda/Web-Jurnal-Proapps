@@ -304,6 +304,11 @@ export function DataProvider({ children }) {
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
+export function TeamLedgerProvider({ entries, children }) {
+  const value = useMemo(() => ({ postedLedger: entries }), [entries]);
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}
+
 export function useData() {
   return useContext(DataContext);
 }

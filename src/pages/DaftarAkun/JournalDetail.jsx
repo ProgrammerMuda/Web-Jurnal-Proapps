@@ -24,7 +24,7 @@ export default function JournalDetail({ id }) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const e = ledger.find((x) => x.id === id);
 
@@ -45,7 +45,7 @@ export default function JournalDetail({ id }) {
   const jenis = e.title.replace(e.ref, '').replace(/\s\d{1,2} \S+ \d{4}$/, '').trim() || e.title;
   const audit = [
     ['Tanggal transaksi', formatDate(e.date)],
-    ['Dokumen sumber', <DocNumber key="src" onClick={() => openSource(e.href)}>{e.ref}</DocNumber>],
+    ['Dokumen sumber', e.href ? <DocNumber key="src" onClick={() => openSource(e.href)}>{e.ref}</DocNumber> : e.ref],
     ['Jenis transaksi', jenis],
     ['Modul', <Badge key="m" size="sm" radius="sm" variant="light" color={MODULE_COLOR[e.module]} tt="none">{e.module}</Badge>],
     ['Dibukukan oleh', 'Otomatis oleh sistem'],

@@ -54,7 +54,7 @@ export default function AccountDetail({ code, initialRange }) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Rentang tanggal transaksi: dari tautan laporan bila ada, selain itu bulan ini. Isian kosong
   // memakai batas bulan ini; tanggal yang terbalik ditukar untuk hitungan.
@@ -130,7 +130,7 @@ export default function AccountDetail({ code, initialRange }) {
               </Text>
             </Box>
           </Group>
-          <AccountActions acc={acc} hasTx={hasTx} hasChildren={subs.length > 0} />
+          {!data.postedLedger && <AccountActions acc={acc} hasTx={hasTx} hasChildren={subs.length > 0} />}
         </Group>
       </Card>
 
