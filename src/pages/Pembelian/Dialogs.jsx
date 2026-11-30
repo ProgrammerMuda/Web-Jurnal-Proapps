@@ -34,7 +34,7 @@ import NumberField from '@/components/NumberField.jsx';
 import AttachmentList from './Attachments.jsx';
 import { Callout, CopyIcon, Field, FormModal, StatusPill, blockedProps } from './components.jsx';
 import TermBreakdown from './TermBreakdown.jsx';
-import GoodsPlanFields, { fullGoodsPlan, validGoodsPlan } from './GoodsPlanFields.jsx';
+import GoodsPlanFields, { initialGoodsPlan, validGoodsPlan } from './GoodsPlanFields.jsx';
 import { periodOptions, personLabel, TODAY } from './data.js';
 import { logEntry, receiptKind, signApproval } from './permissions.js';
 import { snapshotTerm, termFields } from './paymentTerms.js';
@@ -177,7 +177,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
 
   // Mode ubah: formulir terisi dari penawaran yang sudah ada.
   const [vendorId, setVendorId] = useState(editing?.vendorId ?? null);
-  const [deliveryPlan, setDeliveryPlan] = useState(() => editing?.deliveryPlan ?? fullGoodsPlan(fppbj.items));
+  const [deliveryPlan, setDeliveryPlan] = useState(() => editing?.deliveryPlan ?? initialGoodsPlan(fppbj.items, d0.goodsTerms));
   const [f, setF] = useState(() => ({
     no: editing?.no ?? '',
     validUntil: editing?.validUntil ?? addDays(TODAY, 14),
@@ -226,6 +226,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const pickTerm = (id) => {
     const def = termCatalog.find((t) => t.id === id);
     const dd = def?.defaults ?? {};
+    if (hasBarang) setDeliveryPlan(initialGoodsPlan(fppbj.items, dd.goodsTerms));
     set({
       termType: id,
       ...(dd.dpPct != null && { dpPct: dd.dpPct }),

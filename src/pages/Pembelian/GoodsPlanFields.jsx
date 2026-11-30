@@ -2,6 +2,14 @@ import { Box, Button, Group, Stack, Text } from '@mantine/core';
 import NumberField from '@/components/NumberField.jsx';
 
 export const fullGoodsPlan = (items) => [{ quantities: Object.fromEntries(items.filter((i) => i.kind !== 'jasa').map((i) => [i.id, i.qty])) }];
+export const initialGoodsPlan = (items, count = 1) => {
+  const goods = items.filter((i) => i.kind !== 'jasa');
+  const n = Math.max(1, Math.min(24, Number(count) || 1, Math.max(...goods.map((i) => Math.floor(i.qty)), 1)));
+  return Array.from({ length: n }, (_, index) => ({ quantities: Object.fromEntries(goods.map((i) => {
+    const base = Math.floor(i.qty / n);
+    return [i.id, index === n - 1 ? i.qty - base * (n - 1) : base];
+  })) }));
+};
 
 export function validGoodsPlan(items, plan) {
   const goods = items.filter((i) => i.kind !== 'jasa');

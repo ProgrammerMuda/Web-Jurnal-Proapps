@@ -41,7 +41,7 @@ const ADVANCE = [
 ];
 const SPLIT = [
   { value: 'none', label: 'Sekali tagih' },
-  { value: 'terms', label: 'Beberapa termin / milestone' },
+  { value: 'terms', label: 'Termin / milestone' },
   { value: 'periods', label: 'Berulang per periode' },
 ];
 
@@ -69,7 +69,7 @@ const payMode = (t) => {
   return { label: 'Di belakang', detail: 'setelah diterima', color: 'teal' };
 };
 const splitMode = (t) => {
-  if (t.scope === 'barang') return { label: 'Qty diterima', detail: 'per penerimaan barang', color: 'teal' };
+  if (t.scope === 'barang') return { label: 'Termin qty barang', detail: `${t.defaults?.goodsTerms ?? 1} tahap awal · qty di pengadaan`, color: 'teal' };
   if (t.scope === 'both') return { label: 'Sesuai jenis item', detail: 'barang: qty · jasa: jadwal BAPP', color: 'primary' };
   if (t.split === 'terms') return { label: `${t.defaults?.terms ?? 2} termin`, detail: 'per milestone', color: 'primary' };
   if (t.split === 'periods') return { label: `${t.defaults?.periods ?? 1} periode`, detail: 'berulang', color: 'grape' };
@@ -93,7 +93,7 @@ const blank = () => ({
 });
 
 function TermModal({ opened, onClose, term, onSave }) {
-  const [f, setF] = useState(() => term ?? blank());
+  const [f, setF] = useState(() => term ? { ...term, split: term.split === 'receipt' ? 'terms' : term.split } : blank());
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const setDef = (p) => setF((x) => ({ ...x, defaults: { ...x.defaults, ...p } }));
   const fields = termFields(f);
@@ -105,7 +105,7 @@ function TermModal({ opened, onClose, term, onSave }) {
       size={720}
       icon={ClockCountdown}
       title={term ? 'Ubah syarat pembayaran' : 'Syarat pembayaran baru'}
-      subtitle="Rakit terminnya dari mekanisme di bawah"
+      subtitle="Atur penagihan, uang muka, retensi, dan jatuh tempo"
       footer={
         <Group justify="flex-end" w="100%">
           <Button variant="default" radius="md" onClick={onClose}>Batal</Button>
@@ -113,38 +113,50 @@ function TermModal({ opened, onClose, term, onSave }) {
         </Group>
       }
     >
-      <Stack gap="md">
+      <Stack gap="lg">
+        <Text fz="sm" fw={700}>Informasi syarat</Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput label="Nama termin" withAsterisk size="sm" radius="md" placeholder="Contoh: Cicilan 6x" value={f.label} onChange={(e) => set({ label: e.currentTarget.value })} />
           <Select label="Berlaku untuk" size="sm" radius="md" allowDeselect={false} data={SCOPE} value={f.scope} onChange={(v) => set({ scope: v })} />
-          <TextInput label="Keterangan singkat" size="sm" radius="md" placeholder="Contoh: Dibayar 6 kali, tiap bulan" value={f.hint} onChange={(e) => set({ hint: e.currentTarget.value })} />
-          <TextInput label="Contoh pemakaian" size="sm" radius="md" placeholder="Contoh: Sewa alat berat" value={f.example} onChange={(e) => set({ example: e.currentTarget.value })} />
+          <TextInput label="Keterangan singkat (opsional)" size="sm" radius="md" placeholder="Contoh: Dibayar sesuai progres" value={f.hint} onChange={(e) => set({ hint: e.currentTarget.value })} />
+          <TextInput label="Contoh pemakaian (opsional)" size="sm" radius="md" placeholder="Contoh: Pengadaan dan instalasi AC" value={f.example} onChange={(e) => set({ example: e.currentTarget.value })} />
         </SimpleGrid>
 
-        <Box>
-          <Text fz={11} fw={700} c="slate.6" tt="uppercase" style={{ letterSpacing: 0.5 }} mb={6}>Mekanisme</Text>
+        <Box pt="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <Text fz="sm" fw={700} mb="sm">Penagihan</Text>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Select label="Pembayaran di muka" size="sm" radius="md" allowDeselect={false} data={ADVANCE} value={f.advance} onChange={(v) => set({ advance: v })} />
-            {f.scope !== 'barang' && <Select label="Penagihan jasa" size="sm" radius="md" allowDeselect={false} data={SPLIT} value={f.split === 'receipt' ? 'none' : f.split} onChange={(v) => set({ split: v })} />}
+            <Select label="Cara penagihan" size="sm" radius="md" allowDeselect={false} data={SPLIT} value={f.split} onChange={(v) => set({ split: v })} />
           </SimpleGrid>
-          {f.scope !== 'jasa' && <Text fz="sm" mt="sm">Barang ditagih berdasarkan qty yang diterima dan belum difaktur, dikalikan harga satuan. Jumlah pengiriman mengikuti penerimaan aktual.</Text>}
-          {f.scope === 'both' && <Text fz="xs" c="slate.6" mt={4}>Jadwal dan bobot persentase hanya berlaku untuk item jasa. DP dan retensi mengikuti nilai item yang ditagih.</Text>}
+          {f.split === 'terms' && <Stack gap="md" mt="md">
+            {f.scope !== 'jasa' && <Box>
+              <NumberField label="Jumlah termin barang" size="sm" min={2} max={24} clampBehavior="strict" value={Math.max(f.defaults?.goodsTerms ?? 2, 2)} onChange={(v) => setDef({ goodsTerms: Number(v) || 2 })} />
+              <Text fz="xs" c="slate.6" mt={4}>Qty tiap termin diisi saat pengadaan, lalu dibawa ke PO.</Text>
+            </Box>}
+            {f.scope !== 'barang' && <Box>
+              <NumberField label="Jumlah termin jasa" size="sm" min={2} max={24} clampBehavior="strict" value={f.defaults?.terms ?? 2} onChange={(v) => setDef({ terms: Number(v) || 2 })} />
+              <Text fz="xs" c="slate.6" mt={4}>Persentase progres tiap termin diisi saat pengadaan, lalu dibawa ke SPK.</Text>
+            </Box>}
+          </Stack>}
+          {fields.includes('period') && <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
+            <Select label="Periode" size="sm" allowDeselect={false} data={periodOptions} value={f.defaults?.period ?? 'bulan'} onChange={(v) => setDef({ period: v })} />
+            <NumberField label="Jumlah periode" size="sm" min={1} max={60} clampBehavior="strict" value={f.defaults?.periods ?? 12} onChange={(v) => setDef({ periods: Number(v) || 0 })} />
+          </SimpleGrid>}
+        </Box>
+        <Box pt="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <Text fz="sm" fw={700} mb="sm">Uang muka &amp; retensi</Text>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Select label="Pembayaran di muka" size="sm" allowDeselect={false} data={ADVANCE} value={f.advance} onChange={(v) => set({ advance: v })} />
+            {fields.includes('dp') && <NumberField label="Uang muka (%)" size="sm" min={1} max={99} clampBehavior="strict" value={f.defaults?.dpPct ?? 30} onChange={(v) => setDef({ dpPct: Number(v) || 0 })} />}
+          </SimpleGrid>
           {(
             <Stack gap={8} mt="sm">
-              <Switch
-                size="sm"
-                label="Faktur punya tenggat pembayaran"
-                description={
-                  f.due
-                    ? 'Vendor diberi waktu sekian hari sebelum harus dibayar.'
-                    : 'Tanpa tenggat: faktur jatuh tempo pada hari penerimaan — harus dibayar hari itu juga.'
-                }
-                checked={f.due}
-                onChange={(e) => set({ due: e.currentTarget.checked })}
-              />
               {f.split !== 'periods' && f.advance !== 'full' && (
                 <Switch size="sm" label="Tahan sebagian sampai masa pemeliharaan selesai (retensi)" checked={!!f.retention} onChange={(e) => set({ retention: e.currentTarget.checked })} />
               )}
+              {f.retention && f.split !== 'periods' && f.advance !== 'full' && <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <NumberField label="Retensi (%)" size="sm" min={1} max={20} clampBehavior="strict" value={f.defaults?.retentionPct ?? 5} onChange={(v) => setDef({ retentionPct: Number(v) || 0 })} />
+                <NumberField label="Masa pemeliharaan (bulan)" size="sm" min={1} max={36} clampBehavior="strict" value={f.defaults?.retentionMonths ?? 3} onChange={(v) => setDef({ retentionMonths: Number(v) || 0 })} />
+              </SimpleGrid>}
               {f.scope === 'jasa' && f.advance === 'partial' && f.split === 'terms' && (
                 <Switch
                   size="sm"
@@ -158,7 +170,11 @@ function TermModal({ opened, onClose, term, onSave }) {
           )}
         </Box>
 
-        {f.advance !== 'full' && (
+        <Box pt="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <Text fz="sm" fw={700} mb="sm">Jatuh tempo</Text>
+          <Switch size="sm" label="Beri tenggat pembayaran" checked={f.due} onChange={(e) => set({ due: e.currentTarget.checked })} />
+          <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
+          {f.due && <NumberField label="Tenggat (hari)" size="sm" min={0} max={180} clampBehavior="strict" value={f.defaults?.dueDays ?? 30} onChange={(v) => setDef({ dueDays: Number(v) || 0 })} />}
           <Select
             label="Jatuh tempo dihitung dari"
             size="sm"
@@ -167,58 +183,12 @@ function TermModal({ opened, onClose, term, onSave }) {
             data={DUE_FROM}
             value={f.dueFrom ?? 'receipt'}
             onChange={(v) => set({ dueFrom: v })}
-            description={'"30 hari sejak barang diterima" dan "30 hari sejak faktur vendor" adalah dua kesepakatan berbeda.'}
           />
-        )}
+          </SimpleGrid>
+          {!f.due && <Text fz="xs" c="slate.6" mt={6}>Pembayaran jatuh tempo pada tanggal acuan yang dipilih.</Text>}
+        </Box>
 
-        {fields.length > 0 && (
-          <Box>
-            <Text fz={11} fw={700} c="slate.6" tt="uppercase" style={{ letterSpacing: 0.5 }} mb={6}>Nilai awal di form penawaran</Text>
-            <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }}>
-              {fields.includes('dp') && <NumberField label="Uang muka (%)" size="sm" radius="md" min={1} max={99} clampBehavior="strict" value={f.defaults?.dpPct ?? 30} onChange={(v) => setDef({ dpPct: Number(v) || 0 })} />}
-              {fields.includes('terms') && <NumberField label="Jumlah termin" size="sm" radius="md" min={2} max={24} clampBehavior="strict" value={f.defaults?.terms ?? 2} onChange={(v) => setDef({ terms: Number(v) || 0 })} />}
-              {fields.includes('due') && (
-                <NumberField
-                  label="Tenggat (hari)"
-                  size="sm"
-                  radius="md"
-                  min={0}
-                  max={180}
-                  clampBehavior="strict"
-                  value={f.defaults?.dueDays ?? 30}
-                  onChange={(v) => setDef({ dueDays: Number(v) || 0 })}
-                />
-              )}
-              {fields.includes('retention') && (
-                <Box style={{ gridColumn: 'span 2' }}>
-                  <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                    <NumberField label="Retensi (%)" size="sm" radius="md" min={1} max={20} clampBehavior="strict" value={f.defaults?.retentionPct ?? 5} onChange={(v) => setDef({ retentionPct: Number(v) || 0 })} />
-                    <NumberField label="Masa pemeliharaan (bulan)" size="sm" radius="md" min={1} max={36} clampBehavior="strict" value={f.defaults?.retentionMonths ?? 3} onChange={(v) => setDef({ retentionMonths: Number(v) || 0 })} />
-                  </SimpleGrid>
-                </Box>
-              )}
-              {fields.includes('period') && (
-                <Box style={{ gridColumn: 'span 2' }}>
-                  <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                    <Select label="Periode" size="sm" radius="md" allowDeselect={false} data={periodOptions} value={f.defaults?.period ?? 'bulan'} onChange={(v) => setDef({ period: v })} />
-                    <NumberField label="Jumlah periode" size="sm" radius="md" min={1} max={60} clampBehavior="strict" value={f.defaults?.periods ?? 12} onChange={(v) => setDef({ periods: Number(v) || 0 })} />
-                  </SimpleGrid>
-                </Box>
-              )}
-            </SimpleGrid>
-            <Stack gap={2} mt={8}>
-              {fields.includes('due') && (
-                <Text fz="xs" c="slate.6">
-                  Tenggat <strong>0 hari</strong> berarti jatuh tempo pada tanggal {dueFromLabel(f.dueFrom)} itu sendiri — harus
-                  dibayar hari itu juga.
-                </Text>
-              )}
-              <Text fz="xs" c="slate.6">
-                Nilai di atas hanya mengisi form penawaran saat termin dipilih. Accounting tetap bisa mengubahnya per penawaran.
-              </Text>
-            </Stack>
-          </Box>
-        )}
+        <Text fz="xs" c="slate.6">Nilai ini menjadi isian awal saat pengadaan dan bisa disesuaikan per penawaran.</Text>
       </Stack>
     </FormModal>
   );
@@ -240,7 +210,7 @@ function flowSteps(t) {
     // membagi nilai penuh dan uang mukanya dipotong proporsional saat difaktur.
     const base = t.dpOutOfSchedule ? 100 - dp - ret : 100 - ret;
     if (t.scope === 'barang') {
-      out.push({ key: 'goods', label: 'Penerimaan barang', sub: 'Qty diterima × harga satuan, dikurangi DP dan retensi bila ada', color: 'teal' });
+      out.push({ key: 'goods', label: `${d.goodsTerms ?? 1} termin barang awal`, sub: 'Qty per termin diisi saat pengadaan dan dibawa ke PO. Tagihan sesuai penerimaan aktual, setelah DP dan retensi bila ada.', color: 'teal' });
     } else if (t.split === 'terms') {
       const n = Math.max(d.terms ?? 2, 1);
       const share = Math.round((base / n) * 10) / 10;
@@ -313,7 +283,7 @@ function DetailModal({ opened, onClose, term: t, usage, onEdit }) {
         <Box>
           <Group justify="space-between" align="baseline" mb={8}>
             <Text fz={11} fw={700} c="slate.6" tt="uppercase" style={{ letterSpacing: 0.5 }}>Alur pembayaran</Text>
-            <Text fz={11} c="slate.6">{steps.length} tagihan per item</Text>
+            <Text fz={11} c="slate.6">{t.scope !== 'jasa' ? 'Tagihan barang mengikuti penerimaan aktual' : `${steps.length} tagihan per item`}</Text>
           </Group>
           <Group gap="xs" align="stretch" wrap="wrap">
             {steps.map((st) => <FlowStep key={st.key} {...st} />)}
@@ -367,7 +337,7 @@ export default function SyaratPembayaran() {
 
   const write = (fn) => setPb((d) => ({ ...d, paymentTerms: fn(d.paymentTerms ?? []) }));
   const save = (t) => {
-    t = { ...t, ...(t.scope === 'barang' && { split: 'receipt' }), ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }) };
+    t = { ...t, defaults: { ...t.defaults, goodsTerms: t.split === 'terms' ? Math.max(t.defaults?.goodsTerms ?? 2, 2) : 1 }, ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }) };
     write((list) => (list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t]));
     setEdit(null);
     toast(terms.some((x) => x.id === t.id) ? 'Syarat pembayaran diperbarui.' : 'Syarat pembayaran ditambahkan.');
