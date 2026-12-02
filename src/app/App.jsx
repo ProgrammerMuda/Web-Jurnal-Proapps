@@ -146,7 +146,7 @@ export default function App() {
       window.scrollTo({ top: 0 });
       return;
     }
-    if (key.startsWith('aset:')) {
+    if (key === 'aset' || key.startsWith('aset:')) {
       window.location.hash = formatAsetHash({ name: 'tab', tab: key === 'aset:ba' ? 'ba' : 'aktif' });
       if (pageFromHash() === 'aset' && nav.page === 'aset') return;
       setNav((n) => ({ page: 'aset', params: null, seq: n.seq + 1 }));

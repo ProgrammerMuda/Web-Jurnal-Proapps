@@ -47,7 +47,8 @@ export function formatHash(v) {
   }
 }
 
-export const asetNavKey = (hash) => (parseHash(hash).tab === 'ba' ? 'aset:ba' : 'aset:list');
+// Sidebar hanya punya satu menu Aset Tetap; semua tab dan halaman detail menyalakan menu itu.
+export const asetNavKey = () => 'aset';
 export function asetTitle(hash) {
   const { view, tab } = parseHash(hash);
   if (view.name === 'new') return 'Catat Aset';

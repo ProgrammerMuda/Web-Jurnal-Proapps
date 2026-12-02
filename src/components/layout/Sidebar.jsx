@@ -145,14 +145,8 @@ const groups = [
     label: 'Master Data',
     items: [
       { key: 'daftar-akun', label: 'Daftar Akun', icon: ListBullets },
-      {
-        label: 'Aset Tetap',
-        icon: Briefcase,
-        children: [
-          { key: 'aset:list', label: 'Daftar Aset', icon: Briefcase },
-          { key: 'aset:ba', label: 'Berita Acara', icon: ClipboardText },
-        ],
-      },
+      // Satu menu saja: daftar aset dan berita acara sudah dipisah lewat tab di halamannya.
+      { key: 'aset', label: 'Aset Tetap', icon: Briefcase },
       { key: 'kontak', label: 'Kontak', icon: AddressBook },
     ],
   },
@@ -331,12 +325,16 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
       ...Object.fromEntries(
         Object.entries(actionCountsByTab({ sales, quotes, orders, salesReturns })).map(([k, n]) => [`penjualan:${k}`, n]),
       ),
-      // Aset: Accounting melihat aset yang menunggu aktivasi, Chief Finance BA yang menunggu.
-      'aset:list': ['accounting', 'superadmin'].includes(pb.role) ? aset.assets.filter((a) => !a.activatedAt).length : 0,
-      'aset:ba': ['cfo', 'superadmin'].includes(pb.role) ? aset.bas.filter((b) => b.status === 'diajukan').length : 0,
+      // Aset: satu badge berisi pekerjaan peran ini. Accounting: aset yang menunggu aktivasi.
+      // Chief Finance: berita acara yang menunggu persetujuan. Superadmin: keduanya.
+      aset:
+        (['accounting', 'superadmin'].includes(pb.role) ? aset.assets.filter((a) => !a.activatedAt).length : 0) +
+        (['cfo', 'superadmin'].includes(pb.role) ? aset.bas.filter((b) => b.status === 'diajukan').length : 0),
     }),
     [pb, sales, quotes, orders, salesReturns, aset],
   );
+  // Chief Finance membuka Aset Tetap untuk memutuskan berita acara, jadi langsung ke tab itu.
+  const go = (key) => onNavigate?.(key === 'aset' && pb.role === 'cfo' ? 'aset:ba' : key);
   // Dropdown bisa terbuka bersamaan (bukan akordeon); grup yang berisi menu aktif terbuka awal.
   const [open, setOpen] = useState(
     () =>
@@ -425,7 +423,7 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
                     opened={open.has(item.label)}
                     onToggle={() => toggleItem(item.label)}
                     activeKey={activeKey}
-                    onNavigate={onNavigate}
+                    onNavigate={go}
                     counts={counts}
                   />
                 ))}
