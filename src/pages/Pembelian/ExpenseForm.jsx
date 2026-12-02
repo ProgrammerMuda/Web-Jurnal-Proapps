@@ -7,11 +7,11 @@ import { PaperPlaneTilt, Plus, Receipt, Trash } from '@/components/Icon.jsx';
 import DateField from '@/components/DateField.jsx';
 import { DropField } from '@/components/DropField.jsx';
 import NumberField from '@/components/NumberField.jsx';
-import { BackLink, Callout, CardHead, FormActions, PageIntro, renderVendorOption, vendorSelectData } from './components.jsx';
+import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro, renderVendorOption, vendorSelectData } from './components.jsx';
 import { departments, personLabel, TODAY } from './data.js';
 import { CATEGORIES, categoryOf, defaultDue, nextExpenseNumber } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
-import { logEntry, withLog } from './permissions.js';
+import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
 import { toast } from './usePb.js';
 import { rupiah } from './utils.js';
 
@@ -95,6 +95,20 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
   };
 
   const field = { size: 'sm', radius: 'md' };
+  if (!canCreate(pb.role, 'expense')) {
+    return (
+      <Stack gap="lg" p="lg" w="100%" className="pb-form">
+        <BackLink label="Kembali" onClick={onBack} />
+        <Card withBorder radius="lg" bg="white">
+          <EmptyState
+            icon={Receipt}
+            title="Tidak bisa mengajukan biaya dengan peran ini"
+            text={`Biaya diajukan oleh yang menerima tagihannya: Peminta, Gudang / PIC Jasa, atau Accounting. Anda melihat sebagai ${roleLabel(pb.role)}.`}
+          />
+        </Card>
+      </Stack>
+    );
+  }
   return (
     <Stack gap="lg" p="lg" w="100%" className="pb-form">
       <BackLink label={editing ? `Kembali ke ${editing.number}` : copyFrom ? `Kembali ke ${copyFrom.number}` : 'Kembali ke daftar biaya'} onClick={onBack} />

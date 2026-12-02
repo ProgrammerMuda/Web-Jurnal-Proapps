@@ -171,7 +171,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
 
   const update = (fn) => pb.update('invoices', exp.id, fn);
   const verify = (patch) => {
-    update((d) => withLog({ ...d, ...patch, stage: 'persetujuan', approvals: undefined }, logEntry(role, 'verifikasi')));
+    update((d) => withLog({ ...d, ...patch, stage: 'persetujuan', approvals: undefined }, logEntry(role, 'verifikasi', ownDoc ? { note: 'Dibuat dan diverifikasi oleh Accounting yang sama' } : {})));
     setModal(null);
     toast(`${exp.number} diverifikasi dan diajukan ke ${roleLabel('cfo')}.`);
   };
@@ -253,7 +253,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const primary = canDecideCancel ? (
     <Button radius="md" color="red" leftSection={<X size={16} />} onClick={() => setModal('cancel-approve')}>Setujui pembatalan</Button>
   ) : canVerifyNow ? (
-    <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>Verifikasi</Button>
+    <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>{ownDoc ? 'Tetapkan akun & pajak' : 'Verifikasi'}</Button>
   ) : canApproveNow ? (
     <Button radius="md" leftSection={<Check size={16} />} onClick={approve}>Setujui{ap.total > 1 ? ` (${ap.done.length + 1}/${ap.total})` : ''}</Button>
   ) : canResubmit ? (
@@ -355,6 +355,11 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
             ? 'Hutangnya masih tercatat. Bila tagihan ini memang tidak sah, ajukan pembatalan ke Chief Finance supaya jurnalnya dibalik.'
             : 'Hutangnya tetap terbuka dan umurnya terus berjalan. Ajukan payment request baru setelah masalahnya diperbaiki.'}
         />
+      )}
+      {canVerifyNow && ownDoc && (
+        <Callout tone="info" title="Biaya ini Anda buat sendiri">
+          Tetapkan akun beban, PPN, dan PPh-nya, lalu ajukan ke {roleLabel('cfo')}. Log mencatat biaya ini dibuat dan diverifikasi oleh orang yang sama; persetujuan {roleLabel('cfo')} lalu {roleLabel('bm')} tetap berlaku.
+        </Callout>
       )}
       {canApproveNow && (
         <Callout tone="info" title={`Persetujuan ${ap.done.length + 1} dari ${ap.total}`}>

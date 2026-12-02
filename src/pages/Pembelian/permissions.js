@@ -16,9 +16,11 @@ const CREATE = {
   pr: ['accounting'], // PR DP, pelunasan, retensi
   pv: ['finance'],
   return: ['gudang', 'accounting'],
-  // Biaya operasional boleh diajukan siapa saja yang menerima tagihannya; akun dan pajaknya
-  // ditetapkan Accounting saat verifikasi.
-  expense: ['peminta', 'accounting', 'bm', 'gudang', 'cfo', 'finance'],
+  // Biaya operasional diajukan oleh yang menerima jasanya / tagihannya: PIC departemen
+  // (Peminta), Gudang / PIC Jasa, dan Accounting untuk tagihan rutin kantor (listrik, air,
+  // internet, biaya bank). Chief Finance dan Building Manager tidak membuat biaya karena
+  // mereka approver-nya; Finance tidak karena dia yang mengeluarkan uang.
+  expense: ['peminta', 'gudang', 'accounting'],
 };
 
 // Superadmin boleh membuat dan menyetujui apa pun, serta tidak terkena pemisahan tugas.
