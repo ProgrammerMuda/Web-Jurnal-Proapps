@@ -1,5 +1,5 @@
 // Daftar berkas terlampir: lihat (pratinjau), unduh, dan bagikan.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Box, Button, Center, Group, Menu, Stack, Text, ThemeIcon, Tooltip } from '@mantine/core';
 import { Copy, DownloadSimple, EnvelopeSimple, Eye, FileText, Link, ShareNetwork } from '@/components/Icon.jsx';
 import { FormModal } from './components.jsx';
@@ -44,6 +44,24 @@ function Preview({ name, file, onClose }) {
   );
 }
 
+// Gambar tampil sebagai thumbnail kecil di barisnya, berkas lain dengan ikon dokumen.
+function FileIcon({ file }) {
+  const img = useRef(null);
+  const isImg = !!file?.type.startsWith('image/');
+  // URL gambar dipasang langsung ke <img> dan dilepas saat berkas berganti.
+  useEffect(() => {
+    if (!isImg || !img.current) return undefined;
+    const u = URL.createObjectURL(file);
+    img.current.src = u;
+    return () => URL.revokeObjectURL(u);
+  }, [file, isImg]);
+  return (
+    <Center w={40} h={40} style={{ flexShrink: 0, overflow: 'hidden', borderRadius: 'var(--mantine-radius-md)', background: 'var(--mantine-color-primary-0)' }}>
+      {isImg ? <Box component="img" ref={img} alt="" w={40} h={40} style={{ objectFit: 'cover' }} /> : <FileText size={22} color="var(--mantine-color-primary-9)" />}
+    </Center>
+  );
+}
+
 function AttachmentRow({ name, label, compact }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(false);
@@ -81,9 +99,7 @@ function AttachmentRow({ name, label, compact }) {
   return (
     <Group justify="space-between" wrap="nowrap" p="sm" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' }}>
       <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-        <Center w={40} h={40} style={{ flexShrink: 0, borderRadius: 'var(--mantine-radius-md)', background: 'var(--mantine-color-primary-0)' }}>
-          <FileText size={22} color="var(--mantine-color-primary-9)" />
-        </Center>
+        <FileIcon file={file} />
         <Box style={{ minWidth: 0 }}>
           <Text fz="sm" fw={700} c="slate.9" truncate>{name}</Text>
           <Text fz={11} c="slate.6">{extOf(name)}{file ? ` · ${fmtMB(file.size)}` : ''}</Text>

@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import { usePb } from '@/pages/Pembelian/usePb.js';
+import { isApproverTurn } from '@/pages/Pembelian/permissions.js';
 import { actionCountsByMenu } from '@/pages/Pembelian/selectors.js';
 import { actionCountsByTab } from '@/pages/Penjualan/selectors.js';
 import { useData } from '@/lib/store.jsx';
@@ -326,15 +327,15 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
         Object.entries(actionCountsByTab({ sales, quotes, orders, salesReturns })).map(([k, n]) => [`penjualan:${k}`, n]),
       ),
       // Aset: satu badge berisi pekerjaan peran ini. Accounting: aset yang menunggu aktivasi.
-      // Chief Finance: berita acara yang menunggu persetujuan. Superadmin: keduanya.
+      // Chief Finance lalu Building Manager: berita acara yang menunggu gilirannya. Superadmin: keduanya.
       aset:
         (['accounting', 'superadmin'].includes(pb.role) ? aset.assets.filter((a) => !a.activatedAt).length : 0) +
-        (['cfo', 'superadmin'].includes(pb.role) ? aset.bas.filter((b) => b.status === 'diajukan').length : 0),
+        aset.bas.filter((b) => b.status === 'diajukan' && isApproverTurn(pb.role, b, 'assetBa')).length,
     }),
     [pb, sales, quotes, orders, salesReturns, aset],
   );
-  // Chief Finance membuka Aset Tetap untuk memutuskan berita acara, jadi langsung ke tab itu.
-  const go = (key) => onNavigate?.(key === 'aset' && pb.role === 'cfo' ? 'aset:ba' : key);
+  // Chief Finance dan Building Manager membuka Aset Tetap untuk memutuskan berita acara, jadi langsung ke tab itu.
+  const go = (key) => onNavigate?.(key === 'aset' && ['cfo', 'bm'].includes(pb.role) ? 'aset:ba' : key);
   // Dropdown bisa terbuka bersamaan (bukan akordeon); grup yang berisi menu aktif terbuka awal.
   const [open, setOpen] = useState(
     () =>

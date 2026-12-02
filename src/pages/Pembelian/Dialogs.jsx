@@ -1859,7 +1859,7 @@ export function RefundModal({ opened, onClose, ret, pb }) {
 }
 
 export function ReturnModal({ opened, onClose, invoice, pb }) {
-  const { postStock, products, stockMoves, stockOpnames, warehouses } = useData();
+  const { postStock, products, stockMoves, stockOpnames, warehouses, aset, setAset } = useData();
   const po = pb.posById[invoice.poId];
   // O4: retur mengeluarkan barang dari gudang, jadi ia ikut ditahan selama
   // gudang itu diopname — sama seperti penerimaan dan pindah barang.
@@ -1916,6 +1916,9 @@ export function ReturnModal({ opened, onClose, invoice, pb }) {
   });
 
   const picked = rows.filter((r) => (qtys[r.key] || 0) > 0);
+  const activeAssetReturn = picked.some((r) => aset.assets.some((a) =>
+    a.purchaseInvoiceId === invoice.id && a.purchaseLineKey === `${po?.id}:${r.itemId}` && a.activatedAt,
+  ));
   const adaOngkir = rows.some((r) => r.ongkirDiHarga);
   // Nilai retur yang mengurangi tagihan (harga + PPN faktur, + ongkir bila dikembalikan vendor).
   const nilaiRetur = picked.reduce(
@@ -1942,11 +1945,12 @@ export function ReturnModal({ opened, onClose, invoice, pb }) {
       picked.some((r) => r.noSource) &&
       'Penerimaan asal tidak ditemukan untuk salah satu barang — harga perolehannya tidak bisa dipastikan',
     stock: picked.some((r) => stokKurang(r) !== null) && 'Qty retur melebihi stok yang masih ada di gudang',
+    asset: activeAssetReturn && 'Aset dari item ini sudah aktif. Retur langsung ditahan agar nilai aset tidak terhapus dua kali; Accounting perlu menangani koreksi aset dan retur bersama.',
     settlement:
       settlement === 'potong' && nilaiRetur > sisaHutang &&
       `Nilai retur ${rupiah(nilaiRetur)} melebihi sisa hutang faktur ${rupiah(sisaHutang)}. Kurangi qty, atau pilih kredit vendor / refund.`,
   };
-  const blocked = errors.beku || errors.reason || errors.qty || errors.source || errors.stock || errors.settlement;
+  const blocked = errors.beku || errors.reason || errors.qty || errors.source || errors.stock || errors.asset || errors.settlement;
   return (
     <FormModal
       opened={opened}
@@ -1987,6 +1991,26 @@ export function ReturnModal({ opened, onClose, invoice, pb }) {
                 status: 'selesai',
                 lines,
               });
+              if (aset.assets.some((a) => a.purchaseInvoiceId === invoice.id)) {
+                setAset((state) => ({
+                  ...state,
+                  assets: state.assets.flatMap((asset) => {
+                    if (asset.purchaseInvoiceId !== invoice.id || asset.activatedAt) return [asset];
+                    const returned = picked.filter((r) => asset.purchaseLineKey === `${po?.id}:${r.itemId}`);
+                    if (!returned.length) return [asset];
+                    const billedQty = invoice.lines.filter((line) => `${line.poId ?? invoice.poId}:${line.itemId}` === asset.purchaseLineKey)
+                      .reduce((n, line) => n + (Number(line.qty) || 0), 0);
+                    const previousReturns = pb.returns.filter((ret) => ret.invoiceId === invoice.id && ret.status === 'selesai')
+                      .flatMap((ret) => ret.lines).filter((line) => `${invoice.poId}:${line.itemId}` === asset.purchaseLineKey)
+                      .reduce((n, line) => n + (Number(line.qty) || 0), 0);
+                    const qty = (asset.purchaseQty ?? billedQty - previousReturns) - returned.reduce((n, r) => n + (Number(qtys[r.key]) || 0), 0);
+                    const cost = Math.round(asset.cost - returned.reduce((n, r) => n + (Number(qtys[r.key]) || 0) * r.price, 0));
+                    if (qty <= 0 || cost <= 0) return [];
+                    const baseName = asset.purchaseBaseName ?? asset.name;
+                    return [{ ...asset, cost, purchaseQty: qty, name: qty > 1 ? `${baseName} (${qty} ${asset.purchaseUnit ?? 'unit'})` : baseName }];
+                  }),
+                }));
+              }
               // Barang keluar dari gudang dengan harga perolehan aslinya.
               postReturnStock({
                 returnId,
@@ -2037,6 +2061,7 @@ export function ReturnModal({ opened, onClose, invoice, pb }) {
           buku yang dibekukan tidak bergeser di tengah hitungan.
         </Callout>
       )}
+      {errors.asset && <Callout tone="warn" title="Aset sudah aktif">{errors.asset}</Callout>}
       <TextInput label="Alasan retur" placeholder="Contoh: Barang rusak saat diterima" withAsterisk size="sm" radius="md" value={reason} error={sub && errors.reason} onChange={(e) => setReason(e.currentTarget.value)} />
       {adaOngkir && (
         <Checkbox

@@ -94,7 +94,7 @@ export default function StockBalances({
               { label: 'Nilai', align: 'right' },
             ]
           : []),
-        ...(onSetMin ? [{ label: '', align: 'right', w: 60 }] : []),
+        ...(onSetMin ? [{ label: 'Aksi', align: 'right', w: 60 }] : []),
       ];
 
   const total = rows.reduce((n, r) => n + r.value, 0);

@@ -5,7 +5,7 @@
 //   2. Diaktifkan Accounting: empat akun + cara penyusutan. Jurnal perolehan dibuat, kecuali
 //      aset dari Pembelian (nilainya sudah dijurnal lewat faktur).
 //   3. Disusutkan otomatis tiap akhir bulan sampai nilai bukunya habis.
-//   4. Keluar dari pembukuan lewat Berita Acara (BA) yang disetujui Chief Finance.
+//   4. Keluar dari pembukuan lewat Berita Acara (BA) yang disetujui Chief Finance lalu Building Manager.
 //
 // BA adalah catatan data di aplikasi (jenis, tanggal, nilai, akun): itulah yang dipakai untuk
 // persetujuan dan jurnal. Dokumennya boleh dibuat dari aplikasi atau berupa BA klien yang
@@ -43,6 +43,19 @@ export const RECEIPT_ACCOUNTS = [
 ];
 export const GAIN_LOSS_ACCOUNT = '8-10005';
 export const DONATION_ACCOUNT = '6-20000';
+// Akun laba/rugi pelepasan bisa diganti per berita acara (mis. rugi kehilangan dicatat ke akun
+// sendiri), tapi hanya ke pendapatan/beban lain-lain. Akun pajak tidak ditawarkan.
+export const RESULT_ACCOUNTS = [
+  { group: 'Beban Lainnya', items: leafOf('Beban Lainnya').filter((a) => a.code.startsWith('8-1')).map(option) },
+  { group: 'Pendapatan Lainnya', items: leafOf('Pendapatan Lainnya').map(option) },
+];
+// Nilai buku aset yang dihibahkan jadi beban: beban operasional atau beban lain-lain.
+export const DONATION_ACCOUNTS = [
+  { group: 'Beban', items: leafOf('Beban').filter((a) => !a.code.startsWith('6-500')).map(option) },
+  { group: 'Beban Lainnya', items: leafOf('Beban Lainnya').filter((a) => a.code.startsWith('8-1')).map(option) },
+];
+// Akun hasil pelepasan untuk satu BA: pilihan di BA bila ada, kalau tidak akun bawaan.
+export const resultAccountOf = (ba) => ba?.resultAccount || (ba?.type === 'hibah' ? DONATION_ACCOUNT : GAIN_LOSS_ACCOUNT);
 
 // Akumulasi harus pasangan akun asetnya: 1-2000X ↔ 1-2010X.
 export const pairedAccum = (assetCode) => (assetCode?.startsWith('1-200') ? assetCode.replace(/^1-200/, '1-201') : null);
@@ -136,7 +149,8 @@ export const defaultStart = (acqDate) => (acqDate ? (Number(acqDate.slice(8, 10)
 export const CAN_REGISTER = ['accounting'];
 export const CAN_ACTIVATE = ['accounting'];
 export const CAN_SUBMIT_BA = ['accounting', 'gudang', 'bm'];
-export const BA_APPROVER = 'cfo';
+// Penyetuju berita acara, berurutan. Rantainya sendiri ada di permissions.js (assetBa).
+export const BA_APPROVERS = ['cfo', 'bm'];
 export const can = (list, role) => role === 'superadmin' || list.includes(role);
 
 // --- Berita acara --------------------------------------------------------------------------------
@@ -168,8 +182,8 @@ export const ASSET_STATUS = {
 
 // Sumber dokumen BA: ProApps menyusun PDF dari data, atau pengguna mengunggah BA klien.
 export const DOC_MODES = [
-  { value: 'sistem', label: 'Buat dari ProApps', hint: 'PDF disusun dari data ini. Tanda tangan pengaju dan penyetuju tercatat dari persetujuan di aplikasi.' },
-  { value: 'unggah', label: 'Pakai dokumen sendiri', hint: 'Unggah BA sesuai template perusahaan yang sudah ditandatangani. Datanya tetap diisi di sini untuk jurnal.' },
+  { value: 'sistem', label: 'Buat dari ProApps', hint: 'PDF disusun dari data ini. Pengaju menandatangani saat mengajukan; Chief Finance dan Building Manager menandatangani pada giliran persetujuan masing-masing.' },
+  { value: 'unggah', label: 'Pakai dokumen sendiri', hint: 'Unggah BA perusahaan yang sudah ditandatangani pengaju, Chief Finance, dan Building Manager. Penyetuju memverifikasi berkas ini di aplikasi; datanya tetap diisi di sini untuk jurnal.' },
 ];
 export const DOC_MODE_SETTING = [
   { value: 'keduanya', label: 'Pengaju boleh memilih' },
@@ -347,7 +361,10 @@ export const basSeed = [
     createdBy: 'Rudi Hermawan · Kepala Gudang',
     createdRole: 'gudang',
     createdAt: '2026-08-17',
-    approvals: { cfo: { by: 'Hendra Wijaya · Chief Finance', role: 'cfo', at: '2026-08-18T10:12' } },
+    approvals: {
+      cfo: { by: 'Hendra Wijaya · Chief Finance', role: 'cfo', at: '2026-08-18T10:12' },
+      bm: { by: 'Budi Hartono · Building Manager', role: 'bm', at: '2026-08-18T14:30' },
+    },
     approvedAt: '2026-08-18',
     journalDate: '2026-08-17',
     cutoff: '2026-07',

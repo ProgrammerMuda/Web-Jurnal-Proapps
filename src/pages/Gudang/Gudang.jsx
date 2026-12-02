@@ -186,7 +186,7 @@ function WarehouseList({
     { label: 'Jumlah item', align: 'right' },
     ...(showValue ? [{ label: 'Nilai persediaan', align: 'right' }] : []),
     { label: 'Status' },
-    { label: '', align: 'right', w: 60 },
+    { label: 'Aksi', align: 'right', w: 60 },
   ];
 
   const rows = filtered.map((w) => {

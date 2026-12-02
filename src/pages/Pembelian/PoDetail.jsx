@@ -851,7 +851,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
                   ? 'Faktur dibuat dari penerimaan yang sudah dikonfirmasi.'
                   : `Pesanan ini tanpa serah terima, jadi fakturnya dibuat langsung dari ${label}.`}</Text>
               ) : (
-                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Sisa hutang', align: 'right' }, { label: '', w: 190 }]} minWidth={700}>
+                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Sisa hutang', align: 'right' }, { label: 'Aksi', w: 190 }]} minWidth={700}>
                   {invoices.filter((i) => !isRetentionRelease(i)).map((i) => {
                     const t = invTotals(i, pb.calc);
                     const canReturn = canReturnInv(i, po, pb.returns);
@@ -880,7 +880,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
               {prs.length === 0 ? (
                 <Text fz="xs" c="slate.6" p="lg">{waiverPending ? 'Menunggu keputusan Chief Finance atas pembatalan uang muka.' : hasDp ? (dpInv ? `Faktur uang muka ${dpInv.number} sudah dicatat. Buat Payment Request ${advanceLabel(po.term)} dari tombol di atas.` : 'Termin ini menagih di muka. Catat dulu faktur uang muka dari vendor, lalu ajukan Payment Request-nya.') : 'Payment Request pelunasan dibuat dari faktur.'}</Text>
               ) : (
-                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: '', w: 160 }]} minWidth={640}>
+                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: 'Aksi', w: 160 }]} minWidth={640}>
                   {prs.map((p) => (
                     <Table.Tr key={p.id}>
                       <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: p.id })}>{p.number}</DocNumber></Table.Td>

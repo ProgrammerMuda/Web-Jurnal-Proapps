@@ -115,7 +115,7 @@ export default function ExpenseList({ pb, go }) {
     { label: 'Sisa dibayar', align: 'right' },
     { label: 'Jatuh tempo' },
     { label: 'Status' },
-    { label: '', w: 50 },
+    { label: 'Aksi', w: 60 },
   ];
   const body = shown.map(({ exp, t, status, gross }) => {
     const needsAction = actionableIds.has(exp.id);

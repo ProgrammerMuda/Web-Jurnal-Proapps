@@ -5,7 +5,7 @@
 // geometrinya masih disalin per dokumen, satu cacat jarak baris ikut tersalin ke tiga
 // berkas sekaligus — itu yang ingin dicegah file ini.
 import { COMPANY, companyInitials } from '@/lib/company.js';
-import { framedRect, line, PAGE, rect, roundRect, text, textWidth, wrap } from '@/lib/pdf.js';
+import { framedRect, line, PAGE, rect, roundRect, signaturePath, text, textWidth, wrap } from '@/lib/pdf.js';
 import { formatDate } from './utils.js';
 import { TODAY } from './data.js';
 
@@ -175,6 +175,8 @@ export function signatures(kolom, { y = 196 } = {}) {
   kolom.forEach((k, i) => {
     const x = M + i * (w + gap);
     c += text(k.label, x, y, { size: 7.5, bold: true, color: C.label });
+    // Tanda tangan digital (bila ada) duduk tepat di atas garis.
+    if (k.sign) c += signaturePath(k.sign, x, y - 52, w - 10, 40);
     c += line(x, x + w - 10, y - 54, 0.65);
     c += text(k.name || '', x, y - 68, { size: 9.5, bold: true, color: C.ink });
     c += text(k.role || '', x, y - 80, { size: 8, color: C.label });

@@ -47,6 +47,7 @@ export {
   Truck,
   UserCircle,
   Calculator,
+  Camera,
   Coins,
   CreditCard,
   Hash,

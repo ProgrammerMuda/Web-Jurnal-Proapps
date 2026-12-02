@@ -287,7 +287,7 @@ export default function LaporanHutang({ pb, go }) {
     ...BUCKETS.map((b) => ({ label: b.short, align: 'right' })),
     { label: 'Total', align: 'right' },
     { label: 'Kredit', align: 'right' },
-    { label: '', w: 50 },
+    { label: 'Aksi', w: 60 },
   ];
   const vendorRows = byVendor.map((v) => (
     <Table.Tr key={v.vendorId}>
@@ -322,7 +322,7 @@ export default function LaporanHutang({ pb, go }) {
     { label: 'Dibayar', align: 'right' },
     { label: 'Sisa', align: 'right' },
     { label: 'Pembayaran' },
-    { label: '', w: 50 },
+    { label: 'Aksi', w: 60 },
   ];
   const invoiceRows = filteredRows.map(({ inv, t, late }) => (
     <Table.Tr key={inv.id}>
@@ -354,7 +354,7 @@ export default function LaporanHutang({ pb, go }) {
   ));
 
   // --- Retensi ------------------------------------------------------------------------------
-  const retentionHead = [{ label: 'Pesanan' }, { label: 'Vendor' }, { label: 'Bisa dilepas' }, { label: 'Saldo retensi', align: 'right' }, { label: '', w: 50 }];
+  const retentionHead = [{ label: 'Pesanan' }, { label: 'Vendor' }, { label: 'Bisa dilepas' }, { label: 'Saldo retensi', align: 'right' }, { label: 'Aksi', w: 60 }];
   const retentionRows = filteredRetensi.map(({ po, rt }) => {
     const bisa = daysLate(rt.maintenanceEnd) >= 0;
     return (
@@ -370,7 +370,7 @@ export default function LaporanHutang({ pb, go }) {
           </Badge>
         </Table.Td>
         <Table.Td ta="right"><Amount value={rt.balance} strong /></Table.Td>
-        <Table.Td ta="center"><RowMenu label={po.number} items={[{ label: 'Lihat pesanan', icon: Package, onClick: () => go({ name: 'po', id: po.id }) }]} /></Table.Td>
+        <Table.Td ta="center"><RowMenu label={po.number} items={[{ label: 'Lihat pesanan', icon: Eye, onClick: () => go({ name: 'po', id: po.id }) }]} /></Table.Td>
       </Table.Tr>
     );
   });

@@ -3,6 +3,7 @@ import {
   CloseButton,
   createTheme,
   Group,
+  Input,
   MultiSelect,
   Pagination,
   Select,
@@ -58,6 +59,11 @@ export const theme = createTheme({
   autoContrast: true,
   other: { semanticColors },
   components: {
+    // Helper text (description) selalu di bawah kolom isian, bukan di antara label dan kolom.
+    // Berlaku untuk semua TextInput, Select, NumberInput, Textarea, DateField, dan grup pilihan.
+    InputWrapper: Input.Wrapper.extend({
+      defaultProps: { inputWrapperOrder: ['label', 'input', 'description', 'error'] },
+    }),
     // Dipakai Modal, Alert, Pill (hapus pilihan MultiSelect), dan tombol clear input.
     CloseButton: CloseButton.extend({
       defaultProps: {

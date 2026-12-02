@@ -121,7 +121,7 @@ export default function CustomerReceivableDrawer({
                     <Table.Th>No. Faktur</Table.Th>
                     <Table.Th>Jatuh tempo</Table.Th>
                     <Table.Th ta="right">Sisa</Table.Th>
-                    <Table.Th w={40} />
+                    <Table.Th w={52}>Aksi</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>

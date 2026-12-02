@@ -420,7 +420,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                 {prs.length === 0 ? (
                   <Text fz="xs" c="slate.6" p="lg">Belum ada Payment Request. {canPay ? 'Ajukan dari tombol di atas.' : 'Accounting yang mengajukannya.'}</Text>
                 ) : (
-                  <DataTable bare head={[{ label: 'Nomor' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: '', w: 160 }]} minWidth={520}>
+                  <DataTable bare head={[{ label: 'Nomor' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: 'Aksi', w: 160 }]} minWidth={520}>
                     {prs.map((p) => (
                       <Table.Tr key={p.id}>
                         <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: p.id })}>{p.number}</DocNumber></Table.Td>

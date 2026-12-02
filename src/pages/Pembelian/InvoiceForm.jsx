@@ -28,6 +28,8 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { useState } from 'react';
+import { useData } from '@/lib/store.jsx';
+import { purchaseAssetsForInvoice } from '@/pages/Aset/purchaseAssets.js';
 import {
   ArrowLeft,
   ArrowRight,
@@ -442,6 +444,7 @@ function SourceStep({ mode, setMode, vendorId, setVendorId, picked, togglePick, 
 
 // --- Halaman ------------------------------------------------------------------------------------
 export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = null, initialDpPoId = null, onBack, onSaved }) {
+  const { aset, setAset, products, contacts } = useData();
   const readyReceipts = pb.receipts.filter((r) => uninvoicedLines(r, pb.invoices).length > 0);
   // Pesanan yang boleh ditagih LANGSUNG: sudah dikirim, masih punya qty belum difaktur, dan
   // memang disepakati TANPA serah terima sejak penawaran (`withReceipt: false`).
@@ -721,9 +724,17 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
       pphPct: pph || 0,
       ...(vendorTotal > 0 && { vendorTotal }),
       files: [inv, tax],
+      createdBy: personLabel(pb.role),
     };
     pb.add('invoices', doc);
-    toast(manual ? 'Faktur manual dibuat. Hutang ke vendor tercatat.' : 'Faktur dibuat. Hutang ke vendor tercatat.');
+    const assets = purchaseAssetsForInvoice(doc, pb, products, contacts, aset.assets);
+    if (assets.length) setAset((state) => ({
+      ...state,
+      assets: [...state.assets, ...purchaseAssetsForInvoice(doc, pb, products, contacts, state.assets)],
+    }));
+    toast(assets.length
+      ? `Faktur dibuat. ${assets.length} aset masuk daftar Menunggu aktivasi.`
+      : manual ? 'Faktur manual dibuat. Hutang ke vendor tercatat.' : 'Faktur dibuat. Hutang ke vendor tercatat.');
     onSaved(doc.id);
   };
 

@@ -1,9 +1,10 @@
 // Detail aset: data, akun & penyusutan, jadwal per tahun, berita acara, dan jurnalnya.
 import { useState } from 'react';
-import { ActionIcon, Box, Button, Card, Grid, Group, Menu, Progress, Stack, Table, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
-import { Briefcase, Calculator, ClipboardText, DotsThreeVertical, Info, PencilSimple, Plus } from '@/components/Icon.jsx';
+import AttachmentList from '@/pages/Pembelian/Attachments.jsx';
+import { Box, Button, Card, Grid, Group, Menu, Progress, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
+import { Archive, Briefcase, Calculator, Camera, CaretDown, ClipboardText, Info, MapPin, Package, PencilSimple, Storefront, Tag } from '@/components/Icon.jsx';
 import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, EmptyState, Section, StatusPill } from '@/pages/Pembelian/components.jsx';
-import { roleLabel } from '@/pages/Pembelian/permissions.js';
+import { pendingApprover, roleLabel } from '@/pages/Pembelian/permissions.js';
 import { formatDate } from '@/pages/Pembelian/utils.js';
 import {
   accountLabel,
@@ -11,6 +12,7 @@ import {
   BA_STATUS,
   BA_TYPES,
   CAN_ACTIVATE,
+  CAN_REGISTER,
   CAN_SUBMIT_BA,
   can,
   categoryOf,
@@ -21,9 +23,10 @@ import {
 } from './data.js';
 import { assetJournals, assetState, basOf as basFor, journalTotal, yearly } from './calc.js';
 import { InfoGrid, num, openJournal, row, rp } from './ui.jsx';
+import { vendorDetails } from './vendor.js';
 
 export default function AsetDetail({ ctx, id }) {
-  const { aset, role, go } = ctx;
+  const { aset, contacts, purchaseVendors, role, go, onNavigate } = ctx;
   const a = aset.assets.find((x) => x.id === id);
   const [allJournals, setAllJournals] = useState(false);
   if (!a) {
@@ -35,17 +38,26 @@ export default function AsetDetail({ ctx, id }) {
     );
   }
   const st = assetState(a, aset.bas);
+  const vendor = vendorDetails(a, contacts, purchaseVendors);
   const bas = basFor(aset.bas, a.id).sort((x, y) => (y.createdAt ?? '').localeCompare(x.createdAt ?? ''));
   const journals = assetJournals(a, aset.bas).reverse();
   const active = !!a.activatedAt;
   const canEditAccounts = active && st.posted.length === 0 && st.status !== 'dilepas' && can(CAN_ACTIVATE, role);
   const canBa = active && st.status !== 'dilepas' && !st.pending && can(CAN_SUBMIT_BA, role);
 
-  let primary = null;
-  if (!active && can(CAN_ACTIVATE, role)) primary = <Button radius="md" onClick={() => go({ name: 'activate', id: a.id })}>Aktifkan aset</Button>;
-  else if (canBa) primary = <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'ba-new', assetId: a.id })}>Ajukan berita acara</Button>;
-  else if (st.pending) primary = <Button radius="md" variant="default" onClick={() => go({ name: 'ba', id: st.pending.id })}>Lihat BA yang menunggu</Button>;
-  const menu = [canEditAccounts && { label: 'Ubah akun & penyusutan', icon: PencilSimple, onClick: () => go({ name: 'activate', id: a.id }) }].filter(Boolean);
+  // Aset yang belum aktif tetap mengutamakan aktivasi. Setelah itu, satu tombol utama
+  // cukup untuk mengubah data; kedua alur BA tersedia di menu agar tidak bersaing dengannya.
+  const canEdit = can(CAN_REGISTER, role);
+  const canActivate = !active && can(CAN_ACTIVATE, role);
+  const primary = canActivate
+    ? <Button radius="md" onClick={() => go({ name: 'activate', id: a.id })}>Aktifkan aset</Button>
+    : canEdit
+      ? <Button radius="md" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'edit', id: a.id })}>Ubah aset</Button>
+      : null;
+  const menu = [
+    canBa && { label: 'Pindah lokasi / PIC', icon: MapPin, onClick: () => go({ name: 'ba-new', assetId: a.id, kind: 'mutasi' }) },
+    canEditAccounts && { label: 'Ubah akun & penyusutan', icon: Calculator, onClick: () => go({ name: 'activate', id: a.id }) },
+  ].filter(Boolean);
 
   const yrs = yearly(a);
   const through = st.disposal?.cutoff && st.disposal.cutoff < LAST_RUN ? st.disposal.cutoff : LAST_RUN;
@@ -69,14 +81,18 @@ export default function AsetDetail({ ctx, id }) {
             </Box>
           </Group>
           <Group gap="xs">
+            {canActivate && canEdit && <Button radius="md" variant="default" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'edit', id: a.id })}>Ubah aset</Button>}
             {primary}
-            {menu.length > 0 && (
+            {st.pending && <Button radius="md" variant="default" onClick={() => go({ name: 'ba', id: st.pending.id })}>Lihat BA yang menunggu</Button>}
+            {(menu.length > 0 || canBa) && (
               <Menu position="bottom-end" width={240} shadow="md" withinPortal>
                 <Menu.Target>
-                  <ActionIcon variant="default" size={36} radius="md" aria-label="Aksi lainnya"><DotsThreeVertical size={18} /></ActionIcon>
+                  <Button variant="default" radius="md" rightSection={<CaretDown size={14} />}>Aksi lainnya</Button>
                 </Menu.Target>
                 <Menu.Dropdown>
                   {menu.map((m) => <Menu.Item key={m.label} leftSection={<m.icon size={16} />} onClick={m.onClick}>{m.label}</Menu.Item>)}
+                  {menu.length > 0 && canBa && <Menu.Divider />}
+                  {canBa && <Menu.Item color="red" leftSection={<Archive size={16} />} onClick={() => go({ name: 'ba-new', assetId: a.id })}>Ajukan pelepasan aset</Menu.Item>}
                 </Menu.Dropdown>
               </Menu>
             )}
@@ -86,11 +102,14 @@ export default function AsetDetail({ ctx, id }) {
 
       {!active && (
         <Callout tone="wait" title="Menunggu aktivasi Accounting">
-          Aset sudah tercatat tapi belum masuk pembukuan. {can(CAN_ACTIVATE, role) ? 'Tentukan akun dan cara penyusutannya lewat tombol Aktifkan aset.' : `Anda melihat sebagai ${roleLabel(role)}; Accounting yang mengaktifkan.`}
+          {a.source === 'pembelian'
+            ? 'Nilai perolehan sudah masuk pembukuan lewat Pembelian. Lengkapi lokasi aset, lalu aktifkan untuk mulai menghitung penyusutan. '
+            : 'Aset sudah tercatat tapi belum masuk pembukuan. '}
+          {can(CAN_ACTIVATE, role) ? 'Tentukan akun dan cara penyusutannya lewat tombol Aktifkan aset.' : `Anda melihat sebagai ${roleLabel(role)}; Accounting yang mengaktifkan.`}
         </Callout>
       )}
       {st.pending && (
-        <Callout tone="wait" title={`Berita acara ${BA_TYPES[st.pending.type].label.toLowerCase()} menunggu Chief Finance`}>
+        <Callout tone="wait" title={`Berita acara ${BA_TYPES[st.pending.type].label.toLowerCase()} menunggu ${roleLabel(pendingApprover(st.pending, 'assetBa'))}`}>
           {st.pending.number}. Selama menunggu, aset tidak bisa diajukan berita acara lain. Penyusutan tetap berjalan sampai BA disetujui.
         </Callout>
       )}
@@ -106,47 +125,117 @@ export default function AsetDetail({ ctx, id }) {
       <Grid gutter="lg" align="flex-start">
         <Grid.Col span={{ base: 12, lg: 8.5 }}>
           <Stack gap="lg">
+            <PhotoCard asset={a} />
+
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Info} desc="Asal, tempat, dan spesifikasinya">Informasi aset</CardHead>
+                <CardHead icon={Info} desc="Asal dan data perolehan aset">Informasi Umum</CardHead>
               </Box>
-              <InfoGrid
-                cols={3}
-                cells={[
-                  ['Asal', <>{SOURCES[a.source]?.label}{a.sourceRef && <Text fz={11} c="slate.6" fw={400}>{a.sourceRef}</Text>}</>],
-                  ['Tanggal perolehan', formatDate(a.acqDate)],
-                  ['Vendor', a.vendorName],
-                  ['Lokasi', a.location],
-                  ['Penanggung jawab', a.pic],
-                  ['Kondisi', a.condition],
-                  ['Merek / tipe', [a.brand, a.model].filter(Boolean).join(' ')],
-                  ['Nomor seri', a.serial],
-                  ['Dicatat oleh', a.createdBy?.split(' · ')[0]],
-                ]}
-              />
-              {a.note && <Text fz="xs" c="slate.7" px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>{a.note}</Text>}
+              <InfoGrid cells={[
+                ['Kode aset', a.code],
+                ['Kategori', categoryOf(a.category)?.label],
+                ['Tgl perolehan', a.acqDate ? formatDate(a.acqDate) : null],
+                ['Nilai perolehan', rp(a.cost)],
+                ['Lokasi', a.location],
+                ['Kondisi saat diperoleh', a.condition],
+                ['Sumber', <>{SOURCES[a.source]?.label}{a.sourceRef && <Text fz={11} c="slate.6" fw={400}>
+                  {a.purchaseInvoiceId ? <DocNumber onClick={() => { window.location.hash = `#pembelian/invoice/${a.purchaseInvoiceId}`; }}>{a.sourceRef}</DocNumber> : a.sourceRef}
+                </Text>}</>],
+                ['Penanggung jawab', a.pic],
+                ['Dicatat oleh', a.createdBy?.split(' · ')[0]],
+              ]} />
             </Card>
 
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Calculator} desc={canEditAccounts ? 'Masih bisa diubah sampai penyusutan pertama dibukukan' : active ? 'Terkunci: penyusutan sudah dibukukan' : 'Diisi saat aset diaktifkan'}>Akun & penyusutan</CardHead>
+                <CardHead icon={Package} desc="Merek, model, nomor seri, dan masa garansi">Spesifikasi & Garansi</CardHead>
+              </Box>
+              <InfoGrid cells={[
+                ['Merek', a.brand],
+                ['Model / tipe', a.model],
+                ['Nomor seri', a.serial],
+                ['Garansi sampai', a.warrantyUntil ? formatDate(a.warrantyUntil) : null],
+              ]} />
+            </Card>
+
+            <Card withBorder radius="lg" padding={0} bg="white">
+              <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+                <CardHead icon={Tag} desc="Pengelompokan dan keterangan tambahan">Tag dan Catatan</CardHead>
+              </Box>
+              <InfoGrid cols={1} cells={[
+                ['Tag', a.tag],
+                ['Catatan aset', a.note],
+              ]} />
+            </Card>
+
+            <Card withBorder radius="lg" padding={0} bg="white">
+              <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+                <CardHead icon={Calculator} desc="Akun jurnal dan aturan penyusutan aset">Akun & penyusutan</CardHead>
               </Box>
               {active ? (
-                <InfoGrid
-                  cells={[
-                    ['Akun aset', accountLabel(a.accounts.asset)],
-                    a.source !== 'pembelian' && ['Akun lawan', accountLabel(a.accounts.offset)],
-                    ['Akumulasi penyusutan', accountLabel(a.accounts.accum)],
-                    ['Beban penyusutan', accountLabel(a.accounts.expense)],
-                    ['Metode', methodLabel(a.dep.method)],
-                    a.dep.method !== 'tidak' && ['Masa manfaat', `${a.dep.life} tahun · nilai sisa ${rp(a.dep.residual)}`],
-                    a.dep.method !== 'tidak' && ['Mulai disusutkan', monthLabel(a.dep.start)],
-                    a.dep.prior > 0 && ['Akumulasi sebelum dicatat', `${rp(a.dep.prior)} per ${formatDate(a.dep.recordDate)}`],
-                    ['Diaktifkan', `${formatDate(a.activatedAt)} · ${a.activatedBy?.split(' · ')[0] ?? '–'}`],
-                  ]}
-                />
+                <>
+                  <Box px="lg" py="lg" bg="primary.0" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+                    <SimpleGrid cols={{ base: 1, sm: a.dep.method === 'tidak' ? 1 : 2 }} spacing="lg">
+                      <Box>
+                        <Text fz="xs" fw={700} c="primary.9">{a.dep.method === 'tidak' ? 'Metode penyusutan' : 'Penyusutan per bulan'}</Text>
+                        <Text fz={{ base: 24, sm: 28 }} fw={700} c="primary.9" lh={1.2} mt={4} style={num}>
+                          {a.dep.method === 'tidak' ? 'Tidak disusutkan' : rp(st.schedule[0]?.amount)}
+                        </Text>
+                        {a.dep.method !== 'tidak' && <Text fz="xs" c="slate.7" mt={6}>Metode {methodLabel(a.dep.method).toLowerCase()}</Text>}
+                      </Box>
+                      {a.dep.method !== 'tidak' && (
+                        <SimpleGrid cols={2} spacing="sm" style={{ alignContent: 'center' }}>
+                          <Box>
+                            <Text fz="xs" c="slate.7">Masa manfaat</Text>
+                            <Text fz="sm" fw={700} c="slate.9">{a.dep.life} tahun</Text>
+                          </Box>
+                          <Box>
+                            <Text fz="xs" c="slate.7">Mulai</Text>
+                            <Text fz="sm" fw={700} c="slate.9">{monthLabel(a.dep.start)}</Text>
+                          </Box>
+                        </SimpleGrid>
+                      )}
+                    </SimpleGrid>
+                  </Box>
+
+                  <Box px="lg" py="md">
+                    <Text fz="xs" fw={700} c="slate.7" mb="xs">Perolehan</Text>
+                    <AccountLine label="Akun aset" value={accountLabel(a.accounts.asset)} />
+                    {a.source === 'pembelian' ? (
+                      <Text fz="xs" c="slate.6" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>Jurnal perolehan tercatat di Pembelian.</Text>
+                    ) : (
+                      <AccountLine label="Akun lawan" value={accountLabel(a.accounts.offset)} />
+                    )}
+                    <Text fz="xs" fw={700} c="slate.7" mt="lg" mb="xs">Penyusutan</Text>
+                    <AccountLine label="Akumulasi penyusutan" value={accountLabel(a.accounts.accum)} />
+                    <AccountLine label="Beban penyusutan" value={accountLabel(a.accounts.expense)} />
+                  </Box>
+
+                  <Box px="lg" py="md" bg="gray.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                      <Box>
+                        <Text fz="xs" c="slate.7">Nilai sisa</Text>
+                        <Text fz="sm" fw={700} c="slate.9" style={num}>{rp(a.dep.residual)}</Text>
+                      </Box>
+                      <Box>
+                        <Text fz="xs" c="slate.7">Diaktifkan</Text>
+                        <Text fz="sm" fw={700} c="slate.9">{formatDate(a.activatedAt)} · {a.activatedBy?.split(' · ')[0] ?? '–'}</Text>
+                      </Box>
+                    </SimpleGrid>
+                    {a.dep.prior > 0 && <Text fz="xs" c="slate.7" mt="sm">Akumulasi sebelum dicatat: {rp(a.dep.prior)} per {formatDate(a.dep.recordDate)}</Text>}
+                    <Text fz="xs" c="slate.6" mt="sm">
+                      {st.posted.length > 0
+                        ? 'Pengaturan terkunci karena penyusutan sudah dibukukan.'
+                        : st.status === 'dilepas'
+                          ? 'Pengaturan tidak dapat diubah setelah aset dilepas.'
+                          : 'Accounting dapat mengubah akun dan metode sampai penyusutan pertama dibukukan.'}
+                    </Text>
+                  </Box>
+                </>
               ) : (
-                <Text fz="xs" c="slate.6" p="lg">Belum ada akun. Jurnal dan penyusutan dimulai setelah aset diaktifkan.</Text>
+                <Text fz="xs" c="slate.6" p="lg">{a.source === 'pembelian'
+                  ? 'Nilai perolehan sudah dijurnal di Pembelian. Pilih akun aset dan penyusutan saat aktivasi; jurnal perolehan tidak dibuat ulang.'
+                  : 'Belum ada akun. Jurnal dan penyusutan dimulai setelah aset diaktifkan.'}</Text>
               )}
             </Card>
 
@@ -194,11 +283,26 @@ export default function AsetDetail({ ctx, id }) {
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+                <CardHead icon={Storefront} desc="Pemasok tempat aset ini dibeli">Vendor</CardHead>
+              </Box>
+              <InfoGrid cols={1} cells={[
+                ['Nama vendor', vendor.name],
+                ['Telepon', vendor.phone],
+                ['Email', vendor.email],
+                ['Alamat', vendor.address],
+              ]} />
+              {vendor.contactId && <Box px="lg" py="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                <Button size="compact-sm" variant="subtle" onClick={() => onNavigate?.('kontak', { contactId: vendor.contactId })}>Lihat kontak</Button>
+              </Box>}
+            </Card>
+
+            <Card withBorder radius="lg" padding={0} bg="white">
+              <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
                 <CardHead icon={Calculator} desc={`Per akhir ${monthLabel(through)}`}>Nilai aset</CardHead>
               </Box>
               <Stack gap={6} p="lg">
                 {row('Nilai perolehan', rp(a.cost))}
-                {row('Akumulasi penyusutan', active ? `-${rp(st.accum)}` : '–')}
+                {row('Akumulasi penyusutan', active ? `-${rp(st.accum)}` : a.source === 'pembelian' ? rp(0) : '–')}
                 {active && a.dep.method !== 'tidak' && (
                   <>
                     <Progress value={st.pct} size="sm" radius="xl" mt={4} aria-label="Bagian yang sudah disusutkan" />
@@ -210,13 +314,13 @@ export default function AsetDetail({ ctx, id }) {
               </Stack>
               <Group justify="space-between" px="lg" py="md" bg="primary.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)', borderRadius: '0 0 var(--mantine-radius-lg) var(--mantine-radius-lg)' }}>
                 <Text fz="sm" fw={600} c="primary.9">{st.status === 'dilepas' ? 'Nilai buku saat dilepas' : 'Nilai buku'}</Text>
-                <Text fz="lg" fw={700} c="primary.9" style={num}>{active ? rp(st.nbv) : '–'}</Text>
+                <Text fz="lg" fw={700} c="primary.9" style={num}>{active || a.source === 'pembelian' ? rp(st.nbv) : '–'}</Text>
               </Group>
             </Card>
 
             <Section divided flush icon={Calculator} title="Jurnal aset" description={journals.length ? `${journals.length} jurnal, terbaru di atas` : undefined}>
               {journals.length === 0 ? (
-                <Text fz="xs" c="slate.6" p="lg">{active ? 'Belum ada jurnal.' : 'Jurnal dibuat setelah aset diaktifkan.'}</Text>
+                <Text fz="xs" c="slate.6" p="lg">{active ? 'Belum ada jurnal.' : a.source === 'pembelian' ? 'Jurnal perolehan ada di Pembelian; jurnal penyusutan dimulai setelah aset diaktifkan.' : 'Jurnal dibuat setelah aset diaktifkan.'}</Text>
               ) : (
                 <>
                   {shownJournals.map((j, i) => (
@@ -242,5 +346,34 @@ export default function AsetDetail({ ctx, id }) {
         </Grid.Col>
       </Grid>
     </>
+  );
+}
+
+function AccountLine({ label, value }) {
+  return (
+    <Box py="sm" style={{ display: 'grid', gridTemplateColumns: 'minmax(100px, 34%) minmax(0, 1fr)', gap: 12, borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+      <Text fz="xs" c="slate.7">{label}</Text>
+      <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{value}</Text>
+    </Box>
+  );
+}
+
+// Foto & dokumen aset, sama dengan daftar lampiran di dokumen lain: lihat, unduh, bagikan.
+// Berkas ditambah atau dihapus lewat form aset.
+function PhotoCard({ asset }) {
+  const files = asset.files ?? [];
+  return (
+    <Card withBorder radius="lg" padding={0} bg="white">
+      <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+        <CardHead icon={Camera} desc="Foto aset, label nomor seri, garansi, atau manual">Foto & dokumen</CardHead>
+      </Box>
+      <Box p="lg">
+        {files.length > 0 ? (
+          <AttachmentList names={files} label={`${asset.code} · ${asset.name}`} />
+        ) : (
+          <Text fz="xs" c="slate.6">Belum ada foto atau dokumen.</Text>
+        )}
+      </Box>
+    </Card>
   );
 }

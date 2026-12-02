@@ -7,12 +7,11 @@ import {
   accountName,
   addYm,
   BA_TYPES,
-  DONATION_ACCOUNT,
   FIRST_OPEN,
-  GAIN_LOSS_ACCOUNT,
   LAST_RUN,
   monthEnd,
   monthLabel,
+  resultAccountOf,
   ym,
   ymDiff,
 } from './data.js';
@@ -29,7 +28,8 @@ export const openDate = (date, actionDate) => (actionDate < FIRST_OPEN ? date : 
 // Rupiah dibulatkan; selisih pembulatan masuk bulan terakhir supaya totalnya pas.
 export function schedule(asset) {
   const d = asset.dep;
-  if (!d || d.method === 'tidak' || !(asset.cost > 0) || !(d.life > 0)) return [];
+  // Tanpa bulan mulai (tanggal perolehan belum diisi) jadwalnya belum bisa dihitung.
+  if (!d || d.method === 'tidak' || !(asset.cost > 0) || !(d.life > 0) || !d.start) return [];
   const residual = Number(d.residual) || 0;
   const prior = Number(d.prior) || 0;
   const life = d.life * 12;
@@ -132,9 +132,9 @@ export function disposalLines(asset, ba, v) {
   if (v.accum > 0) lines.push(L(asset.accounts.accum, v.accum, 0, 'Akumulasi penyusutan dihapus'));
   if (v.proceeds > 0) lines.push(L(ba.receiptAccount, v.proceeds, 0, BA_TYPES[ba.type].proceedsLabel ?? 'Uang diterima'));
   if (ba.type === 'hibah') {
-    if (v.nbv > 0) lines.push(L(DONATION_ACCOUNT, v.nbv, 0, 'Nilai buku aset yang dihibahkan'));
-  } else if (v.result < 0) lines.push(L(GAIN_LOSS_ACCOUNT, -v.result, 0, 'Rugi pelepasan'));
-  else if (v.result > 0) lines.push(L(GAIN_LOSS_ACCOUNT, 0, v.result, 'Laba pelepasan'));
+    if (v.nbv > 0) lines.push(L(resultAccountOf(ba), v.nbv, 0, 'Nilai buku aset yang dihibahkan'));
+  } else if (v.result < 0) lines.push(L(resultAccountOf(ba), -v.result, 0, 'Rugi pelepasan'));
+  else if (v.result > 0) lines.push(L(resultAccountOf(ba), 0, v.result, 'Laba pelepasan'));
   lines.push(L(asset.accounts.asset, 0, asset.cost, 'Nilai perolehan dikeluarkan'));
   return lines;
 }

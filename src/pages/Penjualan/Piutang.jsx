@@ -318,7 +318,7 @@ export default function Piutang({ onNavigate }) {
     ...BUCKETS.map((b) => ({ label: b.short, align: 'right' })),
     { label: 'Total', align: 'right' },
     { label: 'Kredit', align: 'right' },
-    { label: '', w: 50 },
+    { label: 'Aksi', w: 60 },
   ];
   const customerRows = filteredCustomers.map((c) => (
     <Table.Tr key={c.customerId}>
@@ -359,7 +359,7 @@ export default function Piutang({ onNavigate }) {
     { label: 'Dibayar', align: 'right' },
     { label: 'Sisa', align: 'right' },
     { label: 'Terakhir dikirim' },
-    { label: '', w: 50 },
+    { label: 'Aksi', w: 60 },
   ];
   const invoiceRows = filteredRows.map((r) => {
     const kirim = lastSend(r.sale);

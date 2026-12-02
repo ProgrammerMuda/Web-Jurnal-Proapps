@@ -3,38 +3,40 @@
 // Data aset dan BA disimpan di store (localStorage). Jurnalnya tidak disimpan: dihitung dari
 // data lewat calc.js, sama seperti modul lain, dan ikut masuk Buku Besar dan Neraca.
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Box, Button, Card, Checkbox, Radio, Select, Stack, Table, Text } from '@mantine/core';
+import { Button, Card, Grid, Select, Stack, Table, Text } from '@mantine/core';
 import StatCards from '@/components/StatCards.jsx';
-import { Briefcase, Calculator, ClipboardText, Coins, Gear, Plus, Warning } from '@/components/Icon.jsx';
+import { Archive, Briefcase, Calculator, CheckCircle, ClipboardText, Clock, Coins, Eye, Package, Plus, SignOut } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
-import { Callout, DocNumber, EmptyState, FormModal, ListShell, PageIntro, RowMenu, StatusPill, TabBar } from '@/pages/Pembelian/components.jsx';
-import { formatDate } from '@/pages/Pembelian/utils.js';
-import { roleLabel } from '@/pages/Pembelian/permissions.js';
-import { toast } from '@/pages/Pembelian/usePb.js';
+import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill, TabBar } from '@/pages/Pembelian/components.jsx';
+import { formatDate, rupiahShort } from '@/pages/Pembelian/utils.js';
+import { TODAY } from '@/pages/Pembelian/data.js';
+import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import {
   ASSET_STATUS,
   BA_STATUS,
   BA_TYPES,
-  CAN_ACTIVATE,
   CAN_REGISTER,
-  CAN_SUBMIT_BA,
   can,
   CATEGORIES,
   categoryOf,
-  DOC_MODE_SETTING,
-  EXTRA_SIGNERS,
+  LAST_RUN,
+  monthEnd,
+  addYm,
   SOURCES,
 } from './data.js';
 import { assetState } from './calc.js';
 import { asetTabs, formatHash, parseHash } from './routes.js';
 import { num, rp } from './ui.jsx';
+import AsetEdit from './AsetEdit.jsx';
 import AsetForm from './AsetForm.jsx';
 import AsetDetail from './AsetDetail.jsx';
 import BaForm from './BaForm.jsx';
 import BaDetail from './BaDetail.jsx';
+import AsetTasks, { showsAsetTasks } from './AsetTasks.jsx';
+import { ACCUM_PARENT, ASSET_PARENT, CategoryCard, GlCard } from './AsetSummary.jsx';
 
-export default function Aset() {
-  const { aset, setAset, pbRole: role } = useData();
+export default function Aset({ onNavigate }) {
+  const { aset, setAset, contacts, pb, pbRole: role } = useData();
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -49,14 +51,15 @@ export default function Aset() {
     ...s,
     [key]: s[key].some((x) => x.id === doc.id) ? s[key].map((x) => (x.id === doc.id ? doc : x)) : [...s[key], doc],
   }));
-  const ctx = { aset, role, go, saveAsset: upsert('assets'), saveBa: upsert('bas'), setAset };
+  const ctx = { aset, contacts, purchaseVendors: pb.vendors, role, go, onNavigate, saveAsset: upsert('assets'), saveBa: upsert('bas'), setAset };
   const { view, tab } = route;
 
   let body;
   if (view.name === 'new') body = <AsetForm ctx={ctx} />;
   else if (view.name === 'activate') body = <AsetForm ctx={ctx} assetId={view.id} />;
+  else if (view.name === 'edit') body = <AsetEdit ctx={ctx} assetId={view.id} />;
   else if (view.name === 'detail') body = <AsetDetail ctx={ctx} id={view.id} />;
-  else if (view.name === 'ba-new') body = <BaForm ctx={ctx} assetId={view.assetId} />;
+  else if (view.name === 'ba-new') body = <BaForm key={view.kind} ctx={ctx} assetId={view.assetId} kind={view.kind} />;
   else if (view.name === 'ba') body = <BaDetail ctx={ctx} id={view.id} />;
   else body = <AsetList ctx={ctx} tab={tab} />;
   return (
@@ -69,44 +72,73 @@ export default function Aset() {
 // --- Daftar ---------------------------------------------------------------------------------------
 function AsetList({ ctx, tab }) {
   const { aset, role, go } = ctx;
-  const { assets, bas, settings } = aset;
+  const { assets, bas } = aset;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(null);
   const [baType, setBaType] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const data = useData();
   const items = useMemo(() => assets.map((a) => ({ a, st: assetState(a, bas) })), [assets, bas]);
   const count = (s) => items.filter((x) => x.st.status === s).length;
-  const pendingBa = bas.filter((b) => b.status === 'diajukan');
   const booked = items.filter((x) => x.st.status === 'aktif' || x.st.status === 'lunas');
   const sum = (f) => booked.reduce((n, x) => n + f(x), 0);
   const thisMonth = booked.reduce((n, x) => n + (x.st.monthly || 0), 0);
 
+  const cost = sum((x) => x.a.cost);
+  const accum = sum((x) => x.st.accum);
+  const pendingCost = items.filter((x) => x.st.status === 'menunggu' && x.a.source === 'pembelian').reduce((n, x) => n + x.a.cost, 0);
+  const nextRun = addYm(LAST_RUN, 1);
+  const balances = useMemo(
+    () => accountBalances(buildLedger(data), TODAY),
+    [data.aset, data.pb, data.sales, data.salesReturns, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // Saringan kategori dari kartu: tab Berita acara tidak punya kolom kategori, jadi pindah ke Aktif.
+  const pickCategory = (v) => {
+    setCategory(category === v ? null : v);
+    setPage(1);
+    if (tab === 'ba') go({ name: 'tab', tab: 'aktif' });
+  };
+
+  const withTasks = showsAsetTasks(role, assets, bas);
+
+  // Kartu ringkas, sama dengan Hutang Usaha dan Piutang Usaha: angka singkat, klik untuk menyaring.
   const stats = [
-    { label: 'Nilai perolehan', value: rp(sum((x) => x.a.cost)), hint: `${booked.length} aset di pembukuan`, icon: Briefcase },
-    { label: 'Akumulasi penyusutan', value: rp(sum((x) => x.st.accum)), hint: 'Sampai akhir bulan lalu', icon: Calculator },
-    { label: 'Nilai buku', value: rp(sum((x) => x.st.nbv)), hint: `Penyusutan bulan ini ${rp(thisMonth)}`, icon: Coins },
     {
-      label: 'Perlu tindakan',
-      value: String(count('menunggu') + pendingBa.length),
-      hint: `${count('menunggu')} belum aktif · ${pendingBa.length} BA menunggu`,
-      icon: Warning,
-      onClick: () => go({ name: 'tab', tab: count('menunggu') ? 'menunggu' : 'ba' }),
+      label: 'Total Aset',
+      value: String(items.length - count('dilepas')),
+      hint: `${count('aktif')} aktif · ${count('menunggu')} belum aktif · ${count('lunas')} habis disusutkan`,
+      icon: Package,
+      onClick: () => { setCategory(null); go({ name: 'tab', tab: 'aktif' }); },
+      active: tab === 'aktif' && !category,
+    },
+    {
+      label: 'Nilai Perolehan',
+      value: rupiahShort(cost),
+      hint: `${booked.length} aset di pembukuan`,
+      icon: Briefcase,
+    },
+    {
+      label: 'Nilai Buku',
+      value: rupiahShort(cost - accum),
+      hint: `Akumulasi penyusutan ${rupiahShort(accum)}`,
+      icon: Coins,
+    },
+    {
+      label: 'Penyusutan Bulan Ini',
+      value: rupiahShort(thisMonth),
+      hint: `Dijurnal ${formatDate(monthEnd(nextRun))}`,
+      icon: Calculator,
     },
   ];
 
+  // Tab sama dengan fitur lain: ikon di kiri, jumlah di dalam label.
+  const TAB_ICONS = { aktif: CheckCircle, menunggu: Clock, lunas: Archive, dilepas: SignOut, ba: ClipboardText };
   const tabs = asetTabs.map((t) => ({
     ...t,
-    label: (
-      <>
-        {t.label}
-        <Badge ml={6} size="xs" radius="sm" variant="light" color={t.value === 'menunggu' && count('menunggu') ? 'orange' : 'slate'}>
-          {t.value === 'ba' ? bas.length : count(t.value)}
-        </Badge>
-      </>
-    ),
+    icon: TAB_ICONS[t.value],
+    label: `${t.label} (${t.value === 'ba' ? bas.length : count(t.value)})`,
   }));
   const q = query.trim().toLowerCase();
   const setTab = (v) => {
@@ -138,7 +170,7 @@ function AsetList({ ctx, tab }) {
           <Table.Td fz="xs" c="slate.8">{b.docMode === 'unggah' ? 'Dokumen sendiri' : 'Dari ProApps'}</Table.Td>
           <Table.Td fz="xs" c="slate.8">{b.createdBy?.split(' · ')[0]}</Table.Td>
           <Table.Td><StatusPill map={BA_STATUS} status={b.status} size="xs" approval={{ doc: b, kind: 'assetBa' }} /></Table.Td>
-          <Table.Td><RowMenu label={b.number} items={[{ label: 'Lihat', icon: ClipboardText, onClick: () => go({ name: 'ba', id: b.id }) }]} /></Table.Td>
+          <Table.Td><RowMenu label={b.number} items={[{ label: 'Lihat detail', icon: Eye, onClick: () => go({ name: 'ba', id: b.id }) }]} /></Table.Td>
         </Table.Tr>
       );
     });
@@ -151,10 +183,9 @@ function AsetList({ ctx, tab }) {
           <>
             <Select size="sm" radius="md" w={200} clearable placeholder="Semua jenis" aria-label="Saring jenis BA"
               data={Object.entries(BA_TYPES).map(([value, t]) => ({ value, label: t.label }))} value={baType} onChange={(v) => { setBaType(v); setPage(1); }} />
-            <Button variant="default" radius="md" ml="auto" leftSection={<Gear size={16} />} onClick={() => setSettingsOpen(true)}>Pengaturan BA</Button>
           </>
         }
-        head={[{ label: 'Nomor' }, { label: 'Aset' }, { label: 'Jenis' }, { label: 'Tgl kejadian' }, { label: 'Dokumen' }, { label: 'Diajukan oleh' }, { label: 'Status' }, { label: '', w: 48 }]}
+        head={[{ label: 'Nomor' }, { label: 'Aset' }, { label: 'Jenis' }, { label: 'Tgl kejadian' }, { label: 'Dokumen' }, { label: 'Diajukan oleh' }, { label: 'Status' }, { label: 'Aksi', w: 60 }]}
         rows={body}
         noun="berita acara"
         minWidth={1040}
@@ -192,27 +223,17 @@ function AsetList({ ctx, tab }) {
         )}
         <Table.Td>
           <StatusPill map={ASSET_STATUS} status={st.status} size="xs" />
-          {st.pending && <Text fz={11} c="orange.8" mt={2}>BA {BA_TYPES[st.pending.type].label.toLowerCase()} menunggu</Text>}
         </Table.Td>
         <Table.Td>
-          {waiting && can(CAN_ACTIVATE, role) ? (
-            <Button size="compact-sm" radius="md" variant="light" onClick={() => go({ name: 'activate', id: a.id })}>Aktifkan</Button>
-          ) : (
-            <RowMenu
-              label={a.code}
-              items={[
-                { label: 'Lihat detail', icon: ClipboardText, onClick: () => go({ name: 'detail', id: a.id }) },
-                !waiting && st.status !== 'dilepas' && !st.pending && can(CAN_SUBMIT_BA, role) && { label: 'Ajukan berita acara', icon: Plus, onClick: () => go({ name: 'ba-new', assetId: a.id }) },
-              ]}
-            />
-          )}
+          {/* Daftar hanya untuk melihat; aktifkan dan ajukan berita acara ada di detail aset. */}
+          <RowMenu label={a.code} items={[{ label: 'Lihat detail', icon: Eye, onClick: () => go({ name: 'detail', id: a.id }) }]} />
         </Table.Td>
       </Table.Tr>
     ));
     const head = [
       { label: 'Aset' }, { label: 'Kategori' }, { label: 'Lokasi' }, { label: 'Diperoleh' }, { label: 'Nilai perolehan', align: 'right' },
       ...(waiting ? [{ label: 'Sumber' }] : [{ label: 'Akumulasi', align: 'right' }, { label: 'Nilai buku', align: 'right' }]),
-      { label: 'Status' }, { label: '', w: 96 },
+      { label: 'Status' }, { label: 'Aksi', w: 60 },
     ];
     shell = (
       <ListShell
@@ -226,7 +247,7 @@ function AsetList({ ctx, tab }) {
         head={head}
         rows={body}
         noun="aset"
-        minWidth={1120}
+        minWidth={1000}
         page={page} setPage={setPage} pageSize={pageSize} setPageSize={setPageSize}
         empty={count(tab) === 0 ? (
           <EmptyState
@@ -250,52 +271,28 @@ function AsetList({ ctx, tab }) {
         )}
       />
       <StatCards items={stats} />
+      {/* Perlu tindakan di kiri, ringkasan nilai di kanan (kategori di atas, buku besar di bawah). */}
+      {(withTasks || booked.length > 0) && (
+        <Grid gutter="lg" align="stretch">
+          {withTasks && (
+            <Grid.Col span={{ base: 12, lg: booked.length ? 7 : 12 }}>
+              <AsetTasks role={role} assets={assets} bas={bas} go={go} />
+            </Grid.Col>
+          )}
+          {booked.length > 0 && (
+            <Grid.Col span={{ base: 12, lg: withTasks ? 5 : 12 }}>
+              <Stack gap="lg">
+                <CategoryCard items={booked} active={category} onPick={pickCategory} />
+                <GlCard cost={cost} accum={accum} ledgerCost={balances[ASSET_PARENT] ?? 0} ledgerAccum={balances[ACCUM_PARENT] ?? 0} pendingCost={pendingCost} />
+              </Stack>
+            </Grid.Col>
+          )}
+        </Grid>
+      )}
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <TabBar tabs={tabs} value={tab} onChange={setTab} />
         {shell}
       </Card>
-      {settingsOpen && <BaSettingsModal opened onClose={() => setSettingsOpen(false)} ctx={ctx} settings={settings} />}
     </>
-  );
-}
-
-// --- Pengaturan BA per klien ------------------------------------------------------------------------
-function BaSettingsModal({ opened, onClose, ctx, settings }) {
-  const editable = can(['accounting', 'cfo'], ctx.role);
-  const [docMode, setDocMode] = useState(settings.docMode);
-  const [signers, setSigners] = useState(settings.signers);
-  const save = () => {
-    ctx.setAset((s) => ({ ...s, settings: { docMode, signers } }));
-    toast('Pengaturan berita acara disimpan.');
-    onClose();
-  };
-  return (
-    <FormModal
-      opened={opened}
-      onClose={onClose}
-      size={520}
-      icon={Gear}
-      title="Pengaturan berita acara"
-      subtitle="Berlaku untuk semua BA aset di perusahaan ini."
-      footer={
-        <>
-          <Button variant="default" radius="md" onClick={onClose}>Batal</Button>
-          {editable && <Button radius="md" onClick={save}>Simpan</Button>}
-        </>
-      }
-    >
-      {!editable && <Callout tone="wait">Hanya Accounting atau Chief Finance yang bisa mengubah pengaturan ini. Anda melihat sebagai {roleLabel(ctx.role)}.</Callout>}
-      <Radio.Group label="Dokumen BA" description="Data BA selalu diisi di aplikasi untuk persetujuan dan jurnal. Yang diatur di sini hanya dokumennya." value={docMode} onChange={setDocMode}>
-        <Stack gap="xs" mt="xs">
-          {DOC_MODE_SETTING.map((m) => <Radio key={m.value} value={m.value} label={m.label} disabled={!editable} />)}
-        </Stack>
-      </Radio.Group>
-      <Checkbox.Group label="Penanda tangan tambahan di PDF ProApps" description="Pengaju dan Chief Finance selalu tercantum. Kolom tambahan diisi tangan setelah dicetak." value={signers} onChange={setSigners}>
-        <Stack gap="xs" mt="xs">
-          {EXTRA_SIGNERS.map((s) => <Checkbox key={s.value} value={s.value} label={s.label} disabled={!editable} />)}
-        </Stack>
-      </Checkbox.Group>
-      <Box />
-    </FormModal>
   );
 }

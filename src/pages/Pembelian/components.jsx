@@ -20,7 +20,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { Fragment, useState } from 'react';
-import { Buildings, Check, CheckCircle, DotsThreeVertical, Info, MagnifyingGlass, Warning } from '@/components/Icon.jsx';
+import { Buildings, Check, CheckCircle, DotsThreeVertical, Eye, Info, MagnifyingGlass, Warning } from '@/components/Icon.jsx';
 import { roleOf } from './data.js';
 import { approvalState, roleLabel } from './permissions.js';
 
@@ -444,9 +444,23 @@ export function FormActions({ error, onCancel, cancelLabel = 'Batal', children }
   );
 }
 
+// Kolom Aksi di tabel: satu aksi tampil langsung sebagai ikonnya (biasanya mata = lihat detail),
+// lebih dari satu aksi baru dilipat ke menu titik tiga. Aturan ini berlaku di semua tabel.
 export function RowMenu({ items, label }) {
   const list = items.filter(Boolean);
-  if (!list.length) return null;
+  const actions = list.filter((i) => !i.divider);
+  if (!actions.length) return null;
+  if (actions.length === 1) {
+    const [only] = actions;
+    const Icon = only.icon ?? Eye;
+    return (
+      <Tooltip label={only.label} withArrow fz="xs" openDelay={300}>
+        <ActionIcon variant="subtle" color={only.color ?? 'slate'} aria-label={`${only.label} ${label ?? ''}`.trim()} onClick={only.onClick}>
+          <Icon size={18} />
+        </ActionIcon>
+      </Tooltip>
+    );
+  }
   return (
     <Menu position="bottom-end" withinPortal shadow="md" width={200}>
       <Menu.Target>

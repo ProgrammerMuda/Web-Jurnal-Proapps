@@ -20,9 +20,10 @@ export function parseHash(h) {
   const [, a, b, c] = path.split('/');
   const q = new URLSearchParams(query);
   if (a === 'new') return { tab: 'aktif', view: { name: 'new' } };
+  if (a === 'item' && b && c === 'ubah') return { tab: 'aktif', view: { name: 'edit', id: b } };
   if (a === 'item' && b && c === 'aktifkan') return { tab: 'menunggu', view: { name: 'activate', id: b } };
   if (a === 'item' && b) return { tab: 'aktif', view: { name: 'detail', id: b } };
-  if (a === 'ba' && b === 'new') return { tab: 'ba', view: { name: 'ba-new', assetId: q.get('aset') } };
+  if (a === 'ba' && b === 'new') return { tab: 'ba', view: { name: 'ba-new', assetId: q.get('aset'), kind: q.get('jenis') === 'mutasi' ? 'mutasi' : 'lepas' } };
   if (a === 'ba' && b) return { tab: 'ba', view: { name: 'ba', id: b } };
   if (a === 'tab' && tabKeys.includes(b)) return { tab: b, view: { name: 'home' } };
   return { tab: 'aktif', view: { name: 'home' } };
@@ -36,10 +37,16 @@ export function formatHash(v) {
       return '#aset/new';
     case 'detail':
       return `#aset/item/${v.id}`;
+    case 'edit':
+      return `#aset/item/${v.id}/ubah`;
     case 'activate':
       return `#aset/item/${v.id}/aktifkan`;
-    case 'ba-new':
-      return `#aset/ba/new${v.assetId ? `?aset=${v.assetId}` : ''}`;
+    case 'ba-new': {
+      const q = new URLSearchParams();
+      if (v.assetId) q.set('aset', v.assetId);
+      if (v.kind === 'mutasi') q.set('jenis', 'mutasi');
+      return `#aset/ba/new${q.size ? `?${q}` : ''}`;
+    }
     case 'ba':
       return `#aset/ba/${v.id}`;
     default:
@@ -54,7 +61,8 @@ export function asetTitle(hash) {
   if (view.name === 'new') return 'Catat Aset';
   if (view.name === 'activate') return 'Aktifkan Aset';
   if (view.name === 'detail') return 'Detail Aset';
-  if (view.name === 'ba-new') return 'Ajukan Berita Acara';
+  if (view.name === 'ba-new') return view.kind === 'mutasi' ? 'Pindah Lokasi / PIC' : 'Ajukan Pelepasan Aset';
+  if (view.name === 'edit') return 'Ubah Aset';
   if (view.name === 'ba') return 'Berita Acara Aset';
   return tab === 'ba' ? 'Berita Acara Aset' : 'Aset Tetap';
 }

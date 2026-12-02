@@ -66,6 +66,28 @@ export const framedRect = (x, y, w, h, { r = 6, border = '#e2e8f0', fill: isi = 
   roundRect(x, y, w, h, r, border) +
   roundRect(x + width, y + width, w - width * 2, h - width * 2, Math.max(r - width, 0), isi);
 
+// Tanda tangan tangan sebagai garis vektor. `sign` = { ratio, strokes }, tiap stroke berisi titik
+// [x, y] bernilai 0–1 (y dihitung dari atas). Digambar sebesar mungkin di dalam kotak tanpa
+// mengubah perbandingan lebar–tingginya, rata kiri dan rata bawah.
+export function signaturePath(sign, x, y, w, h, color = '#0f172a') {
+  if (!sign?.strokes?.length) return '';
+  const ratio = sign.ratio || 3;
+  const dw = Math.min(w, h * ratio);
+  const dh = dw / ratio;
+  const px = (p) => (x + p[0] * dw).toFixed(2);
+  const py = (p) => (y + (1 - p[1]) * dh).toFixed(2);
+  const [r, g, b] = toRgb(color).map((n) => n.toFixed(3));
+  let c = `q ${r} ${g} ${b} RG 1.1 w 1 J 1 j\n`;
+  for (const st of sign.strokes) {
+    if (!st.length) continue;
+    c += `${px(st[0])} ${py(st[0])} m\n`;
+    const rest = st.length > 1 ? st.slice(1) : [[st[0][0] + 0.002, st[0][1]]];
+    for (const pt of rest) c += `${px(pt)} ${py(pt)} l\n`;
+    c += 'S\n';
+  }
+  return `${c}Q\n`;
+}
+
 // Bungkus teks panjang jadi beberapa baris agar tidak melewati lebar kolom.
 export function wrap(str, width, size) {
   const words = ascii(str).split(/\s+/).filter(Boolean);

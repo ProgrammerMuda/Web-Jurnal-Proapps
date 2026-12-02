@@ -1,13 +1,14 @@
 // Detail faktur pembelian: baris yang ditagih, pembayaran, retur, dan rincian nilai.
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
-import { ArrowCounterClockwise, Calculator, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Briefcase, Calculator, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import AttachmentList from './Attachments.jsx';
 import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import JournalCard from './JournalCard.jsx';
 import { invoiceJournal } from './journal.js';
 import { useData } from '@/lib/store.jsx';
+import { purchaseAssetsForInvoice } from '@/pages/Aset/purchaseAssets.js';
 import { personLabel, TODAY } from './data.js';
 import { ReasonModal } from './Dialogs.jsx';
 import { downloadInvoice } from './invoicePdf.js';
@@ -44,19 +45,25 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
   const role = pb.role;
   const po = pb.posById[inv.poId] ?? pb.posById[inv.lines[0]?.poId];
   const vendor = pb.vendorsById[inv.vendorId];
-  const { stockMoves, products } = useData();
+  const { stockMoves, products, contacts, aset, setAset } = useData();
+  const registeredAssets = aset.assets.filter((a) => a.purchaseInvoiceId === inv.id);
+  const pendingAssets = purchaseAssetsForInvoice(inv, pb, products, contacts, aset.assets);
   const t = invTotals(inv, pb.calc);
   const status = invStatus(inv, t);
   const overdue = invOverdue(inv, t);
   const canReturn = canReturnInv(inv, po, pb.returns);
   // Faktur hanya bisa dibatalkan selama belum ada pembayaran dan belum pernah diretur.
   const cancelled = !!inv.cancelled;
-  const canCancel = !cancelled && t.paid === 0 && pb.prs.every((p) => !p.invoiceIds?.includes(inv.id) || p.status === 'ditolak') && !pb.returns.some((r) => r.invoiceId === inv.id);
+  const canCancel = !cancelled && !registeredAssets.some((a) => a.activatedAt) && t.paid === 0 && pb.prs.every((p) => !p.invoiceIds?.includes(inv.id) || p.status === 'ditolak') && !pb.returns.some((r) => r.invoiceId === inv.id);
   const [cancelOpen, setCancelOpen] = useState(false);
   // Saldo kredit vendor yang masih bisa dialokasikan ke faktur ini.
   const credit = cancelled ? 0 : vendorCredit(inv.vendorId, pb) + (inv.credit ?? 0);
   const cancelInvoice = (note) => {
     pb.update('invoices', inv.id, (d) => ({ ...d, cancelled: true, cancelledAt: TODAY, cancelNote: note, cancelledBy: personLabel(role) }));
+    if (registeredAssets.length) setAset((state) => ({
+      ...state,
+      assets: state.assets.filter((a) => a.purchaseInvoiceId !== inv.id || a.activatedAt),
+    }));
     // Qty yang kembali terbuka dicatat di faktur ini dengan harga sebelum ubah harga PO disetujui.
     // Sekarang qty itu ikut harga baru, jadi nilainya disesuaikan di tanggal pembatalan supaya
     // faktur ulangnya tetap menutup Belum Ditagih pas.
@@ -80,6 +87,13 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
     toast(isDpInvoice(inv)
       ? `Faktur uang muka dibatalkan. Uang muka ${po?.number ?? ''} kembali belum ditagih.`
       : 'Faktur dibatalkan. Qty-nya kembali terbuka untuk difaktur ulang.');
+  };
+  const registerAssets = () => {
+    setAset((state) => {
+      const additions = purchaseAssetsForInvoice(inv, pb, products, contacts, state.assets);
+      return additions.length ? { ...state, assets: [...state.assets, ...additions] } : state;
+    });
+    toast(`${pendingAssets.length} aset masuk daftar Menunggu aktivasi.`);
   };
   // Payment Request yang menyentuh faktur ini, termasuk yang masih menunggu approval.
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(inv.id) || (p.kind !== 'dp' && p.poId === inv.poId && !p.invoiceIds));
@@ -223,6 +237,24 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
         </Callout>
       )}
 
+      {(registeredAssets.length > 0 || pendingAssets.length > 0) && (
+        <Callout tone="info" title="Aset Tetap dari faktur ini">
+          {registeredAssets.length > 0 && <Text fz="xs" mb={pendingAssets.length ? 4 : 0}>
+            {registeredAssets.map((asset, i) => <Text key={asset.id} span>
+              {i > 0 && ', '}
+              <DocNumber onClick={() => { window.location.hash = `#aset/item/${asset.id}`; }}>{asset.code}</DocNumber>
+              {' '}({asset.name})
+            </Text>)}
+            . Nilai perolehan sudah dijurnal di Pembelian; aktivasi aset hanya mengatur akun dan penyusutan.
+          </Text>}
+          {pendingAssets.length > 0 && <Group justify="space-between" gap="sm">
+            <Text fz="xs">{pendingAssets.length} aset pada faktur ini belum masuk daftar aset.</Text>
+            {canCreate(role, 'invoice') ? <Button size="compact-sm" variant="light" leftSection={<Briefcase size={14} />} onClick={registerAssets}>Daftarkan aset</Button>
+              : <Text fz="xs" c="slate.6">Accounting dapat mendaftarkannya.</Text>}
+          </Group>}
+        </Callout>
+      )}
+
       <ReasonModal
         opened={cancelOpen}
         onClose={() => setCancelOpen(false)}
@@ -319,7 +351,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
               {prs.length === 0 ? (
                 <Text fz="xs" c="slate.6" p="lg">Belum ada Payment Request. {t.free > 0 ? 'Buat pembayaran dari tombol di atas.' : ''}</Text>
               ) : (
-                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: '', w: 160 }]} minWidth={600}>
+                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }, { label: 'Aksi', w: 160 }]} minWidth={600}>
                   {prs.map((p) => (
                     <Table.Tr key={p.id}>
                       <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: p.id })}>{p.number}</DocNumber></Table.Td>
