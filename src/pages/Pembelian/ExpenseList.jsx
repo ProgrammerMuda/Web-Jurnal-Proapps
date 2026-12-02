@@ -1,6 +1,6 @@
 // Menu Biaya: daftar pengeluaran operasional tanpa PO. Susunannya sama dengan Hutang Usaha dan
 // Piutang Usaha: kartu ringkas yang bisa diklik untuk menyaring, lalu satu tabel kerja.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Box, Button, Card, Group, Pagination, Select, Stack, Table, Text } from '@mantine/core';
 import { CheckCircle, Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
@@ -40,7 +40,13 @@ export default function ExpenseList({ pb, go }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
   const [taskPage, setTaskPage] = useState(1);
-  useEffect(() => { setPage(1); setTaskPage(1); }, [role]);
+  // Ganti peran: kembali ke halaman pertama. Disetel saat render, bukan lewat effect.
+  const [pageRole, setPageRole] = useState(role);
+  if (pageRole !== role) {
+    setPageRole(role);
+    setPage(1);
+    setTaskPage(1);
+  }
 
   const tasks = expenseTasks(rows, pb, role).map((r) => {
     const date = r.since.slice(0, 10);
