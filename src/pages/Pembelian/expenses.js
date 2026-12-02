@@ -75,12 +75,14 @@ export const EXPENSE_STATUS = {
   tempo: { label: 'Jatuh tempo', color: 'red' },
   lunas: { label: 'Lunas', color: 'green' },
   dibatalkan: { label: 'Dibatalkan', color: 'gray' },
+  pembatalan: { label: 'Pembatalan diajukan', color: 'orange' },
 };
 
 // Status yang dibaca pengguna: tahap persetujuan dulu, lalu keadaan bayarnya.
 export function expenseStatus(exp, t) {
   if (exp.cancelled) return 'dibatalkan';
   if (exp.stage !== 'dibukukan') return exp.stage;
+  if (exp.cancelRequest) return 'pembatalan';
   if (t.balance <= 0) return 'lunas';
   if (invOverdue(exp, t)) return 'tempo';
   return t.paid > 0 ? 'sebagian' : 'belum';

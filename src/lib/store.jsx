@@ -15,6 +15,7 @@ import {
   stockTransfersSeed,
 } from '@/pages/Gudang/stock.js';
 import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
+import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
 import {
   productCategoriesSeed,
   productUnitsSeed,
@@ -67,6 +68,19 @@ const gudangSeed = {
   opnames: stockOpnamesSeed,
   transfers: stockTransfersSeed,
 };
+
+// Aset Tetap: register aset, berita acara, dan pengaturan dokumen BA.
+const ASET_KEY = 'proapps.aset.v1';
+const asetSeed = { assets: assetsSeed, bas: basSeed, settings: defaultBaSettings };
+function loadAset() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ASET_KEY));
+    if (Array.isArray(raw?.assets)) return { ...asetSeed, ...raw, settings: { ...defaultBaSettings, ...raw.settings } };
+  } catch {
+    /* abaikan: pakai data contoh */
+  }
+  return asetSeed;
+}
 
 function loadGudang() {
   try {
@@ -180,6 +194,7 @@ export function DataProvider({ children }) {
   const [pb, setPb] = useState(loadPb);
   const [produk, setProduk] = useState(loadProduk);
   const [gudang, setGudang] = useState(loadGudang);
+  const [aset, setAset] = useState(loadAset);
   // Kebijakan perusahaan: status PKP dan perlakuan ongkir pembelian.
   const [companySettings, setCompanySettings] = useState(loadSettings);
   const [pbRole, setPbRole] = useState('accounting');
@@ -205,6 +220,13 @@ export function DataProvider({ children }) {
       /* penyimpanan penuh / diblokir: abaikan */
     }
   }, [gudang]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(ASET_KEY, JSON.stringify(aset));
+    } catch {
+      /* penyimpanan penuh / diblokir: abaikan */
+    }
+  }, [aset]);
   const resetPb = () => setPb(pbSeed);
   const resetProduk = () => setProduk(produkSeed);
   useEffect(() => {
@@ -291,6 +313,9 @@ export function DataProvider({ children }) {
               : s2.opnames,
         })),
       resetGudang,
+      aset,
+      setAset,
+      resetAset: () => setAset(asetSeed),
       companySettings,
       setCompanySettings,
       pb,
@@ -299,7 +324,7 @@ export function DataProvider({ children }) {
       setPbRole,
       resetPb,
     };
-  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, companySettings, pb, pbRole]);
+  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, aset, companySettings, pb, pbRole]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

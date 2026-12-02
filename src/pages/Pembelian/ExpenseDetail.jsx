@@ -24,6 +24,7 @@ import {
   splitPpn,
 } from './expenses.js';
 import JournalCard from './JournalCard.jsx';
+import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { invoiceJournal } from './journal.js';
 import { PrActions } from './PoDetail.jsx';
 import { canCreate, canVerify, isApproverTurn, isSuperadmin, logEntry, roleLabel, samePerson, signApproval, withLog } from './permissions.js';
@@ -154,10 +155,19 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const ownDoc = !isSuperadmin(role) && exp.createdBy === personLabel(role);
   const canApproveNow = !exp.cancelled && exp.stage === 'persetujuan' && isApproverTurn(role, exp, kind) && !ownDoc;
   const canResubmit = !exp.cancelled && exp.stage === 'dikembalikan' && canCreate(role, 'expense') && mine;
-  const canPay = booked && t.free > 0 && canCreate(role, 'pr');
+  const cancelReq = !exp.cancelled ? exp.cancelRequest : null;
+  const canPay = booked && t.free > 0 && canCreate(role, 'pr') && !cancelReq;
   const activePr = prs.some((p) => p.status !== 'ditolak');
-  const canCancel = !exp.cancelled && exp.stage !== 'ditolak' && !activePr && !exp.paidDirect
-    && (exp.stage === 'dibukukan' ? canCreate(role, 'invoice') : mine || canVerify(role, 'expense'));
+  // PR terakhir ditolak dan belum ada PR pengganti: tampilkan alasannya dan langkah berikutnya.
+  const rejectedPr = booked && !exp.paidDirect && t.free > 0 ? lastRejectedPr(pb.prs, exp.id) : null;
+  const askedToCancel = rejectedPr?.rejectKind === 'batal';
+  // Belum dibukukan: pengaju / Accounting membatalkan langsung. Sudah dibukukan: pembatalan
+  // membalik jurnal beban dan hutang, jadi Accounting mengajukannya dan Chief Finance memutuskan.
+  const canCancel = !exp.cancelled && !booked && exp.stage !== 'ditolak' && (mine || canVerify(role, 'expense'));
+  const canRequestCancel = booked && !cancelReq && !activePr && !exp.paidDirect && t.paid === 0 && canCreate(role, 'invoice');
+  const canDecideCancel = !!cancelReq && (role === 'cfo' || isSuperadmin(role)) && !samePerson(role, cancelReq.by);
+  const returnedBy = exp.returnedBy ?? 'accounting';
+  const canCopy = !exp.cancelled && exp.stage === 'ditolak' && !exp.redoneAs && canCreate(role, 'expense') && (mine || canVerify(role, 'expense'));
 
   const update = (fn) => pb.update('invoices', exp.id, fn);
   const verify = (patch) => {
@@ -172,10 +182,31 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       ? exp.paidDirect ? `${exp.number} disetujui dan dibukukan sebagai lunas.` : `${exp.number} disetujui dan dibukukan. Sekarang masuk Hutang Usaha.`
       : `${exp.number} disetujui. Menunggu ${roleLabel(expenseApproval(doc).next)}.`);
   };
+  // Dikembalikan saat verifikasi (Accounting) atau saat persetujuan (Chief Finance / BM).
+  // Setelah diperbaiki, biaya diverifikasi ulang dan persetujuannya mulai lagi dari awal.
   const sendBack = (note) => {
-    update((d) => withLog({ ...d, stage: 'dikembalikan', returnNote: note }, logEntry(role, 'kembalikan', { note, step: 'accounting' })));
+    const step = exp.stage === 'persetujuan' ? ap.next : 'accounting';
+    update((d) => withLog({ ...d, stage: 'dikembalikan', returnNote: note, returnedBy: step }, logEntry(role, 'kembalikan', { note, step })));
     setModal(null);
     toast(`${exp.number} dikembalikan ke pengaju.`);
+  };
+  const requestCancel = (note) => {
+    update((d) => withLog({ ...d, cancelRequest: { note, by: personLabel(role), role, at: TODAY } }, logEntry(role, 'ajukan', { note: 'Pembatalan diajukan', reason: note })));
+    setModal(null);
+    toast(`Pembatalan ${exp.number} diajukan ke ${roleLabel('cfo')}.`);
+  };
+  const approveCancel = () => {
+    update((d) => withLog(
+      { ...d, cancelled: true, cancelledAt: TODAY, cancelNote: d.cancelRequest.note, cancelledBy: personLabel(role), cancelRequest: { ...d.cancelRequest, approvedBy: personLabel(role) } },
+      logEntry(role, 'batal', { note: 'Pembatalan disetujui. Jurnal beban dan hutang dibalik.', step: 'cfo' }),
+    ));
+    setModal(null);
+    toast(`${exp.number} dibatalkan. Jurnalnya dibalik hari ini.`);
+  };
+  const rejectCancel = (note) => {
+    update((d) => withLog({ ...d, cancelRequest: undefined }, logEntry(role, 'tolak', { note: `Pembatalan ditolak: ${note}`, step: 'cfo' })));
+    setModal(null);
+    toast('Pembatalan ditolak. Biaya tetap menjadi hutang.', 'Ditolak');
   };
   const reject = (note) => {
     update((d) => withLog({ ...d, stage: 'ditolak', rejectNote: note }, logEntry(role, 'tolak', { note, step: ap.next })));
@@ -185,7 +216,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const cancel = (note) => {
     update((d) => withLog({ ...d, cancelled: true, cancelledAt: TODAY, cancelNote: note, cancelledBy: personLabel(role) }, logEntry(role, 'batal', { note })));
     setModal(null);
-    toast(booked ? `${exp.number} dibatalkan. Jurnalnya dibalik hari ini.` : `${exp.number} dibatalkan.`);
+    toast(`${exp.number} dibatalkan.`);
   };
 
   // Langkah keputusan: verifikasi Accounting, lalu rantai persetujuan sesuai nilai.
@@ -196,10 +227,13 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       verb: 'Verifikasi',
       role: 'accounting',
       done: verified ? {} : null,
-      state: verified ? 'done' : exp.cancelled ? 'idle' : exp.stage === 'dikembalikan' ? 'rejected' : 'current',
+      state: verified || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting') ? 'done' : exp.cancelled ? 'idle' : exp.stage === 'dikembalikan' ? 'rejected' : 'current',
       rejectedLabel: 'Dikembalikan',
     },
-    ...chainSteps(exp, kind, { rejected: exp.stage === 'ditolak', active: !exp.cancelled && ['persetujuan', 'ditolak'].includes(exp.stage) }),
+    ...chainSteps(exp, kind, {
+      rejected: exp.stage === 'ditolak' || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting'),
+      active: !exp.cancelled && (['persetujuan', 'ditolak'].includes(exp.stage) || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting')),
+    }).map((st) => (exp.stage === 'dikembalikan' ? { ...st, rejectedLabel: 'Dikembalikan' } : st)),
   ];
 
   const overdue = booked && invOverdue(exp, t);
@@ -216,24 +250,34 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
     ['Catatan', exp.note || '—'],
   ];
 
-  const primary = canVerifyNow ? (
+  const primary = canDecideCancel ? (
+    <Button radius="md" color="red" leftSection={<X size={16} />} onClick={() => setModal('cancel-approve')}>Setujui pembatalan</Button>
+  ) : canVerifyNow ? (
     <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>Verifikasi</Button>
   ) : canApproveNow ? (
     <Button radius="md" leftSection={<Check size={16} />} onClick={approve}>Setujui{ap.total > 1 ? ` (${ap.done.length + 1}/${ap.total})` : ''}</Button>
   ) : canResubmit ? (
     <Button radius="md" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-edit', id: exp.id })}>Ubah & ajukan ulang</Button>
+  ) : canCopy ? (
+    <Button radius="md" variant="default" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-new', copyFrom: exp.id })}>Buat ulang dari biaya ini</Button>
+  ) : askedToCancel && canRequestCancel ? (
+    <Button radius="md" color="red" leftSection={<X size={16} />} onClick={() => setModal('cancel-request')}>Ajukan pembatalan</Button>
   ) : canPay ? (
-    <Button radius="md" leftSection={<Money size={16} />} onClick={() => go({ name: 'pr-new', invoiceIds: [exp.id] })}>Ajukan Pembayaran</Button>
+    <Button radius="md" leftSection={<Money size={16} />} onClick={() => go({ name: 'pr-new', invoiceIds: [exp.id] })}>{rejectedPr ? 'Ajukan ulang pembayaran' : 'Ajukan Pembayaran'}</Button>
   ) : null;
   const waiting = !primary && !exp.cancelled && (
     exp.stage === 'verifikasi' ? 'accounting'
       : exp.stage === 'persetujuan' ? ap.next
         : exp.stage === 'dikembalikan' ? null
-          : booked && t.free > 0 ? 'accounting' : null
+          : cancelReq ? 'cfo'
+            : booked && t.free > 0 ? 'accounting' : null
   );
   const menu = [
-    canVerifyNow && { label: 'Kembalikan ke pengaju', icon: ArrowCounterClockwise, onClick: () => setModal('back') },
+    (canVerifyNow || canApproveNow) && { label: 'Kembalikan ke pengaju', icon: ArrowCounterClockwise, onClick: () => setModal('back') },
     canApproveNow && { label: 'Tolak', icon: X, color: 'red', onClick: () => setModal('reject') },
+    canDecideCancel && { label: 'Tolak pembatalan', icon: ArrowCounterClockwise, onClick: () => setModal('cancel-reject') },
+    askedToCancel && canPay && { label: 'Tetap ajukan pembayaran', icon: Money, onClick: () => go({ name: 'pr-new', invoiceIds: [exp.id] }) },
+    canRequestCancel && !askedToCancel && { label: 'Ajukan pembatalan', icon: X, color: 'red', onClick: () => setModal('cancel-request') },
     canCancel && { label: 'Batalkan biaya', icon: X, color: 'red', onClick: () => setModal('cancel') },
   ].filter(Boolean);
 
@@ -280,12 +324,37 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
         </Callout>
       )}
       {!exp.cancelled && exp.stage === 'dikembalikan' && (
-        <Callout tone="warn" title="Dikembalikan oleh Accounting">
-          {exp.returnNote} Perbaiki lalu ajukan ulang.
+        <Callout tone="warn" title={`Dikembalikan oleh ${roleLabel(returnedBy)}`}>
+          {exp.returnNote} Perbaiki lalu ajukan ulang.{returnedBy !== 'accounting' && ' Setelah diajukan ulang, biaya diverifikasi Accounting dan persetujuannya mulai lagi dari Chief Finance.'}
         </Callout>
       )}
       {!exp.cancelled && exp.stage === 'ditolak' && (
-        <Callout tone="stop" title="Biaya ditolak">{exp.rejectNote} Biaya ini tidak dibukukan dan tidak dibayar.</Callout>
+        <Callout tone="stop" title="Biaya ditolak">
+          {exp.rejectNote} Biaya ini tidak dibukukan dan tidak dibayar. Dokumennya ditutup.
+          {exp.redoneAs && pb.invoicesById[exp.redoneAs] && (
+            <> Sudah dibuat ulang sebagai <DocNumber onClick={() => go({ name: 'expense', id: exp.redoneAs })}>{pb.invoicesById[exp.redoneAs].number}</DocNumber>.</>
+          )}
+        </Callout>
+      )}
+      {exp.copiedFrom && pb.invoicesById[exp.copiedFrom] && (
+        <Callout tone="info" title="Dibuat ulang dari biaya yang ditolak">
+          Salinan dari <DocNumber onClick={() => go({ name: 'expense', id: exp.copiedFrom })}>{pb.invoicesById[exp.copiedFrom].number}</DocNumber>. Alasan penolakannya: {pb.invoicesById[exp.copiedFrom].rejectNote || '—'}
+        </Callout>
+      )}
+      {cancelReq && (
+        <Callout tone={canDecideCancel ? 'stop' : 'wait'} title={canDecideCancel ? 'Perlu keputusan Anda: pembatalan biaya' : `Pembatalan menunggu ${roleLabel('cfo')}`}>
+          Diajukan {cancelReq.by?.split(' · ')[0]}, {formatDate(cancelReq.at)}. Alasan: {cancelReq.note}
+          {' '}Bila disetujui, jurnal beban dan hutangnya dibalik hari ini dan biaya ini tidak dibayar. Selama menunggu, payment request baru tidak bisa diajukan.
+        </Callout>
+      )}
+      {rejectedPr && !cancelReq && (
+        <PaymentRejectedCallout
+          pr={rejectedPr}
+          onOpen={() => go({ name: 'pr', id: rejectedPr.id })}
+          next={askedToCancel
+            ? 'Hutangnya masih tercatat. Bila tagihan ini memang tidak sah, ajukan pembatalan ke Chief Finance supaya jurnalnya dibalik.'
+            : 'Hutangnya tetap terbuka dan umurnya terus berjalan. Ajukan payment request baru setelah masalahnya diperbaiki.'}
+        />
       )}
       {canApproveNow && (
         <Callout tone="info" title={`Persetujuan ${ap.done.length + 1} dari ${ap.total}`}>
@@ -409,7 +478,19 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       {modal === 'verify' && <VerifyModal opened onClose={() => setModal(null)} exp={exp} onConfirm={verify} />}
       <ReasonModal opened={modal === 'back'} onClose={() => setModal(null)} title={`Kembalikan ${exp.number}`} label="Apa yang perlu diperbaiki pengaju?" confirmLabel="Kembalikan" onConfirm={sendBack} />
       <ReasonModal opened={modal === 'reject'} onClose={() => setModal(null)} title={`Tolak ${exp.number}`} label="Alasan penolakan" confirmLabel="Tolak biaya" onConfirm={reject} />
-      <ReasonModal opened={modal === 'cancel'} onClose={() => setModal(null)} title={`Batalkan ${exp.number}`} label={booked ? 'Alasan pembatalan. Jurnalnya dibalik hari ini dan hutangnya hilang.' : 'Alasan pembatalan'} confirmLabel="Batalkan biaya" onConfirm={cancel} />
+      <ReasonModal opened={modal === 'cancel'} onClose={() => setModal(null)} title={`Batalkan ${exp.number}`} label="Alasan pembatalan" confirmLabel="Batalkan biaya" onConfirm={cancel} />
+      <ReasonModal opened={modal === 'cancel-request'} onClose={() => setModal(null)} title={`Ajukan pembatalan ${exp.number}`} label={`Alasan pembatalan. ${roleLabel('cfo')} yang memutuskan; bila disetujui, jurnal beban dan hutangnya dibalik.`} confirmLabel="Ajukan pembatalan" onConfirm={requestCancel} />
+      <ReasonModal opened={modal === 'cancel-reject'} onClose={() => setModal(null)} title={`Tolak pembatalan ${exp.number}`} label="Alasan. Biaya tetap menjadi hutang dan bisa dibayar." confirmLabel="Tolak pembatalan" onConfirm={rejectCancel} />
+      <FormModal
+        opened={modal === 'cancel-approve'}
+        onClose={() => setModal(null)}
+        size={460}
+        icon={X}
+        title={`Setujui pembatalan ${exp.number}?`}
+        footer={<><Button variant="default" radius="md" onClick={() => setModal(null)}>Kembali</Button><Button radius="md" color="red" onClick={approveCancel}>Setujui pembatalan</Button></>}
+      >
+        <Text fz="sm" c="slate.8">Jurnal beban dan hutang {rupiah(gross)} ke {vendor?.name} dibalik hari ini ({formatDate(TODAY)}). Biaya ini tidak akan dibayar dan tidak bisa diaktifkan lagi.</Text>
+      </FormModal>
     </Stack>
   );
 }

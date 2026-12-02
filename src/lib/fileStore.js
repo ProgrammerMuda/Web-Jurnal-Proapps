@@ -5,7 +5,7 @@ const STORE = 'files';
 const memory = new Map();
 
 // Berkas contoh pada data awal: dibuatkan PDF kecil supaya pratinjau dan unduhan bisa didemokan.
-const SAMPLE = ['iom-meja-lipat.pdf', 'iom-atk-lt3.pdf', 'iom-lemari.pdf', 'iom-atk.pdf', 'iom-kursi.pdf'];
+const SAMPLE = ['ba-eng-ac-split-gree.pdf', 'iom-meja-lipat.pdf', 'iom-atk-lt3.pdf', 'iom-lemari.pdf', 'iom-atk.pdf', 'iom-kursi.pdf'];
 
 function makeSamplePdf(name) {
   const text = `Contoh berkas prototype: ${name}`.replace(/[()\\]/g, '');

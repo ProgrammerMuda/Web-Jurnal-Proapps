@@ -36,6 +36,7 @@ import {
   isPendingExpense,
 } from './utils.js';
 import { expenseApprovalKind } from './expenses.js';
+import { lastRejectedPr } from './PaymentRejected.jsx';
 import { accountOf, AKUN, invoiceJournal, receiptJournal, returnJournal } from './journal.js';
 
 export function readiness(pb) {
@@ -188,6 +189,19 @@ export function actionsFor(role, pb) {
     }
     if (x.stage === 'dikembalikan' && x.createdBy === personLabel(role)) {
       add({ id: `xk-${x.id}`, title: 'Biaya dikembalikan', sub: x.number, cta: 'Perbaiki', to, since: expSince(x, 'kembalikan'), limit: SLA.expenseVerify });
+    }
+    // Pembatalan biaya yang sudah dibukukan: diputuskan Chief Finance.
+    if (x.cancelRequest && (role === 'cfo' || role === 'superadmin') && x.cancelRequest.by !== personLabel(role)) {
+      add({ id: `xc-${x.id}`, title: 'Persetujuan pembatalan biaya', sub: x.number, cta: 'Tinjau', to, since: x.cancelRequest.at, limit: SLA.approve });
+    }
+    // PR biaya ditolak dan belum ada penggantinya: Accounting menindaklanjuti.
+    const rejected = x.stage === 'dibukukan' && !x.cancelRequest && !x.paidDirect && canCreate(role, 'pr') ? lastRejectedPr(pb.prs, x.id) : null;
+    if (rejected) {
+      add({
+        id: `xp-${x.id}`,
+        title: rejected.rejectKind === 'batal' ? 'Pembayaran ditolak: ajukan pembatalan biaya' : 'Pembayaran ditolak: ajukan ulang',
+        sub: x.number, cta: 'Buka', to, since: expSince(rejected, 'tolak'), limit: SLA.approve,
+      });
     }
   });
   // Pembatalan uang muka menunggu Chief Finance.
@@ -407,7 +421,7 @@ const ACTION_MENU = {
   r: 'receipts', ba: 'receipts', rt: 'receipts',
   f: 'bills', fo: 'bills', b: 'bills',
   ar: 'payments', fp: 'payments', pv: 'payments',
-  xv: 'expenses', xa: 'expenses', xk: 'expenses',
+  xv: 'expenses', xa: 'expenses', xk: 'expenses', xc: 'expenses', xp: 'expenses',
 };
 // Jumlah tugas peran ini per menu Pembelian: { fppbj: 2, receipts: 1, ... }.
 export function actionCountsByMenu(role, pb) {

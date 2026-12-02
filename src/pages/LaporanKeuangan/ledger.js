@@ -12,6 +12,8 @@ import { invoiceJournal as pbInvoiceJournal, invoiceReversal, priceAdjustJournal
 import { formatHash as pembelianHash } from '@/pages/Pembelian/routes.js';
 import { isDpInvoice, isExpense, isPendingExpense, receiptConfirmed } from '@/pages/Pembelian/utils.js';
 import { saleJournals } from '@/pages/Penjualan/journal.js';
+import { asetLedger } from '@/pages/Aset/calc.js';
+import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
 
 export const accountsByCode = Object.fromEntries(accounts.map((a) => [a.code, a]));
@@ -218,7 +220,8 @@ export function buildLedger(data) {
   const pricedMoves = listMoves(data.stockMoves ?? []);
   const ctx = { stockMoves: data.stockMoves, products: data.products, pricedMoves };
   const pb = pembelianEntries(data.pb, ctx);
-  const list = [...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds)]
+  const aset = asetLedger(data.aset, asetHash).map(entry);
+  const list = [...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds), ...aset]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Nomor jurnal ("Jurnal Transaksi #17001") berurutan menurut tanggal jurnal, seperti nomor urut
   // di aplikasi produksi. Tautan memakai `id` (tetap), bukan nomor ini, karena dokumen bertanggal

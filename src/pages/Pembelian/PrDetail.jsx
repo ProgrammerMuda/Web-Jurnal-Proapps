@@ -1,4 +1,5 @@
 // Detail Payment Request: dasar pembayaran, approval, dan bukti transfer.
+import { prRejectKind } from './PaymentRejected.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
@@ -128,7 +129,12 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
         );
       })()}
       {pr.status === 'ditolak' && (
-        <Callout tone="stop" title="Payment Request ditolak">{pr.note || 'Tanpa catatan.'}</Callout>
+        <Callout tone="stop" title={`Payment Request ditolak: ${prRejectKind(pr).label.toLowerCase()}`}>
+          {pr.note || 'Tanpa catatan.'}{' '}
+          {prRejectKind(pr).value === 'batal'
+            ? 'Tagihannya diminta dibatalkan. Hutangnya masih tercatat sampai biaya atau fakturnya dibatalkan.'
+            : 'Hutangnya tetap terbuka. Accounting mengajukan payment request baru dari faktur atau biayanya.'}
+        </Callout>
       )}
 
       <Grid gutter="lg" align="flex-start">

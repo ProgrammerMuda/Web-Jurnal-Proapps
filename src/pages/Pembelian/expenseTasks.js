@@ -1,6 +1,7 @@
 import { personLabel } from './data.js';
 import { canCreate, canVerify, isApproverTurn, isSuperadmin, prBlockedBySoD, samePerson } from './permissions.js';
 import { pvPaid } from './utils.js';
+import { lastRejectedPr } from './PaymentRejected.jsx';
 
 export function expenseTasks(rows, pb, role) {
   const tasks = [];
@@ -19,8 +20,14 @@ export function expenseTasks(rows, pb, role) {
       add(row, 'Persetujuan biaya', 'Tinjau & setujui', to, last(exp, ['verifikasi', 'setuju']));
     if (exp.stage === 'dikembalikan' && canCreate(role, 'expense') && (isSuperadmin(role) || samePerson(role, exp.createdBy) || exp.createdBy === personLabel(role)))
       add(row, 'Perbaiki biaya yang dikembalikan', 'Perbaiki', { name: 'expense-edit', id: exp.id }, last(exp, ['kembalikan']));
-    if (exp.stage === 'dibukukan' && !exp.paidDirect && t.free > 0 && canCreate(role, 'pr'))
-      add(row, 'Ajukan pembayaran biaya', 'Ajukan pembayaran', { name: 'pr-new', invoiceIds: [exp.id] }, exp.bookedAt, { gross: t.free });
+    if (exp.cancelRequest && (role === 'cfo' || isSuperadmin(role)) && exp.cancelRequest.by !== personLabel(role))
+      add(row, 'Persetujuan pembatalan biaya', 'Tinjau', to, exp.cancelRequest.at);
+    if (exp.stage === 'dibukukan' && !exp.paidDirect && !exp.cancelRequest && t.free > 0 && canCreate(role, 'pr')) {
+      const rejected = lastRejectedPr(pb.prs, exp.id);
+      if (rejected?.rejectKind === 'batal') add(row, 'Pembayaran ditolak: ajukan pembatalan', 'Tinjau', to, last(rejected, ['tolak']), { gross: t.free });
+      else if (rejected) add(row, 'Pembayaran ditolak: ajukan ulang', 'Ajukan ulang', { name: 'pr-new', invoiceIds: [exp.id] }, last(rejected, ['tolak']), { gross: t.free });
+      else add(row, 'Ajukan pembayaran biaya', 'Ajukan pembayaran', { name: 'pr-new', invoiceIds: [exp.id] }, exp.bookedAt, { gross: t.free });
+    }
   });
   const linked = (pr) => active.filter(({ exp }) => pr.invoiceIds?.includes(exp.id));
   const payment = (doc, related, title, cta, to, since) => {

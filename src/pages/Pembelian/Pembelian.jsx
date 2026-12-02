@@ -28,6 +28,7 @@ import InvoiceDetail from './InvoiceDetail.jsx';
 import InvoiceForm from './InvoiceForm.jsx';
 import ExpenseList from './ExpenseList.jsx';
 import ExpenseForm from './ExpenseForm.jsx';
+import { PrRejectModal } from './PaymentRejected.jsx';
 import ExpenseDetail from './ExpenseDetail.jsx';
 import JournalDetail from './JournalDetail.jsx';
 import PrForm from './PrForm.jsx';
@@ -306,13 +307,14 @@ export default function Pembelian() {
       {d?.type === 'pv' && prDoc && <VoucherModal opened onClose={close} pr={prDoc} pb={pb} onSaved={(id) => go({ name: 'voucher', id })} />}
       {d?.type === 'pay' && pb.vouchersById[d.voucherId] && <PayModal opened onClose={close} voucher={pb.vouchersById[d.voucherId]} pb={pb} />}
       {d?.type === 'pr-reject' && prDoc && (
-        <ReasonModal
-          opened
+        <PrRejectModal
+          pr={prDoc}
           onClose={close}
-          title="Tolak Payment Request"
-          label="Alasan penolakan"
-          confirmLabel="Tolak"
-          onConfirm={(note) => { pb.update('prs', prDoc.id, (x) => ({ ...x, status: 'ditolak', note, log: [...(x.log ?? []), logEntry(pb.role, 'tolak', { step: approvalState(x, 'pr').next, note })] })); close(); }}
+          onConfirm={({ kind, note }) => {
+            pb.update('prs', prDoc.id, (x) => ({ ...x, status: 'ditolak', note, rejectKind: kind, log: [...(x.log ?? []), logEntry(pb.role, 'tolak', { step: approvalState(x, 'pr').next, note })] }));
+            toast(kind === 'batal' ? `${prDoc.number} ditolak. Accounting diminta membatalkan tagihannya.` : `${prDoc.number} ditolak. Hutangnya tetap terbuka.`, 'Ditolak');
+            close();
+          }}
         />
       )}
       {d?.type === 'return' && <ReturnModal opened onClose={close} invoice={pb.invoicesById[d.invoiceId]} pb={pb} />}
@@ -393,7 +395,8 @@ export default function Pembelian() {
     );
   }
   if (view.name === 'expense-new') {
-    return <ExpenseForm pb={pb} onBack={() => go({ name: 'tab', tab: 'expenses' })} onSaved={(id) => go({ name: 'expense', id })} />;
+    const copy = view.copyFrom ? pb.invoicesById[view.copyFrom] : null;
+    return <ExpenseForm key={view.copyFrom ?? 'new'} pb={pb} copyFrom={copy} onBack={() => go(copy ? { name: 'expense', id: copy.id } : { name: 'tab', tab: 'expenses' })} onSaved={(id) => go({ name: 'expense', id })} />;
   }
   if (view.name === 'expense-edit' && pb.invoicesById[view.id]) {
     return <ExpenseForm key={view.id} pb={pb} editing={pb.invoicesById[view.id]} onBack={() => go({ name: 'expense', id: view.id })} onSaved={(id) => go({ name: 'expense', id })} />;

@@ -62,6 +62,8 @@ const APPROVE = {
   dpWaiver: ['cfo'],
   // Semua biaya memerlukan Chief Finance lalu Building Manager.
   expense: ['cfo', 'bm'],
+  // Berita acara aset tetap (pelepasan maupun pindah lokasi): cukup Chief Finance.
+  assetBa: ['cfo'],
 };
 export const approvalChain = (doc) => APPROVE[doc] ?? [];
 

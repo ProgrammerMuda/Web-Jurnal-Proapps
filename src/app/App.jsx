@@ -28,6 +28,8 @@ import {
   gudangNavKey,
   gudangTitle,
 } from '@/pages/Gudang/routes.js';
+import Aset from '@/pages/Aset/Aset.jsx';
+import { asetNavKey, asetTitle, formatHash as formatAsetHash } from '@/pages/Aset/routes.js';
 import Kontak from '@/pages/Kontak/Kontak.jsx';
 import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
@@ -45,6 +47,7 @@ const pages = {
   produk: { section: 'Operasional', title: 'Produk & Jasa', Component: Produk },
   gudang: { section: 'Operasional', title: 'Gudang', Component: Gudang },
   'daftar-akun': { section: 'Master Data', title: 'Daftar Akun', Component: DaftarAkun },
+  aset: { section: 'Master Data', title: 'Aset Tetap', Component: Aset },
   kontak: { section: 'Master Data', title: 'Kontak', Component: Kontak },
   'syarat-pembayaran': { section: 'Pengaturan', title: 'Syarat Pembayaran', Component: SyaratPembayaran },
   'pajak-biaya': { section: 'Pengaturan', title: 'Pajak & Biaya Perolehan', Component: PajakBiaya },
@@ -91,6 +94,7 @@ export default function App() {
   const isPenjualan = nav.page === 'penjualan';
   const isProduk = nav.page === 'produk';
   const isGudang = nav.page === 'gudang';
+  const isAset = nav.page === 'aset';
   const activeKey = isPembelian
     ? pembelianNavKey(hash)
     : isPenjualan
@@ -99,7 +103,9 @@ export default function App() {
         ? produkNavKey(hash)
         : isGudang
           ? gudangNavKey(hash)
-          : nav.page;
+          : isAset
+            ? asetNavKey(hash)
+            : nav.page;
   const title = isPembelian
     ? pembelianTitle(hash)
     : isPenjualan
@@ -108,7 +114,9 @@ export default function App() {
         ? produkTitle(hash)
         : isGudang
           ? gudangTitle(hash)
-          : pageTitle;
+          : isAset
+            ? asetTitle(hash)
+            : pageTitle;
 
   // Menu yang belum punya halaman diabaikan.
   const navigate = (key, params = null) => {
@@ -135,6 +143,13 @@ export default function App() {
       window.location.hash = formatGudangHash({ name: 'tab', tab: key.split(':')[1] });
       if (pageFromHash() === 'gudang' && nav.page === 'gudang') return;
       setNav((n) => ({ page: 'gudang', params: null, seq: n.seq + 1 }));
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    if (key.startsWith('aset:')) {
+      window.location.hash = formatAsetHash({ name: 'tab', tab: key === 'aset:ba' ? 'ba' : 'aktif' });
+      if (pageFromHash() === 'aset' && nav.page === 'aset') return;
+      setNav((n) => ({ page: 'aset', params: null, seq: n.seq + 1 }));
       window.scrollTo({ top: 0 });
       return;
     }

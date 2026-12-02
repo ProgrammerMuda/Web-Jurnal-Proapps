@@ -7,7 +7,7 @@ import { PaperPlaneTilt, Plus, Receipt, Trash } from '@/components/Icon.jsx';
 import DateField from '@/components/DateField.jsx';
 import { DropField } from '@/components/DropField.jsx';
 import NumberField from '@/components/NumberField.jsx';
-import { BackLink, CardHead, FormActions, PageIntro, renderVendorOption, vendorSelectData } from './components.jsx';
+import { BackLink, Callout, CardHead, FormActions, PageIntro, renderVendorOption, vendorSelectData } from './components.jsx';
 import { departments, personLabel, TODAY } from './data.js';
 import { CATEGORIES, categoryOf, defaultDue, nextExpenseNumber } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
@@ -18,19 +18,21 @@ import { rupiah } from './utils.js';
 let seq = 0;
 const blankLine = () => ({ id: `n${Date.now()}${seq++}`, category: null, desc: '', gross: 0 });
 
-export default function ExpenseForm({ pb, editing, onBack, onSaved }) {
+export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) {
+  // Biaya yang ditolak bisa dibuat ulang: isinya disalin, nomornya baru, dan aslinya tetap tertutup.
+  const src = editing ?? copyFrom;
   const [f, setF] = useState(() => ({
-    vendorId: editing?.vendorId ?? null,
-    vendorNo: editing?.vendorNo ?? '',
-    date: editing?.date ?? TODAY,
-    dueDate: editing?.dueDate ?? defaultDue(TODAY),
-    dept: editing?.dept ?? null,
-    paid: !!editing?.paidDirect,
-    source: editing?.paidDirect?.source ?? SOURCE_ACCOUNTS[0].label,
-    paidDate: editing?.paidDirect?.date ?? TODAY,
-    lines: editing?.lines.map((l) => ({ id: l.id, category: l.category, desc: l.desc, gross: l.gross ?? l.price, account: l.account })) ?? [blankLine()],
-    files: editing?.files ?? [],
-    note: editing?.note ?? '',
+    vendorId: src?.vendorId ?? null,
+    vendorNo: src?.vendorNo ?? '',
+    date: src?.date ?? TODAY,
+    dueDate: src?.dueDate ?? defaultDue(TODAY),
+    dept: src?.dept ?? null,
+    paid: !!src?.paidDirect,
+    source: src?.paidDirect?.source ?? SOURCE_ACCOUNTS[0].label,
+    paidDate: src?.paidDirect?.date ?? TODAY,
+    lines: src?.lines.map((l) => ({ id: l.id, category: l.category, desc: l.desc, gross: l.gross ?? l.price, account: l.account })) ?? [blankLine()],
+    files: src?.files ?? [],
+    note: src?.note ?? '',
   }));
   const [sub, setSub] = useState(false);
   const set = (patch) => setF((s) => ({ ...s, ...patch }));
@@ -82,8 +84,12 @@ export default function ExpenseForm({ pb, editing, onBack, onSaved }) {
       return;
     }
     const id = `exp-${Date.now()}`;
-    const doc = withLog({ id, number: nextExpenseNumber(pb.invoices, f.date), createdBy: personLabel(pb.role), ...base }, logEntry(pb.role, 'ajukan'));
+    const doc = withLog(
+      { id, number: nextExpenseNumber(pb.invoices, f.date), createdBy: personLabel(pb.role), ...base, copiedFrom: copyFrom?.id },
+      logEntry(pb.role, 'ajukan', copyFrom ? { note: `Dibuat ulang dari ${copyFrom.number}` } : {}),
+    );
     pb.add('invoices', doc);
+    if (copyFrom) pb.update('invoices', copyFrom.id, (d) => ({ ...d, redoneAs: id }));
     toast(`${doc.number} diajukan. Accounting akan memverifikasi akun dan pajaknya.`);
     onSaved(id);
   };
@@ -91,12 +97,17 @@ export default function ExpenseForm({ pb, editing, onBack, onSaved }) {
   const field = { size: 'sm', radius: 'md' };
   return (
     <Stack gap="lg" p="lg" w="100%" className="pb-form">
-      <BackLink label={editing ? `Kembali ke ${editing.number}` : 'Kembali ke daftar biaya'} onClick={onBack} />
+      <BackLink label={editing ? `Kembali ke ${editing.number}` : copyFrom ? `Kembali ke ${copyFrom.number}` : 'Kembali ke daftar biaya'} onClick={onBack} />
       <PageIntro
         icon={Receipt}
         title={editing ? `Ubah ${editing.number}` : 'Ajukan biaya'}
         description="Isi sesuai tagihan yang diterima. Accounting yang menentukan akun beban, PPN, dan PPh-nya."
       />
+      {copyFrom && (
+        <Callout tone="warn" title={`Disalin dari ${copyFrom.number} yang ditolak`}>
+          Alasan penolakan: {copyFrom.rejectNote || '—'} Sesuaikan isinya dulu. Biaya ini mendapat nomor baru dan diverifikasi ulang dari awal; {copyFrom.number} tetap tertutup.
+        </Callout>
+      )}
 
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>

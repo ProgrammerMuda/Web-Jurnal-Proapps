@@ -145,7 +145,14 @@ const groups = [
     label: 'Master Data',
     items: [
       { key: 'daftar-akun', label: 'Daftar Akun', icon: ListBullets },
-      { label: 'Asset', icon: Briefcase },
+      {
+        label: 'Aset Tetap',
+        icon: Briefcase,
+        children: [
+          { key: 'aset:list', label: 'Daftar Aset', icon: Briefcase },
+          { key: 'aset:ba', label: 'Berita Acara', icon: ClipboardText },
+        ],
+      },
       { key: 'kontak', label: 'Kontak', icon: AddressBook },
     ],
   },
@@ -317,15 +324,18 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
   // Badge angka Pembelian: tugas "Perlu tindakan" milik peran yang sedang dilihat.
   // Badge Penjualan: tugas "Perlu tindakan" dari Ringkasan Penjualan, per halaman pemiliknya.
   const pb = usePb();
-  const { sales, quotes, orders, salesReturns } = useData();
+  const { sales, quotes, orders, salesReturns, aset } = useData();
   const counts = useMemo(
     () => ({
       ...Object.fromEntries(Object.entries(actionCountsByMenu(pb.role, pb)).map(([k, n]) => [`pembelian:${k}`, n])),
       ...Object.fromEntries(
         Object.entries(actionCountsByTab({ sales, quotes, orders, salesReturns })).map(([k, n]) => [`penjualan:${k}`, n]),
       ),
+      // Aset: Accounting melihat aset yang menunggu aktivasi, Chief Finance BA yang menunggu.
+      'aset:list': ['accounting', 'superadmin'].includes(pb.role) ? aset.assets.filter((a) => !a.activatedAt).length : 0,
+      'aset:ba': ['cfo', 'superadmin'].includes(pb.role) ? aset.bas.filter((b) => b.status === 'diajukan').length : 0,
     }),
-    [pb, sales, quotes, orders, salesReturns],
+    [pb, sales, quotes, orders, salesReturns, aset],
   );
   // Dropdown bisa terbuka bersamaan (bukan akordeon); grup yang berisi menu aktif terbuka awal.
   const [open, setOpen] = useState(

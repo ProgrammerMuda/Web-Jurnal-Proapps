@@ -12,6 +12,7 @@ import { personLabel, TODAY } from './data.js';
 import { ReasonModal } from './Dialogs.jsx';
 import { downloadInvoice } from './invoicePdf.js';
 import { PrActions } from './PoDetail.jsx';
+import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { canCreate } from './permissions.js';
 import { toast } from './usePb.js';
 import {
@@ -193,6 +194,19 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
         </Group>
       </Card>
 
+      {!cancelled && t.free > 0 && (() => {
+        const rejected = lastRejectedPr(pb.prs, inv.id);
+        if (!rejected) return null;
+        return (
+          <PaymentRejectedCallout
+            pr={rejected}
+            onOpen={() => go({ name: 'pr', id: rejected.id })}
+            next={rejected.rejectKind === 'batal'
+              ? 'Hutang ke vendor masih tercatat. Bila tagihan ini memang tidak sah, batalkan fakturnya atau minta nota kredit / retur ke vendor supaya hutangnya hilang.'
+              : 'Hutang ke vendor tetap terbuka dan umurnya terus berjalan. Ajukan payment request baru setelah masalahnya diperbaiki.'}
+          />
+        );
+      })()}
       {cancelled && (
         <Callout tone="stop" title="Faktur dibatalkan">
           {inv.cancelNote}
