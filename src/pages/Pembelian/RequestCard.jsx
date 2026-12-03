@@ -1,12 +1,13 @@
 // Kartu pengajuan yang menunggu keputusan approver (ubah harga PO, pembatalan uang muka).
 // Urutannya mengikuti pertanyaan approver: apa yang diajukan, oleh siapa dan kapan, kenapa,
-// lalu angka sebelum/sesudah. Tombol putusan tetap di kepala halaman, sejajar approval lain.
+// lalu angka sebelum/sesudah. Bila ada aksi putusan, tampilkan di kaki kartu agar dekat
+// dengan alasan dan rincian yang menjadi dasar keputusan.
 import { Badge, Box, Card, Group, Stack, Table, Text, ThemeIcon } from '@mantine/core';
 import { ClockCountdown } from '@/components/Icon.jsx';
 import { stampLabel } from './ApprovalLog.jsx';
 import { roleLabel } from './permissions.js';
 
-export default function RequestCard({ title, waitingFor, by, at, source, reason, children, note }) {
+export default function RequestCard({ title, waitingFor, by, at, source, reason, children, note, actions }) {
   return (
     <Card withBorder radius="lg" padding={0} bg="white">
       {/* Kepala sama dengan kartu Informasi PO di bawahnya: ikon, label kecil, keterangan. */}
@@ -35,6 +36,11 @@ export default function RequestCard({ title, waitingFor, by, at, source, reason,
         {children}
         {note && <Text fz="xs" c="slate.6">{note}</Text>}
       </Stack>
+      {actions && (
+        <Group justify="flex-end" gap="sm" wrap="wrap" px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          {actions}
+        </Group>
+      )}
     </Card>
   );
 }

@@ -11,6 +11,7 @@ import { Badge, Box, Group, Stack, Text, ThemeIcon } from '@mantine/core';
 import { Check, TreeStructure } from '@/components/Icon.jsx';
 import { DocNumber, Section, StatusPill } from './components.jsx';
 import { termMechanics } from './paymentTerms.js';
+import { buildFlowTermIndex, flowTermLabels } from './flowTerms.js';
 import { TODAY } from './data.js';
 import {
   advancePct,
@@ -129,7 +130,7 @@ export function resolveChain(current, pb) {
 
   const poIds = pos.map((p) => p.id);
   const receipts = pb.receipts.filter((r) => poIds.includes(r.poId));
-  const invoices = pb.invoices.filter((i) => poIds.includes(i.poId));
+  const invoices = pb.invoices.filter((i) => poIds.includes(i.poId) || i.lines?.some((l) => poIds.includes(l.poId)));
   const prs = pb.prs.filter(
     (p) => p.status !== 'ditolak' && (poIds.includes(p.poId) || invoices.some((i) => p.invoiceIds?.includes(i.id))),
   );
@@ -150,6 +151,7 @@ export function resolveChain(current, pb) {
     pos,
     receipts,
     invoices,
+    prs,
     dpInvoices,
     billInvoices,
     dps,
@@ -164,7 +166,7 @@ export function resolveChain(current, pb) {
 }
 
 export default function PurchaseFlow({ pb, go, current, description = 'Dokumen yang saling terkait' }) {
-  const { fppbj, pos, receipts, dpInvoices, billInvoices, dps, pays, dpVouchers, payVouchers, releases, retPrs, retVouchers } = resolveChain(current, pb);
+  const { fppbj, pos, receipts, invoices, prs, vouchers, dpInvoices, billInvoices, dps, pays, dpVouchers, payVouchers, releases, retPrs, retVouchers } = resolveChain(current, pb);
   const proc = fppbj?.procurement;
   // Pesan ulang tidak melewati pengadaan lagi: vendor dan harganya dari PO lama, dan yang
   // ditinjau adalah approval pesan ulang (Chief Finance lalu Building Manager).
@@ -175,6 +177,10 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
   const roAp = ro?.reorder ? approvalState(ro.reorder, 'reorder') : null;
 
   const here = (kind, id) => current.kind === kind && current.id === id;
+  const termIndex = buildFlowTermIndex({ pos, receipts, invoices, prs, vouchers });
+  const termBadges = (kind, id) => flowTermLabels(termIndex[kind]?.get(id), pos).map((label) => (
+    <Badge key={label} size="xs" radius="sm" variant="light" color="slate" tt="none">{label}</Badge>
+  ));
 
   // Satu baris dokumen: nomor (klik = pindah halaman) + penanda + status opsional.
   const docRow = (route, id, number, extra) => (
@@ -185,6 +191,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
         <DocNumber onClick={() => go({ name: route, id })}>{number}</DocNumber>
       )}
       {here(route, id) && <Badge size="xs" radius="sm" variant="light" color="primary" tt="none">Dokumen ini</Badge>}
+      {termBadges(route, id)}
       {extra}
     </Group>
   );
@@ -218,7 +225,8 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
   const jasa = pos.length > 0 && pos.every(poAllJasa);
   const split = pos.length ? termMechanics(pos[0].term).split : 'none';
   const sebelum = jasa ? 'sebelum pekerjaan dimulai' : 'sebelum barang datang';
-  const tagihan = split === 'terms' ? 'termin' : split === 'periods' ? 'per periode' : showDp ? 'pelunasan' : null;
+  const goodsTerms = pos.some((p) => p.deliveryPlan?.length > 1);
+  const tagihan = split === 'periods' ? 'per periode' : split === 'terms' || goodsTerms ? 'termin' : showDp ? 'pelunasan' : null;
 
   // Retensi: langkah terakhir, selama masa pemeliharaan berjalan pesanan belum tuntas.
   const retensi = pos.length === 1 ? poRetention(pos[0], pb.invoices) : null;

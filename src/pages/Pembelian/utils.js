@@ -1324,6 +1324,18 @@ export function buildPriceChange(po, prices, { reason, invoiceNo, file, by }) {
     at: TODAY,
   };
 }
+// Pengajuan lama tetap tersimpan ketika harga diajukan lagi pada PO/SPK yang sama.
+// Yang masih menunggu approval tidak diarsipkan sebagai keputusan akhir.
+export function requestPriceChange(po, change) {
+  const previous = po.priceChange;
+  return {
+    ...po,
+    priceChangeHistory: previous && previous.status !== 'diajukan'
+      ? [...(po.priceChangeHistory ?? []), previous]
+      : (po.priceChangeHistory ?? []),
+    priceChange: change,
+  };
+}
 // Harga disetujui: item PO memakai harga baru. Penerimaan yang sudah tercatat dikunci di harga
 // lama oleh pemanggilnya (PoDetail) supaya jurnalnya tidak ikut berubah ke belakang.
 export const applyPriceChange = (po) => ({

@@ -33,6 +33,7 @@ import { purchaseAssetsForInvoice } from '@/pages/Aset/purchaseAssets.js';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   CaretRight,
   Check,
   ClipboardText,
@@ -90,6 +91,7 @@ import {
 } from './utils.js';
 import { toast } from './usePb.js';
 import PriceChangeModal from './PriceChangeModal.jsx';
+import { formatHash } from './routes.js';
 
 // Urutan langkah: sumber dulu, lalu data faktur dari vendor, baru rinciannya.
 // Nomor, tanggal, dan berkas disalin dari lembar invoice yang ada di tangan, jadi lebih
@@ -618,15 +620,14 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
   // Satu sumber angka dengan detail faktur dan jurnalnya: potongan DP, PPN atas sisa,
   // retensi, dan PPh atas nilai yang dibayar dihitung oleh invTotals.
   const draftTotals = invTotals({ ...draft }, { pos: pb.pos, prs: pb.prs, returns: [], invoices: pb.invoices });
-  // Total yang dibandingkan dengan invoice vendor bila sebagian harga diganti (modal ubah harga).
-  // Rumusnya sama dengan total di atas: potongan DP, PPN, retensi, dan PPh ikut dihitung.
-  const totalWith = (priceByKey) => invTotals({
+  // Pratinjau rincian faktur setelah harga PO/SPK diubah.
+  const totalsWith = (priceByKey) => invTotals({
     ...draft,
     lines: draft.lines.map((l) => {
       const p = priceByKey[`${l.poId}:${l.itemId}`];
       return p != null ? { ...l, price: p } : l;
     }),
-  }, { pos: pb.pos, prs: pb.prs, returns: [], invoices: pb.invoices }).total;
+  }, { pos: pb.pos, prs: pb.prs, returns: [], invoices: pb.invoices });
   const dpp = draftTotals.dpp;
   const ppn = draftTotals.ppn;
   const retensi = draftTotals.retensi;
@@ -634,9 +635,6 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
   const dpDpp = draftTotals.dpDpp;
   const dpGross = draftTotals.dp - dpDpp;
   const total = draftTotals.total;
-  // Total yang tertulis di invoice vendor, untuk dicocokkan dengan hitungan aplikasi.
-  const [vendorTotal, setVendorTotal] = useState(null);
-  const selisihVendor = vendorTotal > 0 ? vendorTotal - total : 0;
   const [priceOpen, setPriceOpen] = useState(false);
   // Pesanan yang harganya sedang diajukan berubah: fakturnya ditahan sampai diputuskan,
   // supaya tidak tercatat dengan harga yang mungkin segera diganti.
@@ -722,7 +720,6 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         ? { productId: l.productId, kind: l.kind, desc: l.desc.trim(), spec: l.spec.trim(), unit: l.unit, qty: l.qty, price: l.price, ppnRate: l.ppnRate, received: !!l.received }
         : { ...(l.receiptId ? { receiptId: l.receiptId } : {}), poId: l.poId, itemId: l.itemId, qty: l.qty, price: l.price, ppnRate: l.ppnRate, ...(l.priceAdj ? { priceAdj: l.priceAdj } : {}) })),
       pphPct: pph || 0,
-      ...(vendorTotal > 0 && { vendorTotal }),
       files: [inv, tax],
       createdBy: personLabel(pb.role),
     };
@@ -757,7 +754,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
             ? 'Tagihan vendor tanpa FPB/BAPP, untuk biaya non-PO seperti listrik, sewa, atau jasa berulang.'
             : fromPo
               ? 'Tagihan vendor langsung dari pesanan, untuk PO/SPK yang memang tidak melewati gudang. Harga dikunci sama dengan PO/SPK.'
-              : 'Tagihan vendor atas barang/jasa yang sudah diterima. Qty dibatasi penerimaan dan harga dikunci sama dengan PO.'
+              : 'Tagihan vendor atas barang/jasa yang sudah diterima. Qty dibatasi penerimaan dan harga dikunci sama dengan PO/SPK.'
         }
       />
 
@@ -854,7 +851,24 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
             <Box mb="md">
               <Callout tone="wait" title={`Ubah harga ${pricePending.map((p) => p.number).join(', ')} menunggu approval`}>
                 Faktur ini belum bisa disimpan. Setelah Chief Finance dan Building Manager menyetujui, buka lagi
-                form faktur: harganya otomatis memakai harga baru. Kalau ditolak, minta vendor merevisi invoice sesuai harga PO.
+                form faktur: harganya otomatis memakai harga baru. Kalau ditolak, minta vendor merevisi invoice sesuai harga PO/SPK.
+                <Group gap="xs" mt="xs" wrap="wrap">
+                  {pricePending.map((po) => (
+                    <Button
+                      key={po.id}
+                      component="a"
+                      href={formatHash({ name: 'po', id: po.id })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="default"
+                      size="xs"
+                      radius="md"
+                      rightSection={<ArrowUpRight size={14} />}
+                    >
+                      Lihat {po.number}
+                    </Button>
+                  ))}
+                </Group>
               </Callout>
             </Box>
           )}
@@ -922,7 +936,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                       {!manual && <Table.Th>{fromPo ? 'Dari pesanan' : 'Penerimaan'}</Table.Th>}
                       {!manual && <Table.Th ta="right">Belum difaktur</Table.Th>}
                       <Table.Th w={manual ? 120 : 110}>Qty</Table.Th>
-                      <Table.Th w={manual ? 150 : undefined} ta={manual ? undefined : 'right'}>{manual ? 'Harga satuan' : 'Harga PO'}</Table.Th>
+                      <Table.Th w={manual ? 150 : undefined} ta={manual ? undefined : 'right'}>{manual ? 'Harga satuan' : 'Harga PO/SPK'}</Table.Th>
                       <Table.Th ta="right">Jumlah</Table.Th>
                       {manual && <Table.Th w={44} />}
                     </Table.Tr>
@@ -1026,7 +1040,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                 </Callout>
               ) : (
                 <Callout tone="warn" title="Pencocokan 3 arah">
-                  Qty faktur dibatasi qty diterima (FPB/BAPP) dan harga dikunci sama dengan PO.
+                  Qty faktur dibatasi qty diterima (FPB/BAPP) dan harga dikunci sama dengan PO/SPK.
                 </Callout>
               )}
             </Stack>
@@ -1087,40 +1101,13 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
             totalLabel="Hutang ke vendor"
             total={total}
           >
-            {/* Harga dan totalnya sudah otomatis dari PO + FPB/BAPP. Kolom ini hanya alat cek:
-                ketik angka bawah invoice vendor kalau mau dicocokkan, boleh dilewati. */}
-            <Box mt="sm" pt="sm" style={{ borderTop: '1px dashed var(--mantine-color-gray-3)' }}>
-              <NumberField
-                label="Cek dengan invoice vendor (opsional)"
-                description="Total sudah dihitung otomatis. Isi angka total di invoice vendor hanya kalau mau dicocokkan."
-                placeholder={rupiah(total)}
-                money
-                prefix="Rp "
-                size="xs"
-                radius="md"
-                value={vendorTotal ?? ''}
-                onChange={(v) => setVendorTotal(Number(v) || null)}
-              />
-              {vendorTotal > 0 && (
-                <Box mt={8}>
-                  {Math.abs(selisihVendor) <= 1 ? (
-                    <Callout tone="ok" title="Cocok dengan invoice vendor">Hutang ke vendor {rupiah(total)}.</Callout>
-                  ) : (
-                    <Callout tone="warn" title={`Selisih ${rupiah(Math.abs(selisihVendor))}`}>
-                      <Stack gap={8} align="flex-start">
-                        <Text fz="xs">
-                          Invoice vendor {selisihVendor > 0 ? 'lebih besar' : 'lebih kecil'} dari hitungan aplikasi ({rupiah(total)}). Cek dulu qty,
-                          potongan uang muka, retensi, dan PPh-nya. Kalau harga satuannya yang beda, ajukan ubah harga PO.
-                        </Text>
-                        {canAskPrice && (
-                          <Button size="xs" radius="md" variant="default" onClick={() => setPriceOpen(true)}>Ajukan ubah harga PO</Button>
-                        )}
-                      </Stack>
-                    </Callout>
-                  )}
-                </Box>
-              )}
-            </Box>
+            {canAskPrice && (
+              <Box mt="sm" pt="sm" style={{ borderTop: '1px dashed var(--mantine-color-gray-3)' }}>
+                <Button size="sm" radius="md" variant="default" onClick={() => setPriceOpen(true)}>
+                  Ubah PO/SPK
+                </Button>
+              </Box>
+            )}
           </TotalsBand>
         )}
 
@@ -1157,8 +1144,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
           lines={activeLines}
           vendorNo={vendorNo}
           file={inv}
-          vendorTotal={vendorTotal}
-          totalWith={totalWith}
+          totalsWith={totalsWith}
           onSent={() => setPriceOpen(false)}
         />
       )}

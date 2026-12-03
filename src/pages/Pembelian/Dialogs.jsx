@@ -174,10 +174,11 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   );
   const defaultTerm = termCatalog.find((t) => t.id === editing?.term?.type) ?? termCatalog[0] ?? null;
   const d0 = defaultTerm?.defaults ?? {};
+  const initialPlanCount = defaultTerm?.split === 'terms' ? d0.goodsTerms : defaultTerm?.split === 'periods' ? d0.periods : 1;
 
   // Mode ubah: formulir terisi dari penawaran yang sudah ada.
   const [vendorId, setVendorId] = useState(editing?.vendorId ?? null);
-  const [deliveryPlan, setDeliveryPlan] = useState(() => editing?.deliveryPlan ?? initialGoodsPlan(fppbj.items, d0.goodsTerms));
+  const [deliveryPlan, setDeliveryPlan] = useState(() => editing?.deliveryPlan ?? initialGoodsPlan(fppbj.items, initialPlanCount));
   const [f, setF] = useState(() => ({
     no: editing?.no ?? '',
     validUntil: editing?.validUntil ?? addDays(TODAY, 14),
@@ -221,12 +222,14 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   // Spesifikasi termin yang sedang dipilih; `fields` menentukan isian tambahan yang wajib.
   const selectedSpec = termCatalog.find((t) => t.id === f.termType) ?? defaultTerm;
   const spec = selectedSpec ? { ...selectedSpec, ...(!hasJasa && { scope: 'barang', split: 'receipt' }), ...(hasBarang && { dpOutOfSchedule: false }) } : null;
+  const needsGoodsPlan = hasBarang && (selectedSpec?.split === 'terms' || selectedSpec?.split === 'periods');
   const needs = (key) => termFields(spec).includes(key);
   // Ganti termin = pakai nilai awal termin yang baru, supaya definisi di Pengaturan terasa.
   const pickTerm = (id) => {
     const def = termCatalog.find((t) => t.id === id);
     const dd = def?.defaults ?? {};
-    if (hasBarang) setDeliveryPlan(initialGoodsPlan(fppbj.items, dd.goodsTerms));
+    const planCount = def?.split === 'terms' ? dd.goodsTerms : def?.split === 'periods' ? dd.periods : 1;
+    if (hasBarang) setDeliveryPlan(initialGoodsPlan(fppbj.items, planCount));
     set({
       termType: id,
       ...(dd.dpPct != null && { dpPct: dd.dpPct }),
@@ -287,7 +290,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     .filter((v) => !usedVendors.includes(v.id) || v.id === vendorId)
     .map((v) => ({ value: v.id, label: v.name }));
   const errors = {
-    deliveryPlan: hasBarang && !validGoodsPlan(fppbj.items, deliveryPlan) && 'Total qty setiap barang harus sama dengan permintaan dan setiap termin harus berisi barang.',
+    deliveryPlan: needsGoodsPlan && !validGoodsPlan(fppbj.items, deliveryPlan) && 'Total qty setiap barang harus sama dengan permintaan dan setiap termin harus berisi barang.',
     vendor: !vendorId && 'Vendor wajib dipilih',
     no: !f.no.trim() && 'No. penawaran wajib diisi',
     file: !f.file && 'Berkas penawaran wajib diunggah',
@@ -320,7 +323,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
       desc: f.desc,
       file: f.file,
       term: buildTerm(f, spec),
-      deliveryPlan: hasBarang ? deliveryPlan : [],
+      deliveryPlan: hasBarang ? (needsGoodsPlan ? deliveryPlan : initialGoodsPlan(fppbj.items, 1)) : [],
       lead: Number(f.lead),
       warranty: f.warrantyValue > 0 ? `${f.warrantyValue} ${f.warrantyUnit}` : '',
       withReceipt: hasBarang || f.withReceipt,
@@ -558,7 +561,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
               value={f.termType}
               onChange={pickTerm}
             />
-            {hasBarang && <Stack gap="sm">
+            {needsGoodsPlan && <Stack gap="sm">
               <Text fz="sm" fw={600}>Rencana termin barang</Text>
               <Text fz="sm" c="slate.6">Tentukan qty yang diterima per termin sejak pengadaan. Rencana ini otomatis dibawa ke PO dan masih bisa diedit sebelum dikirim ke vendor. Tagihan mengikuti penerimaan aktual.{hasJasa ? ' Bobot persentase di bagian jasa dihitung terpisah.' : ''}</Text>
               <GoodsPlanFields items={fppbj.items} value={deliveryPlan} onChange={setDeliveryPlan} renderValue={(stage) => {

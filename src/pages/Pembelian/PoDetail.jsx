@@ -10,6 +10,7 @@ import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
 import SpkScope from './SpkScope.jsx';
 import GoodsSchedule, { GoodsScheduleSummary } from './GoodsSchedule.jsx';
 import RequestCard, { CompareTable } from './RequestCard.jsx';
+import PriceChangeHistory from './PriceChangeHistory.jsx';
 import { ReasonModal, SendPoModal } from './Dialogs.jsx';
 import { personLabel, TODAY } from './data.js';
 import { freightShare } from './landedCost.js';
@@ -235,6 +236,10 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
   // Ubah harga dari form faktur (invoice vendor beda harga). Naik maupun turun perlu approval.
   const pc = po.priceChange;
   const pcPending = priceChangePending(po);
+  const priceHistory = [
+    ...(po.priceChangeHistory ?? []),
+    ...(pc && pc.status !== 'diajukan' ? [pc] : []),
+  ].filter((change) => change?.items?.length && ['disetujui', 'ditolak'].includes(change.status));
   const canDecidePrice = pcPending && isApproverTurn(role, pc, 'priceChange');
   // Qty yang belum difaktur per item: hanya itu yang terkena harga baru.
   const pcOpenQty = (itemId) => {
@@ -273,7 +278,15 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
     pb.update('pos', po.id, (d) => {
       const { doc, complete } = signApproval(d.priceChange, 'priceChange', role);
       if (!complete) return { ...d, priceChange: doc };
-      return applyPriceChange({ ...d, priceChange: { ...doc, status: 'disetujui', approvedAt: TODAY } });
+      return applyPriceChange({
+        ...d,
+        priceChange: {
+          ...doc,
+          status: 'disetujui',
+          approvedAt: TODAY,
+          items: doc.items.map((c) => ({ ...c, affectedQty: pcOpenQty(c.itemId) })),
+        },
+      });
     });
     toast(final ? `Harga ${po.number} diperbarui. Fakturnya sekarang bisa dicatat dengan harga baru.` : 'Approval dicatat. Menunggu Building Manager.');
   };
@@ -413,23 +426,6 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
                 </Button>
               </>
             )}
-            {canDecidePrice && (
-              <>
-                <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => setPcReject(true)}>Tolak ubah harga</Button>
-                <Button
-                  radius="md"
-                  leftSection={<Check size={16} />}
-                  onClick={() => askConfirm({
-                    title: `Setujui ubah harga ${po.number}?`,
-                    message: approvalMessage(approvalState(pc, 'priceChange'), { final: `Ini approval terakhir: harga ${po.number} langsung berubah untuk qty yang belum difaktur.` }),
-                    confirmLabel: 'Ya, setujui',
-                    onConfirm: approvePrice,
-                  })}
-                >
-                  Setujui ubah harga ({approvalState(pc, 'priceChange').done.length + 1}/{approvalState(pc, 'priceChange').total})
-                </Button>
-              </>
-            )}
             {canReorder && (
               <Tooltip label={roBlock} disabled={!roBlock} withArrow fz="xs" multiline w={260}>
                 <Button radius="md" leftSection={<ArrowsClockwise size={16} />} disabled={!!roBlock} onClick={() => openDialog({ type: 'reorder', poId: po.id })}>Pesan ulang</Button>
@@ -502,15 +498,15 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
         onConfirm={rejectReorder}
       />
       {pc?.status === 'ditolak' && (
-        <Callout tone="stop" title="Ubah harga ditolak · harga PO tetap">
-          {pc.rejectNote} Minta vendor merevisi invoice sesuai harga PO.
+        <Callout tone="stop" title={`Ubah harga ditolak · harga ${label} tetap`}>
+          {pc.rejectNote} Minta vendor merevisi invoice sesuai harga {label}.
         </Callout>
       )}
       <ReasonModal
         opened={pcReject}
         onClose={() => setPcReject(false)}
         title={`Tolak ubah harga ${po.number}`}
-        label="Alasan penolakan. Harga PO tetap dan vendor perlu merevisi invoice-nya."
+        label={`Alasan penolakan. Harga ${label} tetap dan vendor perlu merevisi invoice-nya.`}
         confirmLabel="Tolak"
         onConfirm={rejectPrice}
       />
@@ -556,17 +552,34 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
             {/* Pengajuan yang menunggu keputusan, sejajar kartu Informasi di kolom utama. */}
             {pcPending && (
               <RequestCard
-                title="Ubah harga PO"
+                title={`Ubah harga ${label}`}
                 waitingFor={approvalState(pc, 'priceChange').next}
                 by={pc.by}
                 at={(pc.log ?? []).find((e) => e.action === 'ajukan')?.at ?? pc.at}
                 source={pc.invoiceNo ? `Invoice vendor ${pc.invoiceNo}` : null}
                 reason={pc.reason}
                 note="Selama menunggu, faktur untuk sisa pesanan ditahan. Harga baru hanya berlaku untuk qty yang belum difaktur."
+                actions={canDecidePrice ? (
+                  <>
+                    <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => setPcReject(true)}>Tolak ubah harga</Button>
+                    <Button
+                      radius="md"
+                      leftSection={<Check size={16} />}
+                      onClick={() => askConfirm({
+                        title: `Setujui ubah harga ${po.number}?`,
+                        message: approvalMessage(approvalState(pc, 'priceChange'), { final: `Ini approval terakhir: harga ${po.number} langsung berubah untuk qty yang belum difaktur.` }),
+                        confirmLabel: 'Ya, setujui',
+                        onConfirm: approvePrice,
+                      })}
+                    >
+                      Setujui ubah harga ({approvalState(pc, 'priceChange').done.length + 1}/{approvalState(pc, 'priceChange').total})
+                    </Button>
+                  </>
+                ) : null}
               >
                 {/* Approver memutuskan dari angka ini: harga lama, harga baru, dan dampaknya ke sisa pesanan. */}
                 {!noPrice && (
-                  <CompareTable head={['Item', 'Harga PO', 'Harga baru', 'Dampak']} minWidth={560}>
+                  <CompareTable head={['Item', `Harga ${label}`, 'Harga baru', 'Dampak']} minWidth={560}>
                     {pc.items.map((c) => {
                       const it = po.items.find((i) => i.id === c.itemId);
                       const d = c.price - c.oldPrice;
@@ -597,6 +610,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
                 )}
               </RequestCard>
             )}
+            {!noPrice && priceHistory.length > 0 && <PriceChangeHistory po={po} changes={priceHistory} />}
             {waiverPending && !inactive && <DpWaiverCallout po={po} waiver={waiver} noPrice={noPrice} />}
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
