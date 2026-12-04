@@ -35,6 +35,7 @@ import ArusKas from './ArusKas.jsx';
 import BukuBesar from './BukuBesar.jsx';
 import JurnalUmum from './JurnalUmum.jsx';
 import LabaRugi from './LabaRugi.jsx';
+import LabaRugiAnggaran from './LabaRugiAnggaran.jsx';
 import Neraca from './Neraca.jsx';
 import NeracaSaldo from './NeracaSaldo.jsx';
 
@@ -45,6 +46,7 @@ const READY = {
   'jurnal-umum': JurnalUmum,
   neraca: Neraca,
   'laba-rugi': LabaRugi,
+  'laba-rugi-anggaran': LabaRugiAnggaran,
   'neraca-saldo': NeracaSaldo,
 };
 

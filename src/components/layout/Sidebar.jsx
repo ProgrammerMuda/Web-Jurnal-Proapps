@@ -78,7 +78,7 @@ const groups = [
     items: [
       { key: 'ringkasan', label: 'Ringkasan', icon: House },
       { key: 'laporan', label: 'Laporan Keuangan', icon: ChartPieSlice },
-      { label: 'Perencanaan Anggaran', icon: Money },
+      { key: 'anggaran', label: 'Perencanaan Anggaran', icon: Money },
     ],
   },
   {

@@ -1,0 +1,949 @@
+/* Anggaran: meter pemakaian, strip 12 bulan, grafik tren, dan grid isian. */
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Status anggaran dan ringkasan draf. */
+.budgetStatusCard {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.budgetStatusTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 20px 24px;
+}
+.budgetStatusHeading {
+  min-width: 0;
+}
+.budgetStatusMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.budgetActiveVersion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-slate-0);
+}
+.budgetVersionDivider {
+  width: 1px;
+  height: 15px;
+  background: var(--mantine-color-gray-3);
+}
+.draftPanel {
+  border-top: 1px solid var(--mantine-color-gray-2);
+  background: var(--mantine-color-slate-0);
+}
+.draftContent {
+  padding: 24px;
+}
+.draftSummary {
+  min-width: 0;
+}
+.draftHeadline {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.draftHeadline > * {
+  min-width: 0;
+}
+.draftPending {
+  flex-shrink: 0;
+  min-width: 220px;
+  padding-left: 14px;
+  border-left: 2px solid var(--mantine-color-orange-5);
+}
+.draftNote {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--mantine-color-primary-3);
+  border-radius: var(--mantine-radius-sm);
+  background: white;
+}
+.draftNoteText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.draftActions {
+  padding: 16px 24px;
+  border-top: 1px solid var(--mantine-color-gray-2);
+  background: white;
+}
+.draftPreview {
+  container-type: inline-size;
+  border-top: 1px solid var(--mantine-color-gray-2);
+  background: white;
+}
+.draftPreviewHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 24px 16px;
+}
+.draftPreviewHeader > * {
+  min-width: 0;
+}
+.draftPreviewHeader > :last-child {
+  white-space: nowrap;
+}
+.draftPreviewMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 24px 20px;
+  border: 1px solid var(--mantine-color-gray-2);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+}
+.draftPreviewMetric {
+  min-width: 0;
+  padding: 14px 16px;
+}
+.draftPreviewMetric + .draftPreviewMetric {
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.draftPreviewMetric[data-result='true'] {
+  background: var(--mantine-color-primary-0);
+}
+.draftPreviewValue {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.draftPreviewTable {
+  overflow-x: auto;
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+.draftPreviewTable table {
+  min-width: 620px;
+}
+.draftPreviewTable th:nth-child(2),
+.draftPreviewTable td:nth-child(2) {
+  min-width: 176px;
+}
+.draftPreviewTable th:nth-child(3),
+.draftPreviewTable td:nth-child(3) {
+  width: 138px;
+}
+.draftPreviewTable thead {
+  background: var(--mantine-color-slate-0);
+}
+.draftPreviewSection {
+  background: var(--mantine-color-slate-0);
+}
+.draftPreviewNumber {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.draftPreviewAccountCode {
+  display: inline-block;
+  min-width: 72px;
+  margin-right: 10px;
+  color: var(--mantine-color-slate-6);
+  font-variant-numeric: tabular-nums;
+}
+.draftPreviewExpanded {
+  background: var(--mantine-color-primary-0);
+}
+.draftPreviewMonths {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px 24px;
+  padding: 8px 0;
+}
+.draftPreviewMonth {
+  min-width: 0;
+}
+.draftPreviewMonth .draftPreviewNumber {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 850px) {
+  .draftPreviewMonths {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 620px) {
+  .draftPreviewMetrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draftPreviewMetric + .draftPreviewMetric {
+    border-left: 0;
+    border-top: 1px solid var(--mantine-color-gray-2);
+  }
+}
+@container (max-width: 520px) {
+  .draftPreviewHeader {
+    padding: 16px;
+  }
+  .draftPreviewMetrics {
+    margin: 0 16px 16px;
+  }
+  .draftPreviewMonths {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  .budgetStatusTop {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .budgetStatusMeta {
+    align-items: flex-start;
+  }
+  .draftContent {
+    padding: 16px;
+  }
+  .draftHeadline {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .draftPending {
+    width: 100%;
+  }
+  .draftActionGroup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draftActionGroup button {
+    width: 100%;
+  }
+}
+
+/* Form identitas dan ringkasan angka setahun. */
+.editorForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.editorOverview {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.editorMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.editorMetric {
+  min-width: 0;
+  padding: 20px 24px;
+}
+.editorMetric + .editorMetric {
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.editorMetric[data-result='true'] {
+  background: var(--mantine-color-primary-0);
+}
+.editorMetricValue {
+  margin-top: 6px;
+  font-size: clamp(1.125rem, 1.7vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 700px) {
+  .editorMetrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editorMetric + .editorMetric {
+    border-left: 0;
+    border-top: 1px solid var(--mantine-color-gray-2);
+  }
+}
+
+/* Semua kontrol periode memakai label kecil dan tinggi yang sama. */
+.periodHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.periodCurrent { text-align: right; }
+.periodFieldLabel {
+  margin-bottom: 8px;
+  color: var(--mantine-color-slate-7);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.periodControls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px var(--mantine-spacing-lg);
+}
+.periodModes {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.periodModeGroup {
+  display: flex;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid var(--mantine-color-gray-2);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-slate-0);
+}
+.periodModeButton {
+  min-width: 120px;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mantine-color-slate-8);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.periodModeButton:hover { background: var(--mantine-color-gray-1); }
+.periodModeButton[aria-pressed='true'],
+.periodModeButton[aria-pressed='true']:hover {
+  background: var(--mantine-color-primary-9);
+  color: white;
+}
+.periodModeButton:focus-visible {
+  outline: 2px solid var(--mantine-color-primary-6);
+  outline-offset: 2px;
+}
+.periodMonthField { width: 170px; }
+.periodSelectInput {
+  min-height: 50px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.periodFootnote {
+  padding: 12px var(--mantine-spacing-lg);
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+@media (max-width: 600px) {
+  .periodHeader { flex-direction: column; gap: 10px; }
+  .periodCurrent { text-align: left; }
+  .periodControls { gap: 14px; }
+  .periodMonthField { flex: 1 1 145px; }
+}
+/* Laba bersih adalah hasil utama; pendapatan dan beban menjelaskan pembentuknya. */
+.summaryHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.summaryLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+.summaryFocus {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 26px var(--mantine-spacing-lg);
+}
+.summaryProfitMain { margin-top: 30px; }
+.summaryProfitValue {
+  margin-top: 4px;
+  font-size: clamp(1.75rem, 2.5vw, 2.3rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.summaryProfitCompare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  margin-top: auto;
+  padding-top: 24px;
+}
+.summaryProfitCompare > div { min-width: 0; }
+.summaryDrivers {
+  min-width: 0;
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.summaryDriver {
+  min-width: 0;
+  padding: 22px var(--mantine-spacing-lg);
+}
+.summaryDriver + .summaryDriver {
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+.summaryDriverHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.summaryDriverBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: end;
+  gap: 20px;
+  margin-top: 14px;
+}
+.summaryDriverActual,
+.summaryDriverCompare { min-width: 0; }
+.summaryDriverValue {
+  margin-top: 4px;
+  font-size: clamp(1.3rem, 1.85vw, 1.65rem);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.summaryDriverCompare {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.summaryDriverCompare > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.summaryExplanation {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px var(--mantine-spacing-lg);
+  border-top: 1px solid var(--mantine-color-yellow-2);
+  background: var(--mantine-color-yellow-0);
+  color: var(--mantine-color-slate-9);
+}
+.summaryExplanation svg { flex: 0 0 auto; margin-top: 1px; color: var(--mantine-color-yellow-9); }
+.monthPick:focus-visible {
+  outline: 2px solid var(--mantine-color-primary-6);
+  outline-offset: 2px;
+}
+@media (max-width: 980px) {
+  .summaryLayout { grid-template-columns: minmax(0, 1fr); }
+  .summaryFocus { min-height: 255px; }
+  .summaryDrivers { border-left: 0; border-top: 1px solid var(--mantine-color-gray-2); }
+}
+@media (max-width: 600px) {
+  .summaryFocus { min-height: 0; }
+  .summaryProfitCompare { margin-top: 26px; padding-top: 0; }
+  .summaryDriverBody { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .summaryDriverCompare { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--mantine-color-gray-2); }
+}
+
+/* --- Meter: realisasi di atas jalur anggaran -------------------------------------------------- */
+.meter {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--mantine-color-gray-1);
+  overflow: hidden;
+}
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  transition: width 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.meterOver {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--mantine-color-red-6) 0 3px,
+    var(--mantine-color-red-4) 3px 6px
+  );
+}
+.meterTick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--mantine-color-slate-5);
+}
+.meterSm {
+  height: 6px;
+}
+
+/* --- Strip 12 bulan -------------------------------------------------------------------------- */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  width: 132px;
+}
+.stripCell {
+  height: 16px;
+  border-radius: 3px;
+  background: var(--mantine-color-gray-1);
+}
+.stripCell[data-out='true'] {
+  outline: 1.5px solid var(--mantine-color-slate-7);
+  outline-offset: 0.5px;
+}
+.stripCell[data-future='true'] {
+  opacity: 0.45;
+}
+
+/* Tabel tetap netral; hanya bulan tunggal yang dipilih mendapat penanda. */
+.monthTableWrap { overflow-x: auto; }
+.monthSelected td:first-child { box-shadow: inset 3px 0 var(--mantine-color-primary-6); }
+.monthPick {
+  padding: 5px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--mantine-color-primary-8);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.monthPick:hover { text-decoration: underline; }
+.monthNote { border-top: 1px solid var(--mantine-color-gray-2); }
+
+/* --- Tabel laba rugi anggaran -------------------------------------------------------------- */
+.analysisCard { scroll-margin-top: 88px; }
+.analysisIntro {
+  padding: 20px var(--mantine-spacing-lg) 0;
+}
+.analysisTabs {
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0 var(--mantine-spacing-lg);
+}
+.analysisTabs button { min-height: 44px; font-weight: 600; }
+.analysisPanelHeader { border-bottom: 1px solid var(--mantine-color-gray-2); }
+.statementHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 18px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.statementOptions {
+  padding: 11px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.overviewSheet { overflow-x: auto; }
+.overviewTable { table-layout: fixed; }
+.monthTableWrap thead th,
+.overviewTable thead th {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: var(--mantine-color-slate-0);
+  color: var(--mantine-color-slate-7);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.overviewAccountRow { cursor: pointer; }
+.overviewAccountRow td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  vertical-align: middle;
+}
+.overviewAccountName { line-height: 1.35; }
+@media (hover: hover) {
+  .overviewAccountRow:hover td { background: var(--mantine-color-gray-0); }
+  .overviewAccountRow:hover .overviewAccountName { text-decoration: underline; text-underline-offset: 3px; }
+}
+.overviewAccountRow:focus-visible { outline: 2px solid var(--mantine-color-primary-6); outline-offset: -2px; }
+.overviewSection td {
+  padding-top: 17px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--mantine-color-gray-3);
+}
+.overviewTotal td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  background: var(--mantine-color-slate-0);
+}
+.overviewResult td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border-top: 1px solid var(--mantine-color-gray-3);
+}
+.overviewGrand td {
+  padding-top: 15px;
+  padding-bottom: 15px;
+  background: var(--mantine-color-slate-0);
+  border-top: 2px solid var(--mantine-color-slate-7);
+}
+.sheet {
+  overflow-x: auto;
+}
+.sheet table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.sectionRow td {
+  background: var(--mantine-color-slate-0);
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+.lineRow {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lineRow:hover td {
+    background: var(--mantine-color-primary-0);
+  }
+}
+.lineRow:focus-visible td {
+  background: var(--mantine-color-primary-0);
+  outline: none;
+}
+.totalRow td {
+  border-top: 1px solid var(--mantine-color-gray-3);
+}
+.resultRow td {
+  background: var(--mantine-color-primary-0);
+  border-top: 1px solid var(--mantine-color-primary-2);
+}
+.grandRow td {
+  background: var(--mantine-color-primary-9);
+  color: white;
+}
+.extraRow td {
+  background: var(--mantine-color-orange-0);
+}
+
+/* Langkah anggaran mengikuti penanda dan garis pada alur dokumen. */
+.historyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.historyTimeline {
+  margin: 0;
+  padding: 22px var(--mantine-spacing-lg);
+  list-style: none;
+}
+.historyEntry {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.historyRail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+}
+.historyMarker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--mantine-color-secondary-7);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+.historyEntry[data-kind='dikembalikan'] .historyMarker { background: var(--mantine-color-red-6); }
+.historyEntry[data-kind='pending'] .historyMarker {
+  border: 1px solid var(--mantine-color-secondary-3);
+  background: var(--mantine-color-secondary-1);
+  color: var(--mantine-color-secondary-9);
+}
+.historyRailLine {
+  flex: 1;
+  width: 2px;
+  min-height: 16px;
+  margin-top: 4px;
+  background: var(--mantine-color-secondary-7);
+}
+.historyEntry[data-kind='dikembalikan'] .historyRailLine { background: var(--mantine-color-gray-3); }
+.historyEntryContent { min-width: 0; padding-bottom: 24px; }
+.historyEntry:last-child .historyEntryContent { padding-bottom: 0; }
+.historyEntryTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  min-height: 26px;
+}
+.historyEmpty { color: var(--mantine-color-slate-6); font-size: var(--mantine-font-size-sm); }
+.historyNote {
+  display: grid;
+  gap: 3px;
+  max-width: 800px;
+  margin-top: 12px;
+  padding: 10px 13px;
+  background: var(--mantine-color-slate-0);
+  border-radius: var(--mantine-radius-sm);
+}
+.historyNote[data-rejected='true'] { background: var(--mantine-color-red-0); }
+.historyChanges {
+  display: grid;
+  max-width: 900px;
+  margin-top: 12px;
+  border: 1px solid var(--mantine-color-gray-2);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+.historyChangesTitle {
+  padding: 9px 13px;
+  background: var(--mantine-color-slate-0);
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.historyChange {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 13px;
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.historyChange:last-child { border-bottom: 0; }
+.historyChange > :first-child { min-width: 0; flex: 1; }
+.historyChange > :last-child { flex-shrink: 0; }
+.historyFooter {
+  padding: 13px var(--mantine-spacing-lg);
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+@media (max-width: 720px) {
+  .historyTimeline { padding: 18px var(--mantine-spacing-md); }
+}
+
+/* Detail satu akun: periode terpilih, angka bulanan, jurnal, dan perubahan. */
+.accountDrawer { padding-bottom: 24px; }
+.accountFocus,
+.accountPanel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: var(--mantine-radius-md);
+  background: white;
+}
+.accountFocus { padding: 18px 20px; }
+.accountFocusHeader,
+.accountPanelHeader,
+.accountRevisionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.accountFigures {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0;
+  margin-top: 20px;
+}
+.accountFigures > div { min-width: 0; }
+.accountFigures > div + div {
+  padding-left: 20px;
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.accountFigureValue { font-size: 1.45rem; line-height: 1.35; }
+.accountFigureSecondary { font-size: 1rem; line-height: 1.7; }
+.accountMeter {
+  margin-top: 18px;
+  padding-top: 17px;
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+.accountPanelHeader {
+  align-items: center;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.accountMonthsScroll { overflow-x: auto; }
+.accountMonthsTable thead th {
+  background: var(--mantine-color-slate-0);
+  color: var(--mantine-color-slate-7);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.accountMonthsTable tbody tr[data-selected='true'] { background: var(--mantine-color-slate-0); }
+.accountMonthsTable tbody tr[data-selected='true'] td:first-child { box-shadow: inset 3px 0 var(--mantine-color-primary-6); }
+.accountMonthsTable tbody tr[data-future='true'] { color: var(--mantine-color-slate-6); }
+.accountMonthsTable tbody td { border-bottom: 1px solid var(--mantine-color-gray-2); }
+.accountMonthsTable .accountYearRow { background: var(--mantine-color-slate-0); }
+.accountMonthsTable .accountYearRow td { border-bottom: 0; }
+.accountPanelFoot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--mantine-color-gray-2);
+}
+.accountEmpty { display: block; padding: 18px; }
+.accountJournalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.accountJournalRow:last-child { border-bottom: 0; }
+.accountJournalInfo { min-width: 0; overflow-wrap: anywhere; }
+.accountMore { padding: 12px 18px; }
+.accountRevision { padding: 16px 18px; border-bottom: 1px solid var(--mantine-color-gray-2); }
+.accountRevision:last-child { border-bottom: 0; }
+.accountRevisionValues {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.accountRevisionValues > div { min-width: 0; }
+.accountRevisionMonths,
+.accountRevisionNote { display: block; margin-top: 10px; overflow-wrap: anywhere; }
+.accountRevisionNote { padding-top: 10px; border-top: 1px solid var(--mantine-color-gray-2); }
+@media (max-width: 620px) {
+  .accountFocus { padding: 16px; }
+  .accountFigures { grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
+  .accountFigures > div + div { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--mantine-color-gray-2); }
+  .accountRevisionValues { grid-template-columns: 1fr 1fr; }
+}
+
+/* --- Grid isian anggaran ------------------------------------------------------------------- */
+.grid {
+  --account-width: clamp(240px, 30vw, 430px);
+  overflow: auto;
+  max-height: calc(100vh - 260px);
+  overscroll-behavior: contain;
+}
+.grid:focus-visible {
+  outline: 2px solid var(--mantine-color-primary-5);
+  outline-offset: -2px;
+}
+.grid table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: max(100%, calc(var(--account-width) + 2030px));
+}
+.grid th,
+.grid td {
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+}
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  background: var(--mantine-color-slate-0);
+}
+.grid .stickyCol {
+  width: var(--account-width);
+  min-width: var(--account-width);
+  max-width: var(--account-width);
+}
+.monthCol {
+  width: 150px;
+}
+.yearCol {
+  width: 180px;
+}
+.actionCol {
+  width: 50px;
+}
+.stickyCol {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: white;
+  border-right: 1px solid var(--mantine-color-gray-3);
+  transition: box-shadow 150ms ease;
+}
+.grid[data-scrolled-x='true'] .stickyCol {
+  box-shadow: 8px 0 12px -12px var(--mantine-color-slate-6);
+}
+.grid thead .stickyCol {
+  z-index: 3;
+  background: var(--mantine-color-slate-0);
+}
+.gridSection td {
+  background: var(--mantine-color-slate-0);
+}
+.gridSection .stickyCol {
+  background: var(--mantine-color-slate-0);
+}
+.grid .inputCell {
+  padding: 6px;
+}
+.cell {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid var(--mantine-color-gray-3);
+  background: white;
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-slate-9);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.cell:hover {
+  border-color: var(--mantine-color-slate-5);
+}
+.cell::placeholder {
+  color: var(--mantine-color-slate-6);
+}
+.cell[data-zero='true'] {
+  color: var(--mantine-color-slate-6);
+}
+.cell:focus {
+  outline: none;
+  border-color: var(--mantine-color-primary-6);
+  box-shadow: 0 0 0 2px var(--mantine-color-primary-1);
+}
+.cell[data-changed='true'] {
+  background: var(--mantine-color-yellow-0);
+  border-color: var(--mantine-color-yellow-5);
+}
+.cell[data-error='true'] {
+  border-color: var(--mantine-color-red-6);
+}
+.cell[data-changed='true']:focus {
+  border-color: var(--mantine-color-primary-6);
+}
+.totalCell {
+  font-weight: 700;
+  background: var(--mantine-color-primary-0);
+  border-color: var(--mantine-color-primary-2);
+}

@@ -113,4 +113,5 @@ export {
   Handshake,
   SelectionAll,
   Printer,
+  FloppyDisk,
 } from '@phosphor-icons/react';

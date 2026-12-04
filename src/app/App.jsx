@@ -7,6 +7,7 @@ import AppLayout from '@/components/layout/AppLayout.jsx';
 import { DataProvider } from '@/lib/store.jsx';
 import Ringkasan from '@/pages/Ringkasan/Ringkasan.jsx';
 import LaporanKeuangan from '@/pages/LaporanKeuangan/LaporanKeuangan.jsx';
+import Anggaran from '@/pages/Anggaran/Anggaran.jsx';
 import DaftarAkun from '@/pages/DaftarAkun/DaftarAkun.jsx';
 import Penjualan from '@/pages/Penjualan/Penjualan.jsx';
 import Pembelian from '@/pages/Pembelian/Pembelian.jsx';
@@ -42,6 +43,7 @@ const Tim = lazy(() => import('@/pages/Tim/Tim.jsx'));
 const pages = {
   ringkasan: { section: 'Utama', title: 'Ringkasan', Component: Ringkasan },
   laporan: { section: 'Utama', title: 'Laporan Keuangan', Component: LaporanKeuangan },
+  anggaran: { section: 'Utama', title: 'Perencanaan Anggaran', Component: Anggaran },
   penjualan: { section: 'Transaksi', title: 'Penjualan', Component: Penjualan },
   pembelian: { section: 'Transaksi', title: 'Pembelian', Component: Pembelian },
   produk: { section: 'Operasional', title: 'Produk & Jasa', Component: Produk },

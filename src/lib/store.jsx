@@ -16,6 +16,7 @@ import {
 } from '@/pages/Gudang/stock.js';
 import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
 import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
+import { budgetsSeed } from '@/pages/Anggaran/seed.js';
 import {
   productCategoriesSeed,
   productUnitsSeed,
@@ -80,6 +81,18 @@ function loadAset() {
     /* abaikan: pakai data contoh */
   }
   return asetSeed;
+}
+
+// Anggaran laba rugi per tahun (Perencanaan Anggaran).
+const ANGGARAN_KEY = 'proapps.anggaran.v3';
+function loadBudgets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ANGGARAN_KEY));
+    if (Array.isArray(raw)) return raw;
+  } catch {
+    /* abaikan: pakai data contoh */
+  }
+  return budgetsSeed;
 }
 
 function loadGudang() {
@@ -195,6 +208,14 @@ export function DataProvider({ children }) {
   const [produk, setProduk] = useState(loadProduk);
   const [gudang, setGudang] = useState(loadGudang);
   const [aset, setAset] = useState(loadAset);
+  const [budgets, setBudgets] = useState(loadBudgets);
+  useEffect(() => {
+    try {
+      localStorage.setItem(ANGGARAN_KEY, JSON.stringify(budgets));
+    } catch {
+      /* penyimpanan penuh / diblokir: abaikan */
+    }
+  }, [budgets]);
   // Kebijakan perusahaan: status PKP dan perlakuan ongkir pembelian.
   const [companySettings, setCompanySettings] = useState(loadSettings);
   const [pbRole, setPbRole] = useState('accounting');
@@ -316,6 +337,9 @@ export function DataProvider({ children }) {
       aset,
       setAset,
       resetAset: () => setAset(asetSeed),
+      budgets,
+      setBudgets,
+      resetBudgets: () => setBudgets(budgetsSeed),
       companySettings,
       setCompanySettings,
       pb,
@@ -324,7 +348,7 @@ export function DataProvider({ children }) {
       setPbRole,
       resetPb,
     };
-  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, aset, companySettings, pb, pbRole]);
+  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, aset, budgets, companySettings, pb, pbRole]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
