@@ -15,6 +15,7 @@ import {
   biddingWinner,
   CRITERIA,
   formatDate,
+  isRejectedVendor,
   procurementValue,
   needsBiddingNote,
   notCheapest,
@@ -60,14 +61,14 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
   const lowestFinal = (itemId) => Math.min(...q.map((x) => offerPrice(f, x.vendorId, itemId) ?? Infinity));
   const totals = Object.fromEntries(q.map((x) => [x.vendorId, vendorTotals(f, x.vendorId)]));
   // Pembanding "termurah" hanya dari vendor yang menawar semua item; vendor dengan penawaran sebagian tidak sebanding.
-  const full = q.filter((x) => quotesAllItems(f, x.vendorId));
+  const full = q.filter((x) => quotesAllItems(f, x.vendorId) && !isRejectedVendor(f, x.vendorId));
   const minTotal = full.length ? Math.min(...full.map((x) => totals[x.vendorId].total)) : Infinity;
   // Satu pemenang untuk seluruh permintaan: semua item diisi vendor yang sama.
   const winner = biddingWinner(f);
   const pickWinner = (vendorId) => patchProc({ winners: Object.fromEntries(f.items.map((it) => [it.id, vendorId])) });
   const setScore = (vendorId, key, value) =>
     patchProc({ scores: { ...proc.scores, [vendorId]: { ...proc.scores?.[vendorId], [key]: Number(value) } } });
-  const scores = q.map((x) => vendorScore(f, x.vendorId)).filter((s) => s != null);
+  const scores = q.filter((x) => !isRejectedVendor(f, x.vendorId)).map((x) => vendorScore(f, x.vendorId)).filter((s) => s != null);
   const bestScore = scores.length ? Math.max(...scores) : null;
   // Selama masih draf semua vendor tetap dirinci karena pemenangnya masih bisa diganti;
   // setelah diajukan pilihannya sudah final, jadi vendor lain cukup diringkas satu baris.
@@ -139,19 +140,24 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
               <Table.Tbody>
                 {q.map((x) => {
                   const score = vendorScore(f, x.vendorId);
-                  const best = score != null && score === bestScore;
+                  const banned = isRejectedVendor(f, x.vendorId);
+                  const best = !banned && score != null && score === bestScore;
                   return (
                     <Table.Tr key={x.id}>
                       <Table.Td>
-                        <Text fz="sm" fw={600} c="slate.9">{vendor(x.vendorId)}</Text>
+                        <Group gap={6} wrap="wrap">
+                          <Text fz="sm" fw={600} c={banned ? 'slate.6' : 'slate.9'}>{vendor(x.vendorId)}</Text>
+                          {banned && <Badge size="xs" radius="sm" variant="light" color="red" fw={700} tt="none">Ditolak approver</Badge>}
+                        </Group>
                         <Text fz={11} c="slate.6">{rupiah(totals[x.vendorId].total)}</Text>
                       </Table.Td>
                       {CRITERIA.map((c) => {
                         const v = proc.scores?.[x.vendorId]?.[c.key];
                         return (
                           <Table.Td key={c.key}>
-                            {ro ? (
-                              <Text fz="sm" fw={600}>{v ? `${v} · ${SCORE_SCALE.find((s) => s.value === v).label}` : '—'}</Text>
+                            {/* Vendor yang ditolak tidak dinilai ulang: nilainya dibekukan, tidak ikut skor tertinggi. */}
+                            {ro || banned ? (
+                              <Text fz="sm" fw={600} c={banned ? 'slate.6' : undefined}>{v ? `${v} · ${SCORE_SCALE.find((s) => s.value === v).label}` : '—'}</Text>
                             ) : (
                               <Select
                                 size="xs"
@@ -198,8 +204,9 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
           {q.filter((x) => !collapsed || x.vendorId === winner).map((x) => {
             const t = totals[x.vendorId];
             const covers = quotesAllItems(f, x.vendorId);
-            const low = covers && full.length > 1 && t.total === minTotal;
+            const low = covers && !isRejectedVendor(f, x.vendorId) && full.length > 1 && t.total === minTotal;
             const win = winner === x.vendorId;
+            const banned = isRejectedVendor(f, x.vendorId);
             const score = vendorScore(f, x.vendorId);
             const best = score != null && score === bestScore;
             const line = `var(--mantine-color-${win ? 'primary-2' : 'gray-2'})`;
@@ -224,6 +231,7 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                         <Text fz="sm" fw={700} c="slate.9">{vendor(x.vendorId)}</Text>
                         {low && <Badge size="xs" radius="sm" variant="light" color="green" fw={700} tt="none">Termurah</Badge>}
                         {!covers && <Badge size="xs" radius="sm" variant="light" color="orange" fw={700} tt="none">Tidak lengkap</Badge>}
+                        {banned && <Badge size="xs" radius="sm" variant="light" color="red" fw={700} tt="none">Ditolak approver</Badge>}
                       </Group>
                       <Text fz={11} c="slate.6">
                         {x.no} · berlaku s.d. {formatDate(x.validUntil)} · {termLabel} · {x.lead} hari
@@ -295,6 +303,10 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                   </Text>
                   {ro ? (
                     win && <Badge size="sm" radius="sm" variant="filled" color="primary.9" fw={700} tt="none" leftSection={<Check size={12} />}>Vendor terpilih</Badge>
+                  ) : banned ? (
+                    <Tooltip label="Vendor ini ditolak approver, jadi tidak bisa dipilih lagi untuk permintaan ini." withArrow multiline w={240} fz="xs">
+                      <span><Button size="compact-sm" radius="md" variant="light" leftSection={<Check size={14} />} disabled>Pilih vendor ini</Button></span>
+                    </Tooltip>
                   ) : covers ? (
                     <Button size="compact-sm" radius="md" variant={win ? 'filled' : 'light'} leftSection={<Check size={14} />} onClick={() => pickWinner(x.vendorId)}>
                       {win ? 'Vendor terpilih' : 'Pilih vendor ini'}
@@ -352,8 +364,7 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
           </Stack>
         )}
 
-        {st === 'ditolak' && <Callout tone="stop" title="Ditolak approver">{proc.note}</Callout>}
-        <ApprovalBar st={st} role={role} ready={ready} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} label="bidding" fppbj={f} />
+        <ApprovalBar st={st} role={role} ready={ready} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} label="bidding" fppbj={f} patchProc={patchProc} vendor={vendor} />
       </Stack>
     </Section>
   );

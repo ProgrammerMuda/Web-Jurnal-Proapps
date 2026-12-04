@@ -37,6 +37,12 @@ import {
   lineTaxes,
   taxSummary,
   biddingWinner,
+  eligibleQuotes,
+  isRejectedVendor,
+  procRejections,
+  procWinnerVendors,
+  REJECT_KINDS,
+  resubmitBlockers,
 } from './utils.js';
 
 export const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
@@ -49,7 +55,7 @@ export function ProcGuide({ f, pb, role }) {
   const proc = f.procurement ?? {};
   const st = proc.status;
   const single = !!f.single?.on;
-  const nQuotes = f.quotes.length;
+  const nQuotes = single ? f.quotes.length : eligibleQuotes(f).length;
   const approved = st === 'disetujui';
   const submitted = st === 'diajukan' || approved;
   void pb;
@@ -260,13 +266,15 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
       <Stack gap="md">
         <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md">
           {[
-            ['Vendor', vendor(q.vendorId)],
+            ['Vendor', isRejectedVendor(f, q.vendorId)
+              ? <>{vendor(q.vendorId)} <Badge size="xs" radius="sm" variant="light" color="red" fw={700} tt="none" style={{ verticalAlign: 'middle' }}>Ditolak approver</Badge></>
+              : vendor(q.vendorId)],
             ['No. penawaran', q.no],
             ['Estimasi pengiriman', `${q.lead} hari`],
           ].map(([label, value]) => (
             <Box key={label} style={{ minWidth: 0 }}>
               <Text fz={11} fw={600} c="slate.6">{label}</Text>
-              <Text fz="sm" fw={700} c="slate.9" lh={1.35} style={{ overflowWrap: 'anywhere' }}>{value}</Text>
+              <Text component="div" fz="sm" fw={700} c="slate.9" lh={1.35} style={{ overflowWrap: 'anywhere' }}>{value}</Text>
             </Box>
           ))}
         </SimpleGrid>
@@ -354,8 +362,7 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
         ) : (
           <Textarea label={`Catatan negosiasi${needNote ? ' (wajib)' : ''}`} placeholder="Contoh: Vendor menyetujui diskon 5% untuk pembelian 10 unit" size="sm" radius="md" autosize minRows={2} value={proc.negotiation ?? ''} onChange={(e) => patchProc({ negotiation: e.currentTarget.value })} description="Harga final lebih tinggi dari penawaran, wajib dijelaskan." />
         )}
-        {st === 'ditolak' && <Callout tone="stop" title="Ditolak approver">{proc.note}</Callout>}
-        <ApprovalBar st={st} role={role} ready={ready} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} label="vendor tunggal" fppbj={f} />
+        <ApprovalBar st={st} role={role} ready={ready} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} label="vendor tunggal" fppbj={f} patchProc={patchProc} vendor={vendor} />
       </Stack>
     </Section>
   );
@@ -367,7 +374,9 @@ export function BiddingSection({ f, pb, role, patchProc, onAddQuote, onViewQuote
   const proc = f.procurement ?? {};
   const st = proc.status;
   const locked = st === 'diajukan' || st === 'disetujui';
-  const enough = f.quotes.length >= minQuotesFor(f);
+  const nEligible = eligibleQuotes(f).length;
+  const nBanned = f.quotes.length - nEligible;
+  const enough = nEligible >= minQuotesFor(f);
   const ready = biddingReady(f);
   // Penawaran hanya bisa diubah / dihapus selama pengadaan belum diajukan atau sudah ditolak.
   const canEditQuotes = !locked && canCreate(role, 'quote');
@@ -380,14 +389,14 @@ export function BiddingSection({ f, pb, role, patchProc, onAddQuote, onViewQuote
         title="Penawaran vendor"
         description={
           enough
-            ? `Syarat minimal ${minQuotesFor(f)} penawaran sudah terpenuhi.`
-            : `Kurang ${minQuotesFor(f) - f.quotes.length} penawaran lagi untuk memenuhi syarat minimal ${minQuotesFor(f)} penawaran.`
+            ? `Syarat minimal ${minQuotesFor(f)} penawaran sudah terpenuhi.${nBanned ? ` ${nBanned} vendor yang ditolak approver tidak dihitung.` : ''}`
+            : `Kurang ${minQuotesFor(f) - nEligible} penawaran lagi untuk memenuhi syarat minimal ${minQuotesFor(f)} penawaran.${nBanned ? ` ${nBanned} vendor yang ditolak approver tidak dihitung.` : ''}`
         }
         right={
           <Group gap="sm" wrap="nowrap">
             {/* Syarat minimal terpenuhi bukan berarti pengadaan selesai, jadi bukan hijau — abu saja. */}
             <Badge size="lg" radius="sm" variant="light" color={enough ? 'slate' : 'orange'} fw={700} tt="none" leftSection={enough ? <Check size={12} /> : null}>
-              {f.quotes.length} / {minQuotesFor(f)} penawaran
+              {nEligible} / {minQuotesFor(f)} penawaran
             </Badge>
             {!locked && canCreate(role, 'quote') && (
               <Button size="xs" radius="md" leftSection={<Plus size={14} />} onClick={onAddQuote}>Tambah penawaran</Button>
@@ -417,13 +426,18 @@ export function BiddingSection({ f, pb, role, patchProc, onAddQuote, onViewQuote
                   // Nilai penawaran = harga item - diskon + ongkir, supaya pembanding "termurah" adil.
                   const t = quoteTotals(q, f.items);
                   const total = t.total;
-                  const lowest = f.quotes.length > 1 && total === Math.min(...f.quotes.map((x) => quoteTotals(x, f.items).total));
+                  const banned = isRejectedVendor(f, q.vendorId);
+                  const pool = eligibleQuotes(f);
+                  const lowest = !banned && pool.length > 1 && total === Math.min(...pool.map((x) => quoteTotals(x, f.items).total));
                   const nPo = pb ? pb.pos.filter((p) => p.vendorId === q.vendorId).length : 0;
                   return (
                     <Table.Tr key={q.id}>
                       <Table.Td>
                         <Box style={{ minWidth: 0 }}>
-                          <Text fz="sm" fw={600}>{vendor(q.vendorId)}</Text>
+                          <Group gap={6} wrap="wrap">
+                            <Text fz="sm" fw={600}>{vendor(q.vendorId)}</Text>
+                            {banned && <Badge size="xs" radius="sm" variant="light" color="red" fw={700} tt="none">Ditolak approver</Badge>}
+                          </Group>
                           <Text fz={11} c="slate.6">{q.no} · {nPo > 0 ? `vendor lama, ${nPo} PO` : 'vendor baru'}</Text>
                         </Box>
                       </Table.Td>
@@ -469,17 +483,20 @@ export function BiddingSection({ f, pb, role, patchProc, onAddQuote, onViewQuote
         )}
       </Section>
 
-      {enough && <BiddingForm f={f} pb={pb} role={role} patchProc={patchProc} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} ready={ready} vendor={vendor} />}
+      {/* Setelah ditolak form tetap tampil walau penawaran kurang, supaya alasan penolakan,
+          catatan revisi, dan sebab tombol Ajukan ulang mati tetap terlihat. */}
+      {(enough || st === 'ditolak') && <BiddingForm f={f} pb={pb} role={role} patchProc={patchProc} onSubmit={onSubmit} onApprove={onApprove} onReject={onReject} ready={ready} vendor={vendor} />}
     </>
   );
 }
 
-export function ApprovalBar({ st, role, ready, onSubmit, onApprove, onReject, label, fppbj }) {
+export function ApprovalBar({ st, role, ready, onSubmit, onApprove, onReject, label, fppbj, patchProc, vendor = (id) => id }) {
   // Setelah disetujui tidak ada alert lagi: kabar sukses ditampilkan lewat modal saat tombol Setujui ditekan.
   if (st === 'disetujui') return null;
   if (st === 'diajukan') {
     const ap = approvalState(fppbj?.procurement, 'procurement');
-    if (!isApproverTurn(role, fppbj?.procurement, 'procurement')) return <Hint role={ap.next ?? 'cfo'} />;
+    const summary = <ResubmitSummary f={fppbj} vendor={vendor} />;
+    if (!isApproverTurn(role, fppbj?.procurement, 'procurement')) return <>{summary}<Hint role={ap.next ?? 'cfo'} /></>;
     // Pemisahan tugas 2.4: pembuat FPPBJ tidak boleh menyetujui pengadaannya sendiri.
     if (blockedBySoD(role, fppbj)) {
       return (
@@ -490,19 +507,106 @@ export function ApprovalBar({ st, role, ready, onSubmit, onApprove, onReject, la
       );
     }
     return (
-      <Group justify="flex-end">
-        <Button radius="md" color="red" variant="light" onClick={onReject}>Tolak</Button>
-        <Button radius="md" leftSection={<Check size={16} />} onClick={onApprove}>Setujui ({ap.done.length + 1}/{ap.total})</Button>
-      </Group>
+      <>
+        {summary}
+        <Group justify="flex-end">
+          <Button radius="md" color="red" variant="light" onClick={onReject}>Tolak</Button>
+          <Button radius="md" leftSection={<Check size={16} />} onClick={onApprove}>Setujui ({ap.done.length + 1}/{ap.total})</Button>
+        </Group>
+      </>
     );
   }
-  return canCreate(role, 'procurement') ? (
-    <Group justify="space-between">
-      {!ready ? <Group gap={6}><Warning size={14} color="var(--mantine-color-orange-7)" /><Text fz="xs" c="orange.8">Lengkapi isian wajib untuk mengajukan.</Text></Group> : <span />}
-      <Button radius="md" disabled={!ready} onClick={onSubmit}>Ajukan approval{label ? ` ${label}` : ''}</Button>
-    </Group>
-  ) : (
-    <Hint role="accounting" />
+  const rejected = st === 'ditolak';
+  const can = canCreate(role, 'procurement');
+  // Ditolak: alasan penolakan + apa yang harus dilakukan, catatan revisi, lalu tombol Ajukan ulang
+  // yang menyebut alasannya sendiri kalau belum bisa dipakai.
+  const blockers = rejected ? resubmitBlockers(fppbj, vendor) : [];
+  const canSubmit = ready && blockers.length === 0;
+  const noWinner = procWinnerVendors(fppbj).length === 0 && (fppbj?.quotes?.length ?? 0) > 0;
+  const reasons = !ready ? [noWinner ? 'Pilih vendor pemenang.' : 'Lengkapi isian wajib untuk mengajukan.', ...blockers] : blockers;
+  return (
+    <>
+      {rejected && <RejectedNotice f={fppbj} vendor={vendor} />}
+      {rejected && can && (
+        <Textarea
+          label="Catatan revisi"
+          withAsterisk
+          size="sm"
+          radius="md"
+          autosize
+          minRows={2}
+          placeholder="mis. Harga turun dari Rp28.000.000 ke Rp24.000.000 setelah nego ulang"
+          description="Jelaskan apa yang diubah. Approver membaca catatan ini bersama perbandingan sebelum dan sesudah."
+          value={fppbj?.procurement?.revisionNote ?? ''}
+          onChange={(e) => patchProc?.({ revisionNote: e.currentTarget.value })}
+        />
+      )}
+      {can ? (
+        <Group justify="space-between" align="flex-start" wrap="nowrap">
+          {reasons.length > 0 ? (
+            <Stack gap={4} style={{ minWidth: 0 }}>
+              {reasons.map((r) => (
+                <Group key={r} gap={6} wrap="nowrap" align="flex-start">
+                  <Warning size={14} color="var(--mantine-color-orange-7)" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Text fz="xs" c="orange.8">{r}</Text>
+                </Group>
+              ))}
+            </Stack>
+          ) : <span />}
+          <Button radius="md" disabled={!canSubmit} onClick={onSubmit} style={{ flexShrink: 0 }}>
+            {rejected ? 'Ajukan ulang' : `Ajukan approval${label ? ` ${label}` : ''}`}
+          </Button>
+        </Group>
+      ) : (
+        <Hint role="accounting" />
+      )}
+    </>
   );
 }
 
+// Kabar penolakan untuk pengaju: jenisnya, alasannya, dan langkah yang diminta.
+function RejectedNotice({ f, vendor }) {
+  const p = f.procurement ?? {};
+  const last = procRejections(f).at(-1);
+  const kind = last?.kind ?? p.rejectKind ?? 'revisi';
+  const vendors = (last?.vendorIds ?? []).map(vendor).join(', ');
+  return (
+    <Callout tone="stop" title={`Ditolak approver · ${REJECT_KINDS[kind].label}`}>
+      <Text fz="xs" c="slate.8" style={{ whiteSpace: 'pre-wrap' }}>{p.note}</Text>
+      <Text fz="xs" c="slate.7" mt={4}>
+        {kind === 'vendor'
+          ? `${vendors || 'Vendor ini'} tidak boleh dipakai lagi. ${f.single?.on ? 'Ganti vendornya lewat Ubah penawaran, atau pindah ke jalur Bidding.' : 'Pilih vendor lain sebagai pemenang.'}`
+          : 'Vendor boleh tetap sama. Ubah harga, termin, atau penawarannya, lalu ajukan ulang.'}
+      </Text>
+    </Callout>
+  );
+}
+
+// Untuk approver: pengajuan ini revisi ke berapa, kenapa ditolak sebelumnya, apa yang berubah.
+function ResubmitSummary({ f, vendor }) {
+  const list = procRejections(f);
+  const last = list.at(-1);
+  if (!last) return null;
+  const nowVendors = procWinnerVendors(f);
+  const nowTotal = procurementValue(f);
+  const vendorChanged = nowVendors.join() !== (last.vendorIds ?? []).join();
+  const note = f.procurement?.revisionNote?.trim();
+  const rows = [
+    ['Ditolak sebelumnya', `${REJECT_KINDS[last.kind]?.label ?? 'Ditolak'}: ${last.note}`],
+    note && ['Catatan revisi', note],
+    vendorChanged && ['Vendor', `${(last.vendorIds ?? []).map(vendor).join(', ') || '—'} → ${nowVendors.map(vendor).join(', ') || '—'}`],
+    ['Total', last.total === nowTotal ? `${rupiah(nowTotal)} (tidak berubah)` : `${rupiah(last.total)} → ${rupiah(nowTotal)}`],
+  ].filter(Boolean);
+  return (
+    <Callout tone="info" title={`Diajukan ulang · revisi ke-${list.length}`}>
+      <Stack gap={4}>
+        {rows.map(([k, v]) => (
+          <Group key={k} gap="xs" wrap="nowrap" align="flex-start">
+            <Text fz="xs" c="slate.6" w={120} style={{ flexShrink: 0 }}>{k}</Text>
+            <Text fz="xs" c="slate.9" style={{ whiteSpace: 'pre-wrap', minWidth: 0 }}>{v}</Text>
+          </Group>
+        ))}
+      </Stack>
+    </Callout>
+  );
+}

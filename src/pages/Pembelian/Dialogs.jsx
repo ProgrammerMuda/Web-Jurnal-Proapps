@@ -8,6 +8,7 @@ import {
   Button,
   Group,
   Input,
+  Radio,
   SegmentedControl,
   SimpleGrid,
   Stack,
@@ -39,6 +40,7 @@ import { periodOptions, personLabel, TODAY } from './data.js';
 import { logEntry, receiptKind, signApproval } from './permissions.js';
 import { snapshotTerm, termFields } from './paymentTerms.js';
 import {
+  REJECT_KINDS,
   RETURN_STATUS,
   returnCreditLeft,
   returnGross,
@@ -2501,6 +2503,60 @@ export function ReasonModal({ opened, onClose, title, label, confirmLabel, onCon
       }
     >
       <Textarea label={label} withAsterisk size="sm" radius="md" autosize minRows={3} value={text} error={sub && !text.trim() && 'Alasan wajib diisi'} onChange={(e) => setText(e.currentTarget.value)} />
+    </FormModal>
+  );
+}
+
+// --- Tolak pengadaan ----------------------------------------------------------------------------
+// Approver memilih jenis penolakan: minta revisi (vendor boleh sama) atau tolak vendor (vendor dikunci).
+// Jenisnya menentukan apa yang harus dilakukan pengaju sebelum bisa mengajukan ulang.
+export function RejectProcurementModal({ opened, onClose, vendorNames, onConfirm }) {
+  const [kind, setKind] = useState('revisi');
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const close = () => { setKind('revisi'); setNote(''); setTried(false); onClose(); };
+  const submit = () => {
+    setTried(true);
+    if (!note.trim()) return;
+    onConfirm({ kind, note: note.trim() });
+    close();
+  };
+  return (
+    <FormModal
+      opened={opened}
+      onClose={close}
+      size={520}
+      icon={Warning}
+      title="Tolak pengadaan"
+      subtitle={vendorNames ? `Vendor diajukan: ${vendorNames}` : undefined}
+      footer={
+        <>
+          <Cancel onClick={close} />
+          <Button radius="md" color="red" onClick={submit}>{kind === 'vendor' ? 'Tolak vendor' : 'Minta revisi'}</Button>
+        </>
+      }
+    >
+      <Stack gap="md">
+        <Radio.Group label="Apa yang perlu diubah?" withAsterisk value={kind} onChange={setKind}>
+          <Stack gap="sm" mt="xs">
+            {Object.entries(REJECT_KINDS).map(([value, k]) => (
+              <Radio key={value} value={value} label={k.label} description={k.text} />
+            ))}
+          </Stack>
+        </Radio.Group>
+        <Textarea
+          label="Alasan penolakan"
+          withAsterisk
+          size="sm"
+          radius="md"
+          autosize
+          minRows={3}
+          placeholder={kind === 'vendor' ? 'mis. Vendor ini pernah terlambat kirim 3 kali, cari pembanding lain' : 'mis. Harga masih di atas pasar, nego ulang minimal 10%'}
+          value={note}
+          error={tried && !note.trim() && 'Alasan wajib diisi'}
+          onChange={(e) => setNote(e.currentTarget.value)}
+        />
+      </Stack>
     </FormModal>
   );
 }

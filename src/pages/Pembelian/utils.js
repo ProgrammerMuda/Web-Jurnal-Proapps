@@ -1018,7 +1018,9 @@ export function vendorTotals(f, vendorId) {
 // pemenang belum dipilih. Dipakai untuk aturan jumlah penawaran dan penentuan approver.
 // Bernilai 0 selama belum ada vendor yang menawar seluruh item.
 export function procurementValue(f) {
-  const full = f.quotes.filter((q) => quotesAllItems(f, q.vendorId));
+  // Vendor yang ditolak approver tidak ikut dibandingkan, kecuali semuanya ditolak.
+  const pool = eligibleQuotes(f).length ? eligibleQuotes(f) : f.quotes;
+  const full = pool.filter((q) => quotesAllItems(f, q.vendorId));
   if (full.length === 0) return 0;
   const w = biddingWinner(f);
   if (w && full.some((q) => q.vendorId === w)) return vendorTotals(f, w).total;
@@ -1055,7 +1057,7 @@ export function routeSwitchEffects(f, mode, vendorName = (id) => id) {
 export const notCheapest = (f) => {
   const w = biddingWinner(f);
   if (!w) return false;
-  const totals = f.quotes.filter((q) => quotesAllItems(f, q.vendorId)).map((q) => vendorTotals(f, q.vendorId).total);
+  const totals = eligibleQuotes(f).filter((q) => quotesAllItems(f, q.vendorId)).map((q) => vendorTotals(f, q.vendorId).total);
   return totals.length > 0 && vendorTotals(f, w).total > Math.min(...totals);
 };
 
@@ -1080,13 +1082,87 @@ export const biddingNote = (f) =>
 export const proofFiles = (p) => p?.proofs ?? (p?.proof ? [p.proof] : []);
 
 export function biddingReady(f) {
-  const enough = f.quotes.length >= minQuotesFor(f) || (f.single?.on && f.quotes.length >= 1);
+  const enough = eligibleQuotes(f).length >= minQuotesFor(f) || (f.single?.on && f.quotes.length >= 1);
   if (!enough) return false;
   if (!f.items.every((it) => winnerOf(f, it.id))) return false;
   const note = biddingNote(f);
   if (!f.single?.on && notCheapest(f) && !note) return false;
   if (needsBiddingNote(f) && !note) return false;
   return true;
+}
+
+// --- Penolakan pengadaan & ajukan ulang ---------------------------------------------------
+// Approver memilih jenis penolakannya. "Minta revisi" membiarkan vendor yang sama diajukan lagi
+// asal ada yang berubah; "Tolak vendor" mengunci vendor itu untuk permintaan ini.
+export const REJECT_KINDS = {
+  revisi: {
+    label: 'Minta revisi',
+    text: 'Vendor boleh tetap sama. Pengaju harus mengubah harga, termin, atau penawarannya dulu.',
+  },
+  vendor: {
+    label: 'Tolak vendor',
+    text: 'Vendor ini tidak boleh dipakai lagi untuk permintaan ini. Pengaju harus memilih vendor lain.',
+  },
+};
+// Vendor pemenang saat ini (bidding: hasil pilihan; vendor tunggal: penawaran pertama).
+export const procWinnerVendors = (f) => winnerVendors(f);
+export const rejectedVendorIds = (f) => (f.procurement?.rejectedVendors ?? []).map((r) => r.vendorId);
+export const isRejectedVendor = (f, vendorId) => rejectedVendorIds(f).includes(vendorId);
+// Penawaran yang masih boleh dibandingkan dan dipilih: vendor yang ditolak approver tidak dihitung
+// untuk syarat minimal penawaran bidding, termurah, maupun skor tertinggi.
+export const eligibleQuotes = (f) => f.quotes.filter((q) => !isRejectedVendor(f, q.vendorId));
+// Riwayat penolakan; panjangnya = jumlah revisi yang sudah diminta.
+export const procRejections = (f) => f.procurement?.rejections ?? [];
+
+// Sidik isi pengajuan: semua yang dinilai approver (vendor, harga, termin, diskon, ongkir,
+// pemenang, jalur). Status, catatan, dan log tidak ikut, supaya membandingkan isi saja.
+export function procSnapshot(f) {
+  const p = f.procurement ?? {};
+  const single = !!f.single?.on;
+  const quotes = (single ? f.quotes.slice(0, 1) : f.quotes).map((q) => ({
+    vendorId: q.vendorId,
+    no: q.no,
+    term: q.term,
+    lead: q.lead,
+    warranty: q.warranty,
+    discount: q.discount,
+    shipping: q.shipping,
+    lines: q.lines,
+  }));
+  return JSON.stringify({
+    single,
+    quotes,
+    finals: p.finals ?? {},
+    offerFinals: p.offerFinals ?? {},
+    discounts: p.discounts ?? {},
+    shipping: p.shipping ?? {},
+    finalTerms: p.finalTerms ?? {},
+    winners: single ? {} : p.winners ?? {},
+  });
+}
+
+// Alasan tombol "Ajukan ulang" belum bisa dipakai, dalam kalimat yang bisa langsung ditindaklanjuti.
+// Kosong berarti boleh diajukan ulang (syarat biasa tetap dicek biddingReady).
+export function resubmitBlockers(f, vendorName = (id) => id) {
+  const p = f.procurement ?? {};
+  if (p.status !== 'ditolak') return [];
+  const out = [];
+  const last = procRejections(f).at(-1);
+  const bad = procWinnerVendors(f).filter((v) => isRejectedVendor(f, v));
+  if (bad.length) {
+    out.push(
+      f.single?.on
+        ? `${bad.map(vendorName).join(', ')} sudah ditolak approver. Ganti vendornya lewat Ubah penawaran, atau pindah ke jalur Bidding.`
+        : `${bad.map(vendorName).join(', ')} sudah ditolak approver. Pilih vendor lain sebagai pemenang.`,
+    );
+  } else if (!f.single?.on && eligibleQuotes(f).length < minQuotesFor(f)) {
+    const lack = minQuotesFor(f) - eligibleQuotes(f).length;
+    out.push(`Butuh ${lack} penawaran lagi dari vendor lain. Vendor yang ditolak approver tidak dihitung.`);
+  } else if (last && last.snapshot === procSnapshot(f)) {
+    out.push('Belum ada yang diubah dari pengajuan yang ditolak. Ubah harga, termin, atau vendornya dulu.');
+  }
+  if (!p.revisionNote?.trim()) out.push('Isi catatan revisi untuk approver.');
+  return out;
 }
 
 // --- Bangun PO dari pengadaan yang disetujui ----------------------------------------------

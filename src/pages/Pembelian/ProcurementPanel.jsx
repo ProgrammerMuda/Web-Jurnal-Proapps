@@ -3,13 +3,13 @@
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { useState } from 'react';
 import { Badge, Box, Button, Card, Group, Text } from '@mantine/core';
-import { ConfirmDeleteQuoteModal, QuoteDetailModal, QuoteModal, ReasonModal, SwitchRouteModal } from './Dialogs.jsx';
+import { ConfirmDeleteQuoteModal, QuoteDetailModal, QuoteModal, RejectProcurementModal, SwitchRouteModal } from './Dialogs.jsx';
 import { SuccessModal } from './components.jsx';
 import { approvalState, canCreate, logEntry, signApproval } from './permissions.js';
 import { BiddingSection, Hint, ProcGuide, RouteSelector, SingleSection } from './procurement.jsx';
 import { TODAY } from './data.js';
 import { toast } from './usePb.js';
-import { biddingWinner, createPOs, poDocLabel, routeLabel, routeSwitchEffects } from './utils.js';
+import { biddingWinner, createPOs, poDocLabel, procRejections, procSnapshot, procWinnerVendors, procurementValue, routeLabel, routeSwitchEffects } from './utils.js';
 
 export default function ProcurementPanel({ f, pb, role, go }) {
   const [quoteOpen, setQuoteOpen] = useState(false);
@@ -104,8 +104,15 @@ export default function ProcurementPanel({ f, pb, role, go }) {
   };
 
   const submitProc = () => {
-    patchProc({ status: 'diajukan', note: '', submittedAt: TODAY, log: [...(f.procurement?.log ?? []), logEntry(role, 'ajukan')] });
-    toast('Diajukan ke approver.');
+    // Pengajuan ulang dicatat sebagai revisi ke-N beserta catatan revisinya, supaya approver
+    // dan riwayat aktivitas bisa membedakannya dari pengajuan pertama.
+    const n = procRejections(f).length;
+    const again = f.procurement?.status === 'ditolak';
+    const entry = again
+      ? logEntry(role, 'ajukan', { note: `Diajukan ulang (revisi ke-${n})`, reason: f.procurement?.revisionNote?.trim() ?? '' })
+      : logEntry(role, 'ajukan');
+    patchProc({ status: 'diajukan', note: '', submittedAt: TODAY, log: [...(f.procurement?.log ?? []), entry] });
+    toast(again ? `Diajukan ulang ke approver (revisi ke-${n}).` : 'Diajukan ke approver.');
   };
   // Approval pengadaan berjenjang dua: Chief Finance lalu Building Manager. PO/SPK baru
   // terbit setelah tanda tangan kedua — bukan setelah yang pertama.
@@ -121,9 +128,42 @@ export default function ProcurementPanel({ f, pb, role, go }) {
     if (complete) setApprovedPos(pos.length === 0 ? createPOs(f, pb) : pos);
     else toast(`Approval ${approvalState(doc, 'procurement').done.length} dari ${approvalState(doc, 'procurement').total} dicatat. Menunggu approval berikutnya.`);
   };
-  const rejectProc = (note) => {
-    const { next } = approvalState(f.procurement, 'procurement');
-    patchProc({ status: 'ditolak', note, log: [...(f.procurement?.log ?? []), logEntry(role, 'tolak', { step: next, note })] });
+  // Penolakan menyimpan jenisnya dan potret isi pengajuan. Potret dipakai untuk memastikan
+  // pengajuan ulang benar-benar berubah; "Tolak vendor" juga mengunci vendor pemenangnya.
+  const rejectProc = ({ kind, note }) => {
+    const p = f.procurement ?? {};
+    const { next } = approvalState(p, 'procurement');
+    const vendorIds = procWinnerVendors(f);
+    const locked = kind === 'vendor'
+      ? [...(p.rejectedVendors ?? []), ...vendorIds.map((vendorId) => ({ vendorId, note, at: TODAY }))]
+      : p.rejectedVendors ?? [];
+    const lockedIds = locked.map((r) => r.vendorId);
+    // Bidding data lama menyimpan harga final per item (finals), yang otomatis menempel ke
+    // pemenang mana pun. Saat ditolak, harga itu dipindah ke vendor pemenang saat ini supaya
+    // tidak terbawa ke vendor pengganti.
+    const legacyFinals = !f.single?.on && Object.keys(p.finals ?? {}).length > 0;
+    const offerFinals = legacyFinals
+      ? { ...(p.offerFinals ?? {}), ...Object.fromEntries(vendorIds.map((v) => [v, { ...p.finals, ...(p.offerFinals?.[v] ?? {}) }])) }
+      : p.offerFinals;
+    const winners = Object.fromEntries(Object.entries(p.winners ?? {}).filter(([, v]) => !lockedIds.includes(v)));
+    // Potret diambil dari isi sesudah penolakan (harga dipindah, pemenang dilepas), supaya
+    // "belum ada yang diubah" membandingkan dengan apa yang dilihat pengaju.
+    const after = { ...f, procurement: { ...p, ...(legacyFinals && { finals: {}, offerFinals }), winners } };
+    const rejection = { kind, note, at: TODAY, by: role, step: next, vendorIds, total: procurementValue(f), snapshot: procSnapshot(after), revisionNote: p.revisionNote ?? '' };
+    patchProc({
+      ...(legacyFinals && { finals: {}, offerFinals }),
+      status: 'ditolak',
+      note,
+      rejectKind: kind,
+      rejections: [...(p.rejections ?? []), rejection],
+      rejectedVendors: locked,
+      // Pemenang bidding yang vendornya ditolak dilepas, supaya pengaju memilih ulang.
+      winners,
+      revisionNote: '',
+      // Persetujuan yang sudah masuk gugur: pengajuan ulang dinilai dari awal.
+      approvals: {},
+      log: [...(p.log ?? []), logEntry(role, 'tolak', { step: next, note: `${kind === 'vendor' ? 'Vendor ditolak' : 'Minta revisi'}: ${note}` })],
+    });
     setRejectOpen(false);
   };
   // Belum diverifikasi: penawaran vendor belum bisa diunggah.
@@ -227,12 +267,10 @@ export default function ProcurementPanel({ f, pb, role, go }) {
           <Button radius="md" onClick={() => { const id = approvedPos[0].id; setApprovedPos(null); go({ name: 'po', id }); }}>Buka {poDocLabel(approvedPos[0])}</Button>
         )}
       </SuccessModal>
-      <ReasonModal
+      <RejectProcurementModal
         opened={rejectOpen}
         onClose={() => setRejectOpen(false)}
-        title="Tolak pengadaan"
-        label="Alasan penolakan"
-        confirmLabel="Tolak"
+        vendorNames={procWinnerVendors(f).map(vendor).join(', ')}
         onConfirm={rejectProc}
       />
     </>
