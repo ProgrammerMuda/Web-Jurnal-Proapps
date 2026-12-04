@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { theme } from '@/theme/theme.js';
 import { IconProvider } from '@/components/Icon.jsx';
 import AppLayout from '@/components/layout/AppLayout.jsx';
+import UpdateWatcher from '@/components/UpdateWatcher.jsx';
 import { DataProvider } from '@/lib/store.jsx';
 import Ringkasan from '@/pages/Ringkasan/Ringkasan.jsx';
 import LaporanKeuangan from '@/pages/LaporanKeuangan/LaporanKeuangan.jsx';
@@ -165,6 +166,7 @@ export default function App() {
     <MantineProvider theme={theme} defaultColorScheme="light">
       <IconProvider>
         <Notifications position="top-right" limit={3} />
+        <UpdateWatcher />
         <DataProvider>
           <AppLayout title={title} section={section} activeKey={activeKey} onNavigate={navigate}>
             {/* key: halaman dipasang ulang setiap navigasi agar params dipakai sebagai state awal */}
