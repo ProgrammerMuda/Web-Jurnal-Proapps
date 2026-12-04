@@ -195,7 +195,7 @@ export default function ArusKas({ onBack }) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { range, cmpRange, compare, fieldProps } = usePeriodFilter();
   const cf = useMemo(() => cashFlow(ledger, range[0], range[1]), [ledger, range[0], range[1]]); // eslint-disable-line react-hooks/exhaustive-deps

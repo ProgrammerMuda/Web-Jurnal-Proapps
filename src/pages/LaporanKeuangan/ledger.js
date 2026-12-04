@@ -15,6 +15,7 @@ import { saleJournals } from '@/pages/Penjualan/journal.js';
 import { asetLedger } from '@/pages/Aset/calc.js';
 import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
+import { JOURNAL_KIND } from '@/pages/KasBank/journals.js';
 
 export const accountsByCode = Object.fromEntries(accounts.map((a) => [a.code, a]));
 
@@ -214,6 +215,24 @@ function gudangEntries({ products = [] }, pricedMoves, skipReceipts, skipReturns
     .filter((e) => e.lines.length);
 }
 
+// Jurnal yang dicatat langsung: Transaksi Jurnal manual, Kas & Bank, dan saldo awal.
+// `opening`: saldo awal bukan transaksi, jadi di Arus Kas ia menjadi kas awal, bukan setoran.
+function manualEntries(journals = []) {
+  return journals
+    .filter((j) => !j.voidedAt)
+    .map((j) => entry({
+      id: `ju-${j.id}`,
+      module: JOURNAL_KIND[j.kind]?.module ?? 'Jurnal Umum',
+      date: j.date,
+      title: j.memo ? `${JOURNAL_KIND[j.kind]?.label ?? 'Transaksi jurnal'} · ${j.memo}` : JOURNAL_KIND[j.kind]?.label ?? 'Transaksi jurnal',
+      ref: j.number,
+      href: null,
+      manual: true,
+      ...(j.kind === 'saldo-awal' ? { opening: true } : {}),
+      lines: j.lines,
+    }));
+}
+
 export function buildLedger(data) {
   if (data.postedLedger) return data.postedLedger;
 
@@ -221,7 +240,7 @@ export function buildLedger(data) {
   const ctx = { stockMoves: data.stockMoves, products: data.products, pricedMoves };
   const pb = pembelianEntries(data.pb, ctx);
   const aset = asetLedger(data.aset, asetHash).map(entry);
-  const list = [...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds), ...aset]
+  const list = [...manualEntries(data.journals), ...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds), ...aset]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Nomor jurnal ("Jurnal Transaksi #17001") berurutan menurut tanggal jurnal, seperti nomor urut
   // di aplikasi produksi. Tautan memakai `id` (tetap), bukan nomor ini, karena dokumen bertanggal
@@ -712,7 +731,9 @@ export function cashFlow(ledger, from, to) {
   for (const e of ledger) {
     if (!e.date || e.date > to) continue;
     const cash = e.lines.filter((l) => isCashAccount(l.code));
-    if (e.date < from) {
+    // Saldo awal di dalam periode tetap dihitung sebagai kas awal: uangnya sudah ada sebelum
+    // pembukuan dimulai, bukan kas yang masuk di periode ini.
+    if (e.date < from || e.opening) {
       cash.forEach((l) => { const v = l.debit - l.credit; opening += v; acc(l.code).opening += v; });
       continue;
     }

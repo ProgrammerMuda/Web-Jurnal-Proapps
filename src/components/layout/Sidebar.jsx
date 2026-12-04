@@ -88,8 +88,8 @@ const groups = [
         label: 'Kas & Bank',
         icon: Bank,
         children: [
-          { label: 'Akun Kas & Bank', icon: Wallet },
-          { label: 'Kas Kecil', icon: Coins },
+          { key: 'kas-bank:akun', label: 'Akun Kas & Bank', icon: Wallet },
+          { key: 'kas-bank:kecil', label: 'Kas Kecil', icon: Coins },
         ],
       },
       {

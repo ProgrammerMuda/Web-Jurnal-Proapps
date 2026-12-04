@@ -15,7 +15,7 @@ export function useBudget(year) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const actuals = useMemo(() => actualsByMonth(ledger, year, TODAY), [ledger, year]);
   const budget = data.budgets.find((b) => b.year === year) ?? null;

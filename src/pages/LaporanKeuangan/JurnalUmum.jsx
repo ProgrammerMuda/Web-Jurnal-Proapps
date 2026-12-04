@@ -34,7 +34,7 @@ import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
 import { AccountLink, MODULE_COLOR, money, num, Stat } from './StatementParts.jsx';
 
 const HEAD = ['Tanggal', 'No. Jurnal', 'Akun', 'Keterangan', 'Debit', 'Kredit'];
-const MODULES = ['Penjualan', 'Pembelian', 'Gudang'];
+const MODULES = ['Penjualan', 'Pembelian', 'Gudang', 'Aset Tetap', 'Kas & Bank', 'Jurnal Umum'];
 const PAGE_SIZE = 50;
 
 // Baris jurnal untuk ditampilkan: debit dulu, lalu kredit (urutan buku jurnal), nama akun lengkap.
@@ -107,7 +107,7 @@ export default function JurnalUmum({ onBack }) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { range, fieldProps } = usePeriodFilter();
   const [query, setQuery] = useState('');

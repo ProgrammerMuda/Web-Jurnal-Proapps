@@ -17,6 +17,7 @@ import {
 import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
 import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
 import { budgetsSeed } from '@/pages/Anggaran/seed.js';
+import { journalsSeed } from '@/pages/KasBank/journals.js';
 import {
   productCategoriesSeed,
   productUnitsSeed,
@@ -36,6 +37,22 @@ import {
 } from '@/pages/Pembelian/data.js';
 
 const DataContext = createContext(null);
+
+// Jurnal manual, transaksi Kas & Bank, dan saldo awal (lihat pages/KasBank/journals.js).
+// Jurnal contoh yang belum ada di data tersimpan ditambahkan; isian pengguna tidak ditimpa.
+const JURNAL_KEY = 'proapps.jurnal.v1';
+function loadJournals() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(JURNAL_KEY));
+    if (Array.isArray(raw)) {
+      const have = new Set(raw.map((j) => j.id));
+      return [...journalsSeed.filter((j) => !have.has(j.id)), ...raw];
+    }
+  } catch {
+    /* abaikan: pakai data contoh */
+  }
+  return journalsSeed;
+}
 
 // Master Produk & Jasa ikut disimpan di localStorage seperti data Pembelian, supaya
 // produk yang ditambahkan pengguna tidak hilang saat halaman dimuat ulang.
@@ -209,6 +226,14 @@ export function DataProvider({ children }) {
   const [gudang, setGudang] = useState(loadGudang);
   const [aset, setAset] = useState(loadAset);
   const [budgets, setBudgets] = useState(loadBudgets);
+  const [journals, setJournals] = useState(loadJournals);
+  useEffect(() => {
+    try {
+      localStorage.setItem(JURNAL_KEY, JSON.stringify(journals));
+    } catch {
+      /* penyimpanan penuh / diblokir: abaikan */
+    }
+  }, [journals]);
   useEffect(() => {
     try {
       localStorage.setItem(ANGGARAN_KEY, JSON.stringify(budgets));
@@ -339,6 +364,10 @@ export function DataProvider({ children }) {
       resetAset: () => setAset(asetSeed),
       budgets,
       setBudgets,
+      journals,
+      setJournals,
+      addJournal: (j) => setJournals((list) => [...list, j]),
+      resetJournals: () => setJournals(journalsSeed),
       resetBudgets: () => setBudgets(budgetsSeed),
       companySettings,
       setCompanySettings,
@@ -348,7 +377,7 @@ export function DataProvider({ children }) {
       setPbRole,
       resetPb,
     };
-  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, aset, budgets, companySettings, pb, pbRole]);
+  }, [contacts, groups, sales, orders, quotes, salesReturns, produk, gudang, aset, budgets, journals, companySettings, pb, pbRole]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

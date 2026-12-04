@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { FormModal } from '@/components/common.jsx';
 import { Archive, CaretDown, CheckCircle, DotsThreeVertical, PencilSimple, Plus, Trash, Warning } from '@/components/Icon.jsx';
 import { accountCategories } from './accounts.js';
+import { JournalFormModal } from '@/pages/KasBank/JournalForms.jsx';
 
 const toast = (title, message, color = 'green') => notifications.show({
   color,
@@ -57,11 +58,12 @@ export default function AccountActions({ acc, hasTx, hasChildren }) {
             </Menu.Dropdown>
           </Menu>
         )}
-        <Button radius="md" leftSection={<Plus size={16} />} onClick={() => toast('Buat Transaksi Jurnal', 'Form transaksi jurnal belum tersedia di prototype.', 'orange')}>
+        <Button radius="md" leftSection={<Plus size={16} />} onClick={() => setDialog('journal')}>
           Buat Transaksi Jurnal
         </Button>
       </Group>
 
+      {dialog === 'journal' && <JournalFormModal opened onClose={close} defaultAccount={hasChildren ? null : acc.code} />}
       {dialog === 'edit' && <EditModal acc={acc} onClose={close} />}
       {dialog === 'archive' && (
         <ConfirmModal

@@ -20,6 +20,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
+import { JournalFormModal } from '@/pages/KasBank/JournalForms.jsx';
 import { AccountLink } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { useData } from '@/lib/store.jsx';
 import { TabBar } from '@/pages/Pembelian/components.jsx';
@@ -97,7 +98,9 @@ const tabs = [
 ];
 
 function PageIntro() {
+  const [journalOpen, setJournalOpen] = useState(false);
   return (
+    <>
     <Card withBorder radius="lg" padding="lg" bg="white">
       <Group justify="space-between" align="flex-start" gap="md">
         <Group gap="md" wrap="nowrap" align="flex-start">
@@ -131,7 +134,7 @@ function PageIntro() {
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Label>Transaksi & Impor</Menu.Label>
-              <Menu.Item leftSection={<Plus size={14} />}>Tambah Transaksi Jurnal</Menu.Item>
+              <Menu.Item leftSection={<Plus size={14} />} onClick={() => setJournalOpen(true)}>Tambah Transaksi Jurnal</Menu.Item>
               <Menu.Divider />
               <Menu.Label>Konfigurasi Buku Besar</Menu.Label>
               <Menu.Item leftSection={<Gear size={14} />}>Atur Akun Standar</Menu.Item>
@@ -147,6 +150,8 @@ function PageIntro() {
         </Group>
       </Group>
     </Card>
+    {journalOpen && <JournalFormModal opened onClose={() => setJournalOpen(false)} />}
+    </>
   );
 }
 
@@ -329,7 +334,7 @@ function DaftarAkunList() {
   // Saldo akhir dihitung dari jurnal per hari ini, sama dengan Neraca Saldo dan detail akun.
   const balances = useMemo(
     () => accountBalances(buildLedger(data), TODAY),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [tab, setTab] = useState('all');
   const [query, setQuery] = useState('');

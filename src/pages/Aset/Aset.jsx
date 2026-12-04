@@ -92,7 +92,7 @@ function AsetList({ ctx, tab }) {
   const nextRun = addYm(LAST_RUN, 1);
   const balances = useMemo(
     () => accountBalances(buildLedger(data), TODAY),
-    [data.aset, data.pb, data.sales, data.salesReturns, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Saringan kategori dari kartu: tab Berita acara tidak punya kolom kategori, jadi pindah ke Aktif.
   const pickCategory = (v) => {

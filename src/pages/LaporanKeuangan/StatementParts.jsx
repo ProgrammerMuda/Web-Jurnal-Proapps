@@ -16,7 +16,7 @@ export function AccountLink({ code, range, children, fz = 'sm', fw = 500 }) {
     </Anchor>
   );
 }
-export const MODULE_COLOR = { Penjualan: 'green', Pembelian: 'primary', Gudang: 'orange' };
+export const MODULE_COLOR = { Penjualan: 'green', Pembelian: 'primary', Gudang: 'orange', 'Kas & Bank': 'teal', 'Jurnal Umum': 'grape' };
 export const money = (n) => (Math.round(n) < 0 ? `(${rupiah(-n)})` : rupiah(n));
 
 // Angka laporan: tanpa "Rp", minus dalam kurung, nol ditulis "-" seperti kertas kerja.

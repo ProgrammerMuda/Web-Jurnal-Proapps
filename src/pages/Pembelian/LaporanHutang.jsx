@@ -205,7 +205,7 @@ export default function LaporanHutang({ pb, go }) {
   const retensiTotal = sum(retensi, (x) => x.rt.balance);
   const ledger = useMemo(
     () => accountBalances(buildLedger(data), TODAY)[HUTANG] ?? 0,
-    [data.pb, data.sales, data.salesReturns, data.stockMoves, data.products], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const [tab, setTab] = useState('vendors');

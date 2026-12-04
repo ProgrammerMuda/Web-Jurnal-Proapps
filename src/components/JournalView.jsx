@@ -20,7 +20,7 @@ export function useJournalNo(ids) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   for (const id of ids) {
     const e = id && ledger.find((x) => x.id === id);

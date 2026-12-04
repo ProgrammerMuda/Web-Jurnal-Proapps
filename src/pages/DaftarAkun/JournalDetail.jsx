@@ -24,7 +24,7 @@ export default function JournalDetail({ id }) {
   const data = useData();
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const e = ledger.find((x) => x.id === id);
 
@@ -48,7 +48,7 @@ export default function JournalDetail({ id }) {
     ['Dokumen sumber', e.href ? <DocNumber key="src" onClick={() => openSource(e.href)}>{e.ref}</DocNumber> : e.ref],
     ['Jenis transaksi', jenis],
     ['Modul', <Badge key="m" size="sm" radius="sm" variant="light" color={MODULE_COLOR[e.module]} tt="none">{e.module}</Badge>],
-    ['Dibukukan oleh', 'Otomatis oleh sistem'],
+    ['Dibukukan oleh', e.manual ? 'Dicatat manual' : 'Otomatis oleh sistem'],
     ['ID sistem', <Group key="id" gap={6} wrap="nowrap"><Text fz="sm" fw={700} c="slate.9" ff="monospace">{e.id}</Text><CopyIcon value={e.id} size={14} /></Group>],
   ];
 

@@ -123,7 +123,7 @@ export default function NeracaSaldo({ onBack }) {
   const phone = useMediaQuery('(max-width: 47.99em)');
   const ledger = useMemo(
     () => buildLedger(data),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { range, fieldProps } = usePeriodFilter();
 

@@ -33,6 +33,7 @@ import {
 import Aset from '@/pages/Aset/Aset.jsx';
 import { asetNavKey, asetTitle, formatHash as formatAsetHash } from '@/pages/Aset/routes.js';
 import Kontak from '@/pages/Kontak/Kontak.jsx';
+import KasBank from '@/pages/KasBank/KasBank.jsx';
 import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
@@ -45,6 +46,7 @@ const pages = {
   ringkasan: { section: 'Utama', title: 'Ringkasan', Component: Ringkasan },
   laporan: { section: 'Utama', title: 'Laporan Keuangan', Component: LaporanKeuangan },
   anggaran: { section: 'Utama', title: 'Perencanaan Anggaran', Component: Anggaran },
+  'kas-bank': { section: 'Transaksi', title: 'Kas & Bank', Component: KasBank },
   penjualan: { section: 'Transaksi', title: 'Penjualan', Component: Penjualan },
   pembelian: { section: 'Transaksi', title: 'Pembelian', Component: Pembelian },
   produk: { section: 'Operasional', title: 'Produk & Jasa', Component: Produk },
@@ -108,7 +110,9 @@ export default function App() {
           ? gudangNavKey(hash)
           : isAset
             ? asetNavKey(hash)
-            : nav.page;
+            : nav.page === 'kas-bank'
+              ? (hash.startsWith('#kas-bank/kecil') ? 'kas-bank:kecil' : 'kas-bank:akun')
+              : nav.page;
   const title = isPembelian
     ? pembelianTitle(hash)
     : isPenjualan
@@ -154,6 +158,13 @@ export default function App() {
       if (pageFromHash() === 'aset' && nav.page === 'aset') return;
       setNav((n) => ({ page: 'aset', params: null, seq: n.seq + 1 }));
       window.scrollTo({ top: 0 });
+      return;
+    }
+    if (key.startsWith('kas-bank:')) {
+      window.location.hash = key === 'kas-bank:kecil' ? 'kas-bank/kecil' : 'kas-bank';
+      window.scrollTo({ top: 0 });
+      if (pageFromHash() === 'kas-bank' && nav.page === 'kas-bank') return;
+      setNav((n) => ({ page: 'kas-bank', params: null, seq: n.seq + 1 }));
       return;
     }
     if (!pages[key]) return;
