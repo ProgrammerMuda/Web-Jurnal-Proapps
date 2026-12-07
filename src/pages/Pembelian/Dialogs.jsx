@@ -1,5 +1,6 @@
 // Dialog pembuatan dokumen lanjutan (penawaran, penerimaan, faktur, payment request, retur, dll).
 import { accountLabel, SOURCE_ACCOUNTS } from './journal.js';
+import { adminFeeForVoucher } from './expenses.js';
 import {
   Badge,
   Box,
@@ -1682,6 +1683,7 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
   const pr = pb.prsById[(v.prIds ?? [])[0]];
   const vendor = pb.vendorsById[v.vendorId];
   const bank = bankOf(vendor);
+  const adminFee = adminFeeForVoucher(v, pb);
   const [proofs, setProofs] = useState(() => proofFiles(v));
   const [date, setDate] = useState(v.date || TODAY);
   const [ref, setRef] = useState(v.payRef ?? '');
@@ -1705,6 +1707,7 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
       payRef: ref,
       proofs,
       paidBy: personLabel(pb.role),
+      adminFee,
       note: note || d.note,
       // Jurnal kas keluar terposting bersamaan: uang keluar dan pencatatannya satu peristiwa,
       // memisahkannya hanya menyisakan pekerjaan yang gampang terlupa.
@@ -1750,6 +1753,13 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
         </Box>
         <Text fz={22} fw={700} c="primary.9">{rupiah(v.amount)}</Text>
       </Group>
+
+      {adminFee > 0 && (
+        <Stack gap={4} px="md" py="sm" bg="slate.0" style={{ border: '1px solid var(--mantine-color-gray-2)', borderRadius: 'var(--mantine-radius-md)' }}>
+          <Group justify="space-between"><Text fz="sm">Biaya admin dari pengajuan biaya</Text><Text fz="sm" fw={600}>{rupiah(adminFee)}</Text></Group>
+          <Group justify="space-between"><Text fz="sm" fw={700}>Total keluar dari rekening</Text><Text fz="sm" fw={700}>{rupiah(v.amount + adminFee)}</Text></Group>
+        </Stack>
+      )}
 
       <Box style={tableFrame}>
         <Box px="md" py={8} bg="slate.0" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>

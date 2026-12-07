@@ -33,6 +33,7 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
     ['Dibayarkan kepada', vendor?.name],
     ['Rekening tujuan', bankLine(vendor)],
     ['Dibayar dari', v.source || '—'],
+    ...(v.adminFee > 0 ? [['Biaya admin bank', rupiah(v.adminFee)], ['Total keluar dari rekening', rupiah(v.amount + v.adminFee)]] : []),
     ['Tanggal PV', formatDate(v.date)],
     ['Tanggal bayar', v.paidAt ? formatDate(v.paidAt) : 'Belum dibayar'],
     ['No. referensi transfer', v.payRef || '—'],

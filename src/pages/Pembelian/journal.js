@@ -16,6 +16,7 @@
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { AKUN as GUDANG, moveJournal } from '@/pages/Gudang/journal.js';
 import { listMoves } from '@/pages/Gudang/stock.js';
+import { expenseAdminFee } from './expenses.js';
 import {
   dpAmortization,
   invDpDeduct,
@@ -55,6 +56,7 @@ export const AKUN = {
   uangMuka: 'Uang Muka Pembelian',
   hutangPph: 'Hutang PPh Pasal 23',
   hutangRetensi: 'Hutang Retensi',
+  biayaAdminBank: '8-10002',
   kas: 'Kas dan Setara Kas',
 };
 
@@ -309,7 +311,11 @@ export function invoiceJournal(inv, pb, ctx = {}) {
   if (credit) lines.push(cr(AKUN.uangMuka, credit, 'Alokasi kredit vendor'));
   const net = dpp + ppn - pph - dp - credit - retensi;
   // Biaya yang sudah dibayar perusahaan: langsung mengurangi rekening sumbernya, tanpa hutang.
-  if (inv.paidDirect) lines.push(cr(inv.paidDirect.account ?? AKUN.kas, net, `Dibayar dari ${inv.paidDirect.source ?? 'kas/bank'}`));
+  if (inv.paidDirect) {
+    const adminFee = isExpense(inv) ? expenseAdminFee(inv) : 0;
+    if (adminFee) lines.push(dr(AKUN.biayaAdminBank, adminFee, 'Biaya admin bank'));
+    lines.push(cr(inv.paidDirect.account ?? AKUN.kas, net + adminFee, `Dibayar dari ${inv.paidDirect.source ?? 'kas/bank'}`));
+  }
   else lines.push(cr(AKUN.hutangUsaha, net, `Hutang ke ${vendor}`));
   return finish(lines);
 }
@@ -399,8 +405,10 @@ export function voucherJournal(v, pb) {
   const prs = (v.prIds ?? []).map((id) => pb.prsById?.[id]).filter(Boolean);
   const pr = prs[0];
   const dpTanpaFaktur = pr?.kind === 'dp' && !(pr.invoiceIds ?? []).length;
-  const kas = cr(sourceAccountOf(v), v.amount, v.source ? `Dibayar dari ${v.source}` : undefined);
-  if (dpTanpaFaktur) return finish([dr(AKUN.uangMuka, v.amount, `Uang muka ${pb.posById?.[pr.poId]?.number ?? ''}`.trim()), kas]);
+  const adminFee = Math.max(0, Math.round(Number(v.adminFee) || 0));
+  const kas = cr(sourceAccountOf(v), v.amount + adminFee, v.source ? `Dibayar dari ${v.source}` : undefined);
+  const feeLine = adminFee ? [dr(AKUN.biayaAdminBank, adminFee, 'Biaya admin bank')] : [];
+  if (dpTanpaFaktur) return finish([dr(AKUN.uangMuka, v.amount, `Uang muka ${pb.posById?.[pr.poId]?.number ?? ''}`.trim()), ...feeLine, kas]);
   // Satu baris debit per faktur yang dilunasi, sebesar alokasinya di PR. PR multi-vendor
   // menerbitkan satu PV per vendor, jadi hanya faktur vendor PV ini yang diambil.
   const bagian = prs.flatMap((p) => (p.invoiceIds ?? [])
@@ -412,7 +420,7 @@ export function voucherJournal(v, pb) {
   const debit = cocok
     ? bagian.map((x) => dr(AKUN.hutangUsaha, x.amount, `${isDpInvoice(x.inv) ? 'Uang muka' : 'Pelunasan'} ${x.inv.number}`))
     : [dr(AKUN.hutangUsaha, v.amount)];
-  return finish([...debit, kas], { byMemo: true });
+  return finish([...debit, ...feeLine, kas], { byMemo: true });
 }
 
 // Keterangan singkat jurnalnya, untuk ringkasan satu baris.

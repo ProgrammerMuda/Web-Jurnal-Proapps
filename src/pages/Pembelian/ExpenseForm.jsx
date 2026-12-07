@@ -7,7 +7,7 @@ import { DropField } from '@/components/DropField.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro } from './components.jsx';
 import { typeOf } from '@/pages/Kontak/data.js';
-import { departments, personLabel, TODAY } from './data.js';
+import { personLabel, TODAY } from './data.js';
 import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber, PPH_OPTIONS, pphOf, splitPpn } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
@@ -38,10 +38,10 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     vendorNo: src?.vendorNo ?? '',
     date: src?.date ?? TODAY,
     dueDate: src?.dueDate ?? defaultDue(TODAY),
-    dept: src?.dept ?? null,
     paid: !!src?.paidDirect,
     source: src?.paidDirect?.source ?? SOURCE_ACCOUNTS[0].label,
     paidDate: src?.paidDirect?.date ?? TODAY,
+    adminFee: Math.max(0, Number(src?.adminFee) || 0),
     lines: src?.lines.map((l) => ({ id: l.id, name: expenseLineName(l), desc: l.desc, gross: l.gross ?? l.price, account: l.account ?? null, withPpn: (l.ppnRate ?? 0) > 0 })) ?? [blankLine()],
     pphType: src?.pphType ?? 'none',
     taxNo: src?.taxNo ?? '',
@@ -69,13 +69,13 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
   const ppn = amounts.reduce((n, l) => n + Math.round(l.price * l.ppnRate), 0);
   const pph = pphOf(f.pphType);
   const pphAmount = Math.round((dpp * pph.pct) / 100);
+  const paidToRecipient = dpp + ppn - pphAmount;
   const anyPpn = f.lines.some((l) => l.withPpn);
 
   const errors = {
     vendorId: !f.vendorId && 'Pilih penerima',
     date: !f.date && 'Isi tanggal tagihan',
     dueDate: !f.paid && (!f.dueDate ? 'Isi jatuh tempo' : f.dueDate < f.date && 'Jatuh tempo tidak boleh sebelum tanggal tagihan'),
-    dept: !f.dept && 'Pilih departemen',
     files: !f.files.length && 'Lampirkan tagihan atau bukti bayarnya',
     lines: f.lines.some((l) => !l.name.trim() || !l.desc.trim() || !(l.gross > 0)) && 'Lengkapi nama biaya, keterangan, dan jumlah tiap baris',
     accounts: f.lines.some((l) => !l.account) && 'Pilih akun beban untuk setiap baris',
@@ -106,10 +106,11 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       vendorNo: f.vendorNo.trim(),
       date: f.date,
       dueDate: f.paid ? f.paidDate : f.dueDate,
-      dept: f.dept,
+      dept: undefined,
       note: f.note.trim(),
       files: f.files,
       lines,
+      adminFee: Math.max(0, Math.round(Number(f.adminFee) || 0)),
       paidDirect: f.paid ? { source: source.label, account: source.account, date: f.paidDate } : null,
       stage: 'verifikasi',
       pphType: pph.value,
@@ -186,7 +187,6 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             />
             <TextInput {...field} label="No. tagihan dari penerima" placeholder="Mis. nomor rekening listrik atau invoice" value={f.vendorNo} onChange={(e) => set({ vendorNo: e.currentTarget.value })} />
             <DateField {...field} label="Tanggal tagihan" withAsterisk max={TODAY} value={f.date} error={sub && errors.date} onChange={(e) => set({ date: e.currentTarget.value })} />
-            <Select {...field} label="Departemen" withAsterisk placeholder="Pilih departemen" data={departments} value={f.dept} error={sub && errors.dept} onChange={(v) => set({ dept: v })} />
           </SimpleGrid>
 
           <Box>
@@ -217,6 +217,18 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
               <DateField {...field} label="Jatuh tempo" withAsterisk min={f.date} value={f.dueDate} error={sub && errors.dueDate} onChange={(e) => set({ dueDate: e.currentTarget.value })} />
             )}
           </SimpleGrid>
+          <NumberField
+            {...field}
+            label="Biaya admin bank (opsional)"
+            description="Biaya transfer dari bank. Dicatat terpisah dari tagihan penerima saat pembayaran."
+            money
+            hideControls
+            min={0}
+            leftSection={<Text fz="xs" c="slate.6">Rp</Text>}
+            value={f.adminFee || ''}
+            onChange={(v) => set({ adminFee: Math.max(0, Number(v) || 0) })}
+            style={{ maxWidth: 360 }}
+          />
         </Stack>
       </Card>
 
@@ -293,7 +305,9 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
               <Group justify="space-between"><Text fz="sm">DPP (masuk beban)</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
               <Group justify="space-between"><Text fz="sm">PPN masukan</Text><Text fz="sm" fw={600}>{rupiah(ppn)}</Text></Group>
               {pph.pct > 0 && <Group justify="space-between"><Text fz="sm">{pph.label.split(' · ')[0]} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(pphAmount)}</Text></Group>}
-              <Group justify="space-between" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(dpp + ppn - pphAmount)}</Text></Group>
+              <Group justify="space-between" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(paidToRecipient)}</Text></Group>
+              {f.adminFee > 0 && <Group justify="space-between"><Text fz="sm">Biaya admin bank</Text><Text fz="sm" fw={600}>{rupiah(f.adminFee)}</Text></Group>}
+              {f.adminFee > 0 && <Group justify="space-between"><Text fz="sm" fw={700}>Total keluar dari rekening</Text><Text fz="md" fw={700}>{rupiah(paidToRecipient + f.adminFee)}</Text></Group>}
             </Stack>
           </Box>
         </Stack>

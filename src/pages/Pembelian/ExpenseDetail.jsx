@@ -16,6 +16,7 @@ import {
   EXPENSE_STATUS,
   awaitsExpenseVerification,
   expenseGross,
+  expenseAdminFee,
   expenseStatus,
   lineGross,
 } from './expenses.js';
@@ -48,6 +49,7 @@ function preview(lines, pphPct) {
 // --- Verifikasi BM: periksa nilai yang diajukan tanpa mengubah akun atau pajak. -----------------
 function VerifyModal({ opened, onClose, exp, onConfirm }) {
   const t = preview(exp.lines, exp.pphPct ?? 0);
+  const adminFee = expenseAdminFee(exp);
   const ready = exp.lines.every((l) => !!l.account);
   return (
     <FormModal
@@ -105,6 +107,8 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
             {(exp.pphPct ?? 0) > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
             {row('No. faktur pajak', exp.taxNo || '—')}
             {row('Dibayar ke penerima', rupiah(t.net), { fw: 700, c: 'slate.9' })}
+            {adminFee > 0 && row('Biaya admin bank', rupiah(adminFee))}
+            {adminFee > 0 && row('Total keluar dari rekening', rupiah(t.net + adminFee), { fw: 700, c: 'slate.9' })}
           </Stack>
         </Card>
         <Text fz="xs" c="slate.6">Periksa lampiran di detail biaya. Jika ada yang keliru, kembalikan ke pengaju.</Text>
@@ -121,6 +125,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const status = expenseStatus(exp, t);
   const booked = exp.stage === 'dibukukan' && !exp.cancelled;
   const gross = expenseGross(exp);
+  const adminFee = expenseAdminFee(exp);
   const proposed = preview(exp.lines, exp.pphPct ?? 0);
   const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total } : proposed;
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(exp.id));
@@ -217,7 +222,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
     exp.paidDirect
       ? ['Dibayar', `${formatDate(exp.paidDirect.date)} · ${exp.paidDirect.source}`]
       : ['Jatuh tempo', <Text key="d" span fz="sm" fw={700} c={overdue ? 'red.7' : 'slate.9'}>{formatDate(exp.dueDate)}{overdue && ' · lewat jatuh tempo'}</Text>],
-    ['Departemen', exp.dept || '—'],
+    ...(exp.dept ? [['Departemen', exp.dept]] : []),
     ['Diajukan oleh', exp.createdBy || '—'],
     ['No. faktur pajak', exp.taxNo || '—'],
     ['Catatan', exp.note || '—'],
@@ -414,6 +419,8 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                     {shown.ppn > 0 && row('PPN masukan', rupiah(shown.ppn))}
                     {shown.pph > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(shown.pph)}`, { c: 'red.7' })}
                     {row('Dibayar ke penerima', rupiah(shown.net), { fw: 700 })}
+                    {adminFee > 0 && row('Biaya admin bank', rupiah(adminFee))}
+                    {adminFee > 0 && row('Total keluar dari rekening', rupiah(shown.net + adminFee), { fw: 700 })}
                     {booked && row('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}
                   </>
                 ) : (
