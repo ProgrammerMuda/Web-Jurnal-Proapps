@@ -3,7 +3,7 @@ import { approvalMessage, askConfirm } from './confirm.jsx';
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Menu, Select, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
 import { ArrowCounterClockwise, ArrowsClockwise, Calculator, Check, ClipboardText, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, PaperPlaneTilt, Prohibit, Receipt, ShoppingCart, Truck, X } from '@/components/Icon.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import TermBreakdown, { termStages } from './TermBreakdown.jsx';
 import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
@@ -344,9 +344,10 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><ShoppingCart size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>{label === 'SPK' ? 'Surat Perintah Kerja' : 'Purchase Order'}</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{po.number}</Title>
-                <CopyIcon value={po.number} size={16} />
+                <CopyDetailLink view={{ name: 'po', id: po.id }} number={po.number} />
                 <StatusPill map={poStatusMap(po)} status={status} />
                 {/* Status utama tetap posisi barangnya; ubah harga yang menahan faktur ditandai terpisah. */}
                 {pcPending && <Badge size="sm" radius="sm" variant="light" color="orange" fw={700} tt="none">Ubah harga diajukan</Badge>}

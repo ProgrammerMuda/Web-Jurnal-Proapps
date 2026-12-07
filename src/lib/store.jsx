@@ -45,8 +45,9 @@ function loadJournals() {
   try {
     const raw = JSON.parse(localStorage.getItem(JURNAL_KEY));
     if (Array.isArray(raw)) {
-      const have = new Set(raw.map((j) => j.id));
-      return [...journalsSeed.filter((j) => !have.has(j.id)), ...raw];
+      const saved = raw.filter((j) => j.id !== 'sa-bank-uji-qa-2026');
+      const have = new Set(saved.map((j) => j.id));
+      return [...journalsSeed.filter((j) => !have.has(j.id)), ...saved];
     }
   } catch {
     /* abaikan: pakai data contoh */

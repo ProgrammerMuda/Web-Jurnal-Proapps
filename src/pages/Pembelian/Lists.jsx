@@ -295,15 +295,15 @@ export default function ListTab({ tab, pb, go, openDialog }) {
 
   if (tab === 'payments') {
     const vendorsOf = (p) => (p.vendorIds?.length ? p.vendorIds : [p.vendorId]);
-    const rows = pb.prs.filter((p) => match(q, p.number, ...vendorsOf(p).map(vendor), p.note) && (!status || p.status === status));
+    const rows = pb.prs.filter((p) => match(q, p.number, ...vendorsOf(p).map(vendor), p.note, p.scheduledPayDate) && (!status || p.status === status));
     return (
       <ListShell
         {...shell}
         noun="Payment Request"
         placeholder="Cari nomor, penerima, atau catatan..."
         filters={statusFilter(PR_STATUS)}
-        head={[{ label: 'Payment Request & Tanggal' }, { label: 'Penerima' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Payment Voucher' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
-        minWidth={1100}
+        head={[{ label: 'Payment Request & Tanggal' }, { label: 'Penerima' }, { label: 'Jenis' }, { label: 'Jadwal bayar' }, { label: 'Status' }, { label: 'Payment Voucher' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
+        minWidth={1200}
         empty={pb.prs.length === 0 ? <EmptyState icon={Wallet} title="Belum ada Payment Request" text="Payment Request DP dibuat dari PO, pelunasan dibuat dari faktur. Approver menyetujui, Finance membayar." /> : undefined}
         rows={rows.map((p) => {
           const pvs = pb.vouchersOfPr(p.id);
@@ -327,6 +327,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
               ) : <Text fz="sm" fw={600} c="slate.9">{vendor(p.vendorId)}</Text>}
             </Table.Td>
             <Table.Td fz="sm">{p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
+            <Table.Td fz="sm" c={p.scheduledPayDate ? 'slate.9' : 'slate.5'} style={{ whiteSpace: 'nowrap' }}>{p.scheduledPayDate ? formatDate(p.scheduledPayDate) : 'Belum dicatat'}</Table.Td>
             <Table.Td>
               <Tooltip label={p.note} disabled={p.status !== 'ditolak' || !p.note} withArrow fz="xs"><span><StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} /></span></Tooltip>
             </Table.Td>

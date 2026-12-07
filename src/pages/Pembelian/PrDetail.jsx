@@ -2,17 +2,23 @@
 import { prRejectKind } from './PaymentRejected.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
-import { Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { useMemo } from 'react';
+import { Buildings, Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { useData } from '@/lib/store.jsx';
+import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import AttachmentList from './Attachments.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import { TODAY } from './data.js';
-import { advancePct, bankLine, formatDate, INV_STATUS, invStatus, invTotals, poDpAmount, poDocLabel, poTotal, PR_ACTIVE, PR_STATUS, prCancelledPo, proofFiles, pvPaid, pvStatus, PV_STATUS, rupiah, termText } from './utils.js';
+import { advancePct, bankLine, bankOf, formatDate, INV_STATUS, invStatus, invTotals, poDpAmount, poDocLabel, poTotal, PR_ACTIVE, PR_STATUS, prCancelledPo, proofFiles, pvPaid, pvStatus, PV_STATUS, rupiah, scheduleExcludesDp, termText } from './utils.js';
 import { approvalState, canCreate, isApproverTurn, prBlockedBySoD, signApproval } from './permissions.js';
 import ApprovalLog, { chainSteps, legacyLog } from './ApprovalLog.jsx';
 import { toast } from './usePb.js';
+import { SOURCE_ACCOUNTS } from './journal.js';
 
 export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
+  const data = useData();
+  const balances = useMemo(() => accountBalances(buildLedger(data), TODAY), [data]);
   const role = pb.role;
   const vendor = pb.vendorsById[pr.vendorId];
   // Satu PR bisa menerbitkan beberapa PV bila fakturnya dari vendor berbeda.
@@ -37,20 +43,30 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
       g.invoices.push(i);
       return acc;
     }, {}));
+  const invoiceAmounts = invoices.reduce((amounts, invoice) => {
+    const { total, paid, balance } = invTotals(invoice, pb.calc);
+    return {
+      total: amounts.total + total,
+      paid: amounts.paid + paid,
+      balance: amounts.balance + balance,
+    };
+  }, { total: 0, paid: 0, balance: 0 });
   const multi = payees.length > 1;
   const poList = [...new Map(invoices.map((i) => pb.posById[i.poId]).filter(Boolean).map((p) => [p.id, p])).values()];
   const count = (n, unit) => <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">{n} {unit}</Badge>;
+  const source = SOURCE_ACCOUNTS.find((x) => x.account === pr.sourceAccount || x.label === pr.source);
+  const sourceAccount = source?.account ?? pr.sourceAccount;
+  const sourceBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
+  const simulatedTransferAmount = Number(pr.simulatedTransferAmount) || 0;
+  const transferDemoNumber = simulatedTransferAmount > 0 ? 'Jurnal #2708' : null;
 
   const cells = [
-    ['Penerima', multi ? `${payees.length} penerima: ${payees.map((g) => g.vendor?.name).join(', ')}` : vendor?.name],
     ['Jenis pembayaran', isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
     ['Tanggal pengajuan', formatDate(pr.date)],
+    ['Jadwal pembayaran', pr.scheduledPayDate ? formatDate(pr.scheduledPayDate) : 'Belum dicatat'],
     poList.length > 1
       ? ['Pesanan', <Group key="po" gap={6} wrap="wrap">{poList.map((p) => <DocNumber key={p.id} onClick={() => go({ name: 'po', id: p.id })}>{p.number}</DocNumber>)}</Group>]
       : [po ? poDocLabel(po) : 'Pesanan', po ? <DocNumber onClick={() => go({ name: 'po', id: po.id })}>{po.number}</DocNumber> : '—'],
-    ['Rekening tujuan', multi
-      ? <Stack key="rek" gap={2}>{payees.map((g) => <Text key={g.vendor?.id} fz="sm" fw={700} c="slate.9">{bankLine(g.vendor)}</Text>)}</Stack>
-      : bankLine(vendor)],
     ['Tanggal bayar', pr.paidAt ? formatDate(pr.paidAt) : 'Belum dibayar'],
   ];
 
@@ -58,6 +74,12 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
     <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
       <Text fz="xs" c="slate.7">{label}</Text>
       <Text fz="xs" fw={600} ta="right" {...extra}>{value}</Text>
+    </Group>
+  );
+  const summaryAmountRow = (label, amount) => (
+    <Group justify="space-between" align="baseline" gap="xs" wrap="wrap">
+      <Text fz="sm" c="slate.7" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label}</Text>
+      <Text fz="sm" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(amount)}</Text>
     </Group>
   );
 
@@ -70,9 +92,10 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><Money size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>Payment Request</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{pr.number}</Title>
-                <CopyIcon value={pr.number} size={16} />
+                <CopyDetailLink view={{ name: 'pr', id: pr.id }} number={pr.number} />
                 <StatusPill map={PR_STATUS} status={pr.status} approval={{ doc: pr, kind: 'pr' }} />
               </Group>
               {/* Cukup tanggal pengajuannya; vendor dan pesanannya ada di kartu informasi. */}
@@ -142,7 +165,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Info} desc="Penerima, jenis, dan rekening tujuan">Informasi pembayaran</CardHead>
+                <CardHead icon={Info} desc="Jenis pembayaran, jadwal, dan pesanan">Informasi pembayaran</CardHead>
               </Box>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={1} verticalSpacing={1} bg="gray.2">
                 {cells.map(([k, v], i, all) => (
@@ -208,6 +231,85 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
               </Section>
             )}
 
+            <Section divided flush icon={Money} title="Sumber pembayaran" description="Rekening yang dipilih untuk membayar PR ini">
+              <Stack gap={0}>
+                <Box px="lg" py="md">
+                  <Text fz="xs" c="slate.6">Dibayarkan dari</Text>
+                  <Text fz="md" fw={700} c="slate.9" mt={2} style={{ overflowWrap: 'anywhere' }}>
+                    {source?.label ?? pr.source ?? vouchers[0]?.source ?? 'Belum dicatat'}
+                  </Text>
+                </Box>
+                <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="sm" c="slate.7">Saldo rekening saat ini</Text>
+                  <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    {sourceBalance === null ? 'Belum tersedia' : rupiah(sourceBalance)}
+                  </Text>
+                </Group>
+                {simulatedTransferAmount > 0 && (
+                  <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                    <Box>
+                      <Text fz="sm" c="slate.7">Pemindahan pembukuan</Text>
+                      <Text fz="xs" fw={700} c="primary.9" mt={2} style={{ textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'default' }}>
+                        {transferDemoNumber}
+                      </Text>
+                    </Box>
+                    <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      {rupiah(simulatedTransferAmount)}
+                    </Text>
+                  </Group>
+                )}
+              </Stack>
+            </Section>
+
+            <Section
+              divided
+              flush
+              icon={Buildings}
+              title="Penerima pembayaran"
+              description="Rekening tujuan untuk setiap vendor"
+              right={multi ? count(payees.length, 'vendor') : undefined}
+            >
+              <Box visibleFrom="sm">
+                <DataTable bare minWidth={480} head={[{ label: 'Vendor', w: '48%' }, { label: 'Rekening tujuan', w: '52%' }]}>
+                  {payees.map((payee, index) => {
+                    const bank = bankOf(payee.vendor);
+                    return (
+                      <Table.Tr key={payee.vendor?.id ?? index}>
+                        <Table.Td>
+                          <Text fz="sm" fw={700} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{payee.vendor?.name ?? 'Vendor tidak ditemukan'}</Text>
+                          {payee.invoices.length > 0 && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>{payee.invoices.map((invoice) => invoice.number).join(', ')}</Text>}
+                        </Table.Td>
+                        <Table.Td>
+                          <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>
+                            {bank ? [bank.bank, bank.number].filter(Boolean).join(' · ') || 'Belum dicatat' : 'Belum dicatat'}
+                          </Text>
+                          {bank?.holder && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>a.n. {bank.holder}</Text>}
+                        </Table.Td>
+                      </Table.Tr>
+                    );
+                  })}
+                </DataTable>
+              </Box>
+              <Box hiddenFrom="sm">
+                {payees.map((payee, index) => {
+                  const bank = bankOf(payee.vendor);
+                  return (
+                    <Box key={payee.vendor?.id ?? index} px="lg" py="md" style={{ borderTop: index ? '1px solid var(--mantine-color-gray-2)' : undefined }}>
+                      <Text fz="sm" fw={700} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{payee.vendor?.name ?? 'Vendor tidak ditemukan'}</Text>
+                      {payee.invoices.length > 0 && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>{payee.invoices.map((invoice) => invoice.number).join(', ')}</Text>}
+                      <Box mt="sm">
+                        <Text fz="xs" c="slate.6">Rekening tujuan</Text>
+                        <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>
+                          {bank ? [bank.bank, bank.number].filter(Boolean).join(' · ') || 'Belum dicatat' : 'Belum dicatat'}
+                        </Text>
+                        {bank?.holder && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>a.n. {bank.holder}</Text>}
+                      </Box>
+                    </Box>
+                  );
+                })}
+              </Box>
+            </Section>
+
             {/* Perintah bayar yang terbit dari PR ini: satu per vendor, masing-masing dengan
                 rekening sumber, status transfer, dan nominalnya. */}
             <Section
@@ -255,41 +357,49 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Calculator} desc="Nilai yang diajukan ke penerima">Ringkasan</CardHead>
+                <CardHead icon={Calculator} desc="Nominal PR dan posisi tagihan">Ringkasan pembayaran</CardHead>
               </Box>
-              <Stack gap={6} p="lg">
-                {lineRow('Jenis', isDp ? 'Di muka' : 'Pelunasan')}
-                {lineRow('Status', PR_STATUS[pr.status]?.label ?? pr.status)}
-                {multi && lineRow('Transfer', `${payees.length} transfer · ${payees.length} PV`)}
-                {!multi && lineRow('Rekening tujuan', bankLine(vendor))}
-              </Stack>
-              {/* Lebih dari satu vendor: satu blok per transfer, berisi rekening dan nominalnya. */}
-              {multi && (
-                <Stack gap={0} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
-                  {payees.map((g, idx) => (
-                    <Box key={g.vendor?.id ?? idx} px="lg" py="sm" style={{ borderTop: idx ? '1px solid var(--mantine-color-gray-2)' : undefined }}>
-                      <Group justify="space-between" wrap="nowrap" gap="md" align="flex-start">
-                        <Text fz="xs" fw={700} c="slate.9">{g.vendor?.name ?? '—'}</Text>
-                        <Text fz="xs" fw={700} c="slate.9" style={{ whiteSpace: 'nowrap' }}>{rupiah(g.amount)}</Text>
-                      </Group>
-                      <Text fz={11} c="slate.6">{bankLine(g.vendor)}</Text>
-                      <Text fz={11} c="slate.5">{g.invoices.map((i) => i.number).join(', ')}</Text>
-                    </Box>
-                  ))}
-                </Stack>
-              )}
-              <Group
-                justify="space-between"
-                px="lg"
-                py="md"
-                bg={pr.status === 'dibayar' ? 'green.0' : 'primary.0'}
-                style={{ borderTop: '1px solid var(--mantine-color-gray-2)', borderRadius: '0 0 var(--mantine-radius-lg) var(--mantine-radius-lg)' }}
-              >
-                <Text fz="sm" fw={600} c={pr.status === 'dibayar' ? 'green.9' : 'primary.9'}>
-                  {pr.status === 'dibayar' ? 'Dibayar' : 'Nominal diajukan'}
+              <Box px="lg" py="lg">
+                <Text fz="xs" c="slate.7">{pr.status === 'dibayar' ? 'Dibayar lewat PR ini' : 'Diajukan lewat PR ini'}</Text>
+                <Text fz={24} fw={700} c="slate.9" lh={1.2} mt={4} style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+                  {rupiah(pr.amount)}
                 </Text>
-                <Text fz="lg" fw={700} c={pr.status === 'dibayar' ? 'green.9' : 'primary.9'}>{rupiah(pr.amount)}</Text>
-              </Group>
+                <Text fz="xs" c="slate.6" mt="xs">
+                  {isDp ? (po ? `Uang muka ${advancePct(po.term)}% dari ${poDocLabel(po)}` : 'Uang muka') : `${invoices.length} faktur · ${payees.length} vendor`}
+                </Text>
+              </Box>
+              {isDp ? (
+                <Box px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="xs" fw={700} c="slate.8" mb="sm">Dasar uang muka</Text>
+                  {po ? (
+                    <Stack gap="xs">
+                      {summaryAmountRow('Nilai pesanan', poTotal(po) + (scheduleExcludesDp(po.term) ? poDpAmount(po) : 0))}
+                      {summaryAmountRow(`Uang muka ${advancePct(po.term)}%`, poDpAmount(po))}
+                    </Stack>
+                  ) : <Text fz="sm" c="slate.6">Pesanan asal tidak ditemukan.</Text>}
+                </Box>
+              ) : (
+                <Box px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="xs" fw={700} c="slate.8" mb="sm">Posisi faktur saat ini</Text>
+                  {invoices.length > 0 ? (
+                    <Stack gap="xs">
+                      {summaryAmountRow('Nilai faktur terpilih', invoiceAmounts.total)}
+                      {summaryAmountRow('Sudah dibayar', invoiceAmounts.paid)}
+                      {summaryAmountRow('Sisa hutang', invoiceAmounts.balance)}
+                    </Stack>
+                  ) : <Text fz="sm" c="slate.6">Belum ada faktur yang ditunjuk.</Text>}
+                </Box>
+              )}
+              {multi && (
+                <Box px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="xs" fw={700} c="slate.8" mb="sm">Alokasi per vendor</Text>
+                  <Stack gap="xs">
+                    {payees.map((payee, index) => (
+                      <Box key={payee.vendor?.id ?? index}>{summaryAmountRow(payee.vendor?.name ?? 'Vendor tidak ditemukan', payee.amount)}</Box>
+                    ))}
+                  </Stack>
+                </Box>
+              )}
             </Card>
             <ApprovalLog
               steps={chainSteps(pr, 'pr', { settled: pr.status !== 'diajukan' && pr.status !== 'ditolak', rejected: pr.status === 'ditolak' })}

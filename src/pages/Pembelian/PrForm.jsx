@@ -25,7 +25,9 @@ import {
   ThemeIcon,
   Tooltip,
 } from '@mantine/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useData } from '@/lib/store.jsx';
+import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { logEntry } from './permissions.js';
 import {
   ArrowLeft,
@@ -39,6 +41,7 @@ import {
   Warning,
 } from '@/components/Icon.jsx';
 import NumberField from '@/components/NumberField.jsx';
+import DateField from '@/components/DateField.jsx';
 import {
   BackLink,
   blockedProps,
@@ -48,6 +51,8 @@ import {
   StatusPill,
 } from './components.jsx';
 import { FileField } from './Dialogs.jsx';
+import { adminFeeForVoucher } from './expenses.js';
+import { SOURCE_ACCOUNTS } from './journal.js';
 import { personLabel, TODAY } from './data.js';
 import {
   isDpInvoice,
@@ -86,7 +91,7 @@ const renderPayeeOption = ({ option }) => (
 const STEPS = [
   { value: 'source', label: 'Sumber Pembayaran', description: 'Pilih penerima, lalu fakturnya', icon: ClipboardText },
   { value: 'amount', label: 'Nominal', description: 'Alokasi per faktur dan totalnya', icon: Wallet },
-  { value: 'submit', label: 'Data Pengajuan', description: 'Berkas, catatan, rekening tujuan', icon: Invoice },
+  { value: 'submit', label: 'Data Pengajuan', description: 'Jadwal, rekening sumber, dan berkas', icon: Invoice },
 ];
 
 const th = {
@@ -187,7 +192,43 @@ function TotalsBand({ rows, totalLabel, total }) {
   );
 }
 
+function FundingTotalsBand({ total, sourceLabel, balance, movedAmount, adminFee }) {
+  return (
+    <Box px="lg" py="md" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}>
+      <Box ml="auto" w={{ base: '100%', sm: 500 }}>
+        <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+          <Text fz="sm" fw={700} c="primary.9">Total diajukan untuk vendor</Text>
+          <Text fz={20} fw={700} c="primary.9" lh={1.2} style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(total)}</Text>
+        </Group>
+        <Divider my="sm" color="gray.3" />
+        <Group justify="space-between" gap="sm" py={3} wrap="wrap">
+          <Text fz="xs" c="slate.7">Dibayarkan dari</Text>
+          <Text fz="xs" fw={600} c="slate.9" ta="right" style={{ overflowWrap: 'anywhere' }}>{sourceLabel || 'Belum dipilih'}</Text>
+        </Group>
+        <Group justify="space-between" gap="sm" py={3} wrap="wrap">
+          <Text fz="xs" c="slate.7">Saldo rekening saat ini</Text>
+          <Text fz="xs" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{balance === null ? 'Belum tersedia' : rupiah(balance)}</Text>
+        </Group>
+        {adminFee > 0 && (
+          <Group justify="space-between" gap="sm" py={3} wrap="wrap">
+            <Text fz="xs" c="slate.7">Biaya admin bank</Text>
+            <Text fz="xs" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(adminFee)}</Text>
+          </Group>
+        )}
+        {movedAmount > 0 && (
+          <Group justify="space-between" gap="sm" py={3} wrap="wrap">
+            <Text fz="xs" fw={700} c="slate.9">Pemindahan pembukuan</Text>
+            <Text fz="xs" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(movedAmount)}</Text>
+          </Group>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
 export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null, onBack, onSaved }) {
+  const data = useData();
+  const balances = useMemo(() => accountBalances(buildLedger(data), TODAY), [data]);
   // Faktur yang masih punya sisa hutang belum dialokasikan ke PR mana pun.
   const openInvoices = pb.invoices.filter((i) => invTotals(i, pb.calc).free > 0);
   const readyInvoices = openInvoices.filter((i) => !isDpInvoice(i));
@@ -217,6 +258,9 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const [dpInput, setDpInput] = useState(null);
   const [ref, setRef] = useState('');
   const [note, setNote] = useState('');
+  const [scheduledPayDate, setScheduledPayDate] = useState('');
+  const [sourceAccount, setSourceAccount] = useState(null);
+  const [demoTransfer, setDemoTransfer] = useState({ account: null, amount: 0 });
 
   const isDp = mode === 'dp';
   const ready = isDp ? readyDps : readyInvoices;
@@ -251,6 +295,29 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const dpBase = dpInv ? invTotals(dpInv, pb.calc).free : 0;
   const dpAmount = dpInput ?? dpBase;
   const amount = isDp ? dpAmount : invs.reduce((n, i) => n + allocOf(i), 0);
+  const previewPrId = 'preview-pr';
+  const previewPb = {
+    ...pb,
+    prsById: {
+      ...pb.prsById,
+      [previewPrId]: {
+        invoiceIds: invs.map((i) => i.id),
+        alloc: Object.fromEntries(invs.map((i) => [i.id, allocOf(i)])),
+        amount,
+      },
+    },
+  };
+  const adminFeeEstimate = isDp ? 0 : vendorIds.reduce((sum, vid) => sum + adminFeeForVoucher({ id: 'preview-voucher', prIds: [previewPrId], vendorId: vid }, previewPb), 0);
+  const cashNeeded = amount + adminFeeEstimate;
+  const ledgerBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
+  const movedAmount = demoTransfer.account === sourceAccount ? demoTransfer.amount : 0;
+  const balance = ledgerBalance === null ? null : ledgerBalance + movedAmount;
+  const shortfall = balance === null ? 0 : Math.max(0, Math.round((cashNeeded - balance) * 100) / 100);
+  const sourceLabel = SOURCE_ACCOUNTS.find((x) => x.account === sourceAccount)?.label;
+  const simulateTransfer = () => {
+    if (!sourceAccount || shortfall <= 0) return;
+    setDemoTransfer({ account: sourceAccount, amount: movedAmount + shortfall });
+  };
   // Nominal DP yang diubah manual ditandai supaya tidak lewat tanpa disadari.
   const offBase = isDp && dpAmount !== dpBase;
 
@@ -278,6 +345,9 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
       over: (isDp ? dpAmount > dpBase : invs.some((i) => allocOf(i) > totals[i.id].free)) && 'Nominal melebihi sisa hutang faktur',
     },
     submit: {
+      scheduledPayDate: !scheduledPayDate ? 'Isi jadwal pembayaran' : scheduledPayDate < TODAY && 'Jadwal pembayaran tidak boleh sebelum hari ini',
+      sourceAccount: !sourceAccount && 'Pilih rekening yang akan dipakai membayar',
+      funds: sourceAccount && shortfall > 0 && `Saldo rekening kurang ${rupiah(shortfall)}. Catat transfer dana sebelum mengajukan PR.`,
       ref: false,
     },
   };
@@ -313,6 +383,10 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
       alloc: isDp ? { [dpInv.id]: dpAmount } : Object.fromEntries(invs.map((i) => [i.id, allocOf(i)])),
       amount,
       date: TODAY,
+      scheduledPayDate,
+      sourceAccount,
+      source: SOURCE_ACCOUNTS.find((x) => x.account === sourceAccount)?.label,
+      simulatedTransferAmount: movedAmount,
       status: 'diajukan',
       // Dicatat untuk pemisahan tugas: pembuat PR tidak boleh menyetujui PR-nya sendiri.
       createdBy: personLabel(pb.role),
@@ -648,6 +722,60 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
 
           {step.value === 'submit' && (
             <Stack gap="md">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                <DateField
+                  label="Jadwal pembayaran"
+                  description="Tanggal rencana transfer setelah PR disetujui."
+                  withAsterisk
+                  size="sm"
+                  radius="md"
+                  min={TODAY}
+                  value={scheduledPayDate}
+                  error={errors.scheduledPayDate}
+                  onChange={(e) => setScheduledPayDate(e.currentTarget.value)}
+                />
+                <Select
+                  label="Dibayarkan dari"
+                  description="Rekening sumber ini otomatis dibawa ke Payment Voucher."
+                  withAsterisk
+                  size="sm"
+                  radius="md"
+                  placeholder="Pilih rekening sumber"
+                  data={SOURCE_ACCOUNTS.map((x) => ({ value: x.account, label: x.label }))}
+                  value={sourceAccount}
+                  error={errors.sourceAccount}
+                  onChange={setSourceAccount}
+                />
+              </SimpleGrid>
+              {sourceAccount && (
+                <Stack gap="sm">
+                  <Box p="md" bg="slate.0" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' }}>
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                      <Box>
+                        <Text fz="xs" c="slate.6">{movedAmount > 0 ? 'Saldo rekening setelah simulasi' : 'Saldo rekening saat ini'}</Text>
+                        <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(balance)}</Text>
+                      </Box>
+                      <Box>
+                        <Text fz="xs" c="slate.6">Dana untuk PR ini{adminFeeEstimate > 0 ? ' termasuk biaya admin' : ''}</Text>
+                        <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(cashNeeded)}</Text>
+                        {adminFeeEstimate > 0 && <Text fz="xs" c="slate.6">Termasuk biaya admin bank {rupiah(adminFeeEstimate)}</Text>}
+                      </Box>
+                    </SimpleGrid>
+                    <Text fz="xs" c="slate.6" mt="xs">Saldo buku besar per {formatDate(TODAY)}: {rupiah(ledgerBalance)}. Kas berkurang saat pembayaran PV dicatat.</Text>
+                  </Box>
+                  {shortfall > 0 && (
+                    <Callout tone="warn" title="Saldo rekening belum cukup">
+                      <Text fz="xs" mt={4}>Kurang <strong>{rupiah(shortfall)}</strong> di {sourceLabel}. Klik tombol untuk melihat contoh setelah dana dipindahkan.</Text>
+                      <Button size="xs" variant="default" mt="sm" onClick={simulateTransfer}>Catat transfer dana</Button>
+                    </Callout>
+                  )}
+                  {movedAmount > 0 && (
+                    <Callout title="Simulasi pemindahan pembukuan">
+                      Tampilan rekening bertambah {rupiah(movedAmount)}. Ini contoh di form PR; saldo buku besar dan jurnal belum berubah.
+                    </Callout>
+                  )}
+                </Stack>
+              )}
               {/* Satu strip per vendor, lengkap dengan subtotalnya: PR boleh mencakup beberapa
                   vendor, tapi transfernya tetap per vendor — satu PV per vendor nanti. */}
               {vendors.map((v) => (
@@ -690,7 +818,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
         </Box>
 
         {/* Angka baru ada artinya setelah dokumennya dipilih. */}
-        {step.value !== 'source' && (
+        {step.value === 'amount' && (
           <TotalsBand
             rows={isDp
               ? [{ label: 'Nilai pesanan', value: rupiah(poTotal(po)) }, { label: `Sisa hutang ${dpInv?.number ?? ''}`, value: rupiah(dpBase) }]
@@ -700,6 +828,15 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
               ]}
             totalLabel="Total diajukan"
             total={amount}
+          />
+        )}
+        {step.value === 'submit' && (
+          <FundingTotalsBand
+            total={amount}
+            sourceLabel={sourceLabel}
+            balance={ledgerBalance}
+            movedAmount={movedAmount}
+            adminFee={adminFeeEstimate}
           />
         )}
 

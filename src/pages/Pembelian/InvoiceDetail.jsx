@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { ArrowCounterClockwise, Briefcase, Calculator, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import AttachmentList from './Attachments.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import JournalCard from './JournalCard.jsx';
 import { invoiceJournal } from './journal.js';
@@ -139,9 +139,10 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><Receipt size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>{release ? 'Pelepasan Retensi' : isDpInvoice(inv) ? 'Faktur Uang Muka' : 'Faktur Pembelian'}</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{inv.number}</Title>
-                <CopyIcon value={inv.number} size={16} />
+                <CopyDetailLink view={{ name: 'invoice', id: inv.id }} number={inv.number} />
                 {/* Status sudah berbunyi "Jatuh tempo" sendiri; badge kedua cuma mengulang. */}
                 <StatusPill map={INV_STATUS} status={status} />
                 {release && <Badge size="sm" radius="sm" variant="light" color="violet" tt="none" fw={700}>Pelepasan retensi</Badge>}

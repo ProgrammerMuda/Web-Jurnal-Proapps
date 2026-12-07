@@ -2,7 +2,7 @@
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
 import { ArrowCounterClockwise, Check, DownloadSimple, Info, Package, Paperclip, Receipt, Truck, X } from '@/components/Icon.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, RoleChip, Section } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section } from './components.jsx';
 import { approvalState, canCreate, hidesPrices, isApproverTurn, receiptDoc } from './permissions.js';
 import { useApproveReceipt } from './Dialogs.jsx';
 import { landedUnitCost } from './landedCost.js';
@@ -78,9 +78,10 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><Truck size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>{isJasa ? 'Penerimaan Jasa (BAPP)' : 'Penerimaan Barang (FPB)'}</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{r.number}</Title>
-                <CopyIcon value={r.number} size={16} />
+                <CopyDetailLink view={{ name: 'receipt', id: r.id }} number={r.number} />
                 <StatusPill map={RECEIPT_STATUS} status={receiptStatus(r, pb.invoices)} approval={{ doc: r, kind }} />
               </Group>
               <Text fz="sm" c="slate.6">{formatDate(r.date)}</Text>

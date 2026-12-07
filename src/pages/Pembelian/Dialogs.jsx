@@ -1335,12 +1335,15 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       .map((id) => pb.invoicesById[id])
       .filter((i) => i?.vendorId === vid)
       .reduce((n, i) => n + (pr.alloc?.[i.id] ?? 0), 0));
+  const prSource = SOURCE_ACCOUNTS.find((x) => x.account === pr.sourceAccount || x.label === pr.source);
   const [date, setDate] = useState(TODAY);
-  const [source, setSource] = useState(SOURCE_ACCOUNTS[0].label);
+  const [legacySource, setLegacySource] = useState(null);
+  const source = prSource?.label ?? legacySource;
   const [note, setNote] = useState('');
   const [sub, setSub] = useState(false);
   const err = {
     date: (!date && 'Tanggal PV wajib diisi') || (date > TODAY && 'Tidak boleh setelah hari ini'),
+    source: !source && 'Pilih rekening sumber untuk Payment Request lama ini',
     bank: vendors.some((v) => !bankOf(v)?.number) && `Rekening ${vendors.filter((v) => !bankOf(v)?.number).map((v) => v.name).join(', ')} belum diisi di data kontak`,
   };
   const invalid = Object.values(err).some(Boolean);
@@ -1356,9 +1359,10 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
         prIds: [pr.id],
         vendorId: v.id,
         date,
+        scheduledPayDate: pr.scheduledPayDate || null,
         amount: bagian(v.id),
         source,
-        sourceAccount: SOURCE_ACCOUNTS.find((x) => x.label === source)?.account,
+        sourceAccount: prSource?.account ?? SOURCE_ACCOUNTS.find((x) => x.label === source)?.account,
         note,
         status: 'draf',
         issuedBy: personLabel(pb.role),
@@ -1386,7 +1390,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       size={620}
       icon={CurrencyCircleDollar}
       title={vendors.length > 1 ? `Terbitkan ${vendors.length} Payment Voucher` : 'Terbitkan Payment Voucher'}
-      subtitle={`${pr.number} · ${vendors.map((v) => v.name).join(', ')}`}
+      subtitle={vendors.length > 1 ? `${pr.number} · ${vendors.length} penerima` : `${pr.number} · ${vendors[0]?.name ?? 'Penerima belum ditemukan'}`}
       footer={
         <>
           <Cancel onClick={onClose} />
@@ -1394,44 +1398,58 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
         </>
       }
     >
-      <Group
-        justify="space-between"
-        px="md"
-        py="sm"
-        bg="primary.0"
-        style={{ border: '1px solid var(--mantine-color-primary-1)', borderRadius: 'var(--mantine-radius-md)' }}
-      >
-        <Box>
-          <Text fz={11} fw={600} c="primary.9">Nominal diperintahkan</Text>
-          <Text fz={11} c="slate.6">{pr.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
-        </Box>
-        <Text fz={22} fw={700} c="primary.9">{rupiah(pr.amount)}</Text>
-      </Group>
+      <Box style={tableFrame}>
+        <Group justify="space-between" align="center" gap="sm" wrap="wrap" px="md" py="md">
+          <Box>
+            <Text fz="xs" c="slate.6">Total perintah bayar</Text>
+            <Text fz="xs" c="slate.7">{pr.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
+          </Box>
+          <Text fz={22} fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{rupiah(pr.amount)}</Text>
+        </Group>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={1} bg="gray.2" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <Box px="md" py="sm" bg="slate.0">
+            <Text fz="xs" c="slate.6">Dibayarkan dari</Text>
+            <Text fz="sm" fw={700} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{source ?? 'Belum ditentukan'}</Text>
+            <Text fz="xs" c="slate.6">
+              {prSource ? `Mengikuti ${pr.number}.` : 'PR lama belum mencatat rekening sumber.'}
+            </Text>
+          </Box>
+          <Box px="md" py="sm" bg="slate.0">
+            <Text fz="xs" c="slate.6">Jadwal pembayaran</Text>
+            <Text fz="sm" fw={700} c="slate.9">
+              {pr.scheduledPayDate ? formatDate(pr.scheduledPayDate) : 'Belum dicatat'}
+            </Text>
+          </Box>
+        </SimpleGrid>
+      </Box>
 
       {vendors.map((v) => (
-        <PayeeStrip key={v.id} vendor={v} subtotalLabel={vendors.length > 1 ? 'PV untuk penerima ini' : 'Nilai PV'} subtotal={bagian(v.id)} />
+        <PayeeStrip key={v.id} vendor={v} subtotalLabel="PV untuk penerima ini" subtotal={vendors.length > 1 ? bagian(v.id) : null} />
       ))}
 
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <Box maw={280}>
         <DateField label="Tanggal PV" withAsterisk size="sm" radius="md" max={TODAY} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
+      </Box>
+      {!prSource && (
         <Select
-          label="Dibayar dari"
-          description={`Dijurnal ke ${accountLabel(SOURCE_ACCOUNTS.find((x) => x.label === source)?.account)}`}
+          label="Rekening sumber PR lama"
+          description="Pilih rekening agar PV lama dapat diterbitkan dan dijurnal ke akun yang benar."
+          withAsterisk
           size="sm"
           radius="md"
+          placeholder="Pilih rekening sumber"
           data={SOURCE_ACCOUNTS.map((x) => x.label)}
-          value={source}
-          onChange={(v) => setSource(v ?? SOURCE_ACCOUNTS[0].label)}
-          allowDeselect={false}
+          value={legacySource}
+          error={sub && err.source}
+          onChange={setLegacySource}
         />
-      </SimpleGrid>
+      )}
 
       <Textarea label="Catatan" placeholder="Opsional. Contoh: dibayar setelah konfirmasi vendor." size="sm" radius="md" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
 
-      {sub && err.bank && <Text fz="xs" c="red.7">{err.bank}</Text>}
+      {err.bank && <Callout tone="stop">{err.bank}</Callout>}
       <Callout>
-        PV ini baru perintah bayar — kas belum berkurang. Uang keluar dicatat terpisah pada PV-nya,
-        dan jurnal kas keluarnya terposting saat itu juga.
+        PV ini adalah perintah bayar. Saldo kas baru berkurang setelah pembayaran dicatat di PV.
       </Callout>
     </FormModal>
   );

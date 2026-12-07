@@ -1,23 +1,34 @@
 // Detail Payment Voucher (PV / Bukti Kas Keluar): bukti kas benar-benar keluar, dasar jurnal kas keluar.
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
-import { CurrencyCircleDollar, Info, Money, Paperclip, Receipt } from '@/components/Icon.jsx';
+import { useMemo } from 'react';
+import { Buildings, CurrencyCircleDollar, Info, Money, Paperclip, Receipt } from '@/components/Icon.jsx';
+import { useData } from '@/lib/store.jsx';
+import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import AttachmentList from './Attachments.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, Section } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, Section } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
-import { bankLine, formatDate, poRetention, poStatus, PR_STATUS, proofFiles, PV_STATUS, prCancelledPo, pvPaid, pvStatus, retentionDocName, rupiah } from './utils.js';
-import { voucherJournal } from './journal.js';
+import { bankOf, formatDate, poRetention, poStatus, PR_STATUS, proofFiles, PV_STATUS, prCancelledPo, pvPaid, pvStatus, retentionDocName, rupiah } from './utils.js';
+import { SOURCE_ACCOUNTS, voucherJournal } from './journal.js';
 import JournalCard from './JournalCard.jsx';
 import { canCreate } from './permissions.js';
 import { TODAY } from './data.js';
 import { StatusPill } from './components.jsx';
 
 export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }) {
+  const data = useData();
+  const balances = useMemo(() => accountBalances(buildLedger(data), TODAY), [data]);
   const role = pb.role;
   const st = pvStatus(v);
   const paid = pvPaid(v);
   const jurnal = voucherJournal(v, pb);
   const vendor = pb.vendorsById[v.vendorId];
+  const bank = bankOf(vendor);
+  const source = SOURCE_ACCOUNTS.find((account) => account.account === v.sourceAccount || account.label === v.source);
+  const sourceAccount = source?.account ?? v.sourceAccount;
+  const sourceBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
   const prs = (v.prIds ?? []).map((id) => pb.prsById[id]).filter(Boolean);
+  const variedSchedule = prs.length > 1 && new Set(prs.map((p) => p.scheduledPayDate || '')).size > 1;
+  const scheduledPayDate = v.scheduledPayDate || (!variedSchedule ? prs[0]?.scheduledPayDate : null);
   // PV atas pesanan yang dibatalkan tidak boleh dibayar (lihat prCancelledPo).
   const stopped = !paid && prs.some((p) => prCancelledPo(p, pb.calc));
   const proofs = proofFiles(v);
@@ -30,14 +41,10 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
   const count = (n, unit) => <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">{n} {unit}</Badge>;
 
   const cells = [
-    ['Dibayarkan kepada', vendor?.name],
-    ['Rekening tujuan', bankLine(vendor)],
-    ['Dibayar dari', v.source || '—'],
-    ...(v.adminFee > 0 ? [['Biaya admin bank', rupiah(v.adminFee)], ['Total keluar dari rekening', rupiah(v.amount + v.adminFee)]] : []),
     ['Tanggal PV', formatDate(v.date)],
-    ['Tanggal bayar', v.paidAt ? formatDate(v.paidAt) : 'Belum dibayar'],
-    ['No. referensi transfer', v.payRef || '—'],
-    ['Dibayar oleh', v.paidBy || '—'],
+    ['Jadwal pembayaran', scheduledPayDate ? formatDate(scheduledPayDate) : variedSchedule ? 'Lihat jadwal per PR' : 'Belum dicatat'],
+    ['Pembayaran', paid ? (v.paidAt ? formatDate(v.paidAt) : 'Tanggal belum dicatat') : 'Belum dibayar', paid ? (v.paidBy ? `Dibayar oleh ${v.paidBy}` : 'Petugas belum dicatat') : null],
+    ['No. referensi transfer', v.payRef || 'Belum dicatat'],
   ];
 
   return (
@@ -49,12 +56,13 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><CurrencyCircleDollar size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>Payment Voucher</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{v.number}</Title>
-                <CopyIcon value={v.number} size={16} />
+                <CopyDetailLink view={{ name: 'voucher', id: v.id }} number={v.number} />
                 <StatusPill map={PV_STATUS} status={st} />
               </Group>
-              {/* Cukup tanggal PV-nya; vendor dan PR-nya ada di kartu informasi dan tabel di bawah. */}
+              {/* Cukup tanggal PV-nya; penerima dan PR-nya ada di kartu terpisah di bawah. */}
               <Text fz="sm" c="slate.6">{formatDate(v.date)}</Text>
             </Box>
           </Group>
@@ -81,10 +89,10 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Info} desc="Sumber dana, tujuan, dan referensi transfer">Informasi pembayaran</CardHead>
+                <CardHead icon={Info} desc="Tanggal PV, jadwal, dan rincian transfer">Informasi pembayaran</CardHead>
               </Box>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={1} verticalSpacing={1} bg="gray.2">
-                {cells.map(([k, val], i, all) => (
+                {cells.map(([k, val, sub], i, all) => (
                   <Box
                     key={k}
                     px="lg"
@@ -99,6 +107,7 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
                   >
                     <Text fz={11} fw={600} c="slate.6">{k}</Text>
                     <Text fz="sm" fw={700} c="slate.9" lh={1.35} component="div" style={{ overflowWrap: 'anywhere' }}>{val}</Text>
+                    {sub && <Text fz="xs" c="slate.6" mt={2} style={{ overflowWrap: 'anywhere' }}>{sub}</Text>}
                   </Box>
                 ))}
               </SimpleGrid>
@@ -114,17 +123,79 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
               {prs.length === 0 ? (
                 <Text fz="xs" c="slate.6" p="lg">Tidak ada Payment Request yang ditautkan.</Text>
               ) : (
-                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }]} minWidth={560}>
+                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Jenis' }, ...(variedSchedule ? [{ label: 'Jadwal pembayaran' }] : []), { label: 'Status' }, { label: 'Nominal', align: 'right' }]} minWidth={variedSchedule ? 680 : 560}>
                   {prs.map((p) => (
                     <Table.Tr key={p.id}>
                       <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: p.id })}>{p.number}</DocNumber></Table.Td>
                       <Table.Td fz="sm">{p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
+                      {variedSchedule && <Table.Td fz="sm" style={{ whiteSpace: 'nowrap' }}>{p.scheduledPayDate ? formatDate(p.scheduledPayDate) : 'Belum dicatat'}</Table.Td>}
                       <Table.Td><StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} /></Table.Td>
                       <Table.Td ta="right" fz="sm" fw={700}>{rupiah(p.amount)}</Table.Td>
                     </Table.Tr>
                   ))}
                 </DataTable>
               )}
+            </Section>
+
+            <Section divided flush icon={Money} title="Sumber pembayaran" description="Rekening yang digunakan untuk PV ini">
+              <Stack gap={0}>
+                <Box px="lg" py="md">
+                  <Text fz="xs" c="slate.6">Dibayarkan dari</Text>
+                  <Text fz="md" fw={700} c="slate.9" mt={2} style={{ overflowWrap: 'anywhere' }}>
+                    {source?.label ?? v.source ?? 'Belum dicatat'}
+                  </Text>
+                </Box>
+                <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="sm" c="slate.7">Saldo rekening saat ini</Text>
+                  <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    {sourceBalance === null ? 'Belum tersedia' : rupiah(sourceBalance)}
+                  </Text>
+                </Group>
+                <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                  <Text fz="sm" c="slate.7">Nominal PV</Text>
+                  <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(v.amount)}</Text>
+                </Group>
+                {v.adminFee > 0 && (
+                  <>
+                    <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                      <Text fz="sm" c="slate.7">Biaya admin bank</Text>
+                      <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(v.adminFee)}</Text>
+                    </Group>
+                    <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                      <Text fz="sm" fw={700} c="slate.9">{paid ? 'Total keluar dari rekening' : 'Total saat dibayar'}</Text>
+                      <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(v.amount + v.adminFee)}</Text>
+                    </Group>
+                  </>
+                )}
+              </Stack>
+            </Section>
+
+            <Section divided flush icon={Buildings} title="Penerima pembayaran" description="Vendor dan rekening tujuan PV ini">
+              <Box visibleFrom="sm">
+                <DataTable bare minWidth={480} head={[{ label: 'Vendor', w: '48%' }, { label: 'Rekening tujuan', w: '52%' }]}>
+                  <Table.Tr>
+                    <Table.Td>
+                      <Text fz="sm" fw={700} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{vendor?.name ?? 'Vendor tidak ditemukan'}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>
+                        {bank ? [bank.bank, bank.number].filter(Boolean).join(' · ') || 'Belum dicatat' : 'Belum dicatat'}
+                      </Text>
+                      {bank?.holder && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>a.n. {bank.holder}</Text>}
+                    </Table.Td>
+                  </Table.Tr>
+                </DataTable>
+              </Box>
+              <Box hiddenFrom="sm" px="lg" py="md">
+                <Text fz="sm" fw={700} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{vendor?.name ?? 'Vendor tidak ditemukan'}</Text>
+                <Box mt="sm">
+                  <Text fz="xs" c="slate.6">Rekening tujuan</Text>
+                  <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>
+                    {bank ? [bank.bank, bank.number].filter(Boolean).join(' · ') || 'Belum dicatat' : 'Belum dicatat'}
+                  </Text>
+                  {bank?.holder && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>a.n. {bank.holder}</Text>}
+                </Box>
+              </Box>
             </Section>
 
             {proofs.length > 0 && (

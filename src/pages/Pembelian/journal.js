@@ -67,6 +67,7 @@ export const SOURCE_ACCOUNTS = [
   { label: 'BCA 288-123-9001 · Kas Operasional', account: '1-10004' },
   { label: 'Mandiri 101-00-5577 · Kas Proyek', account: '1-10003' },
   { label: 'Kas kecil', account: '1-10001' },
+  { label: 'Bank Uji QA', account: '1-10135' },
 ];
 // PV lama hanya menyimpan label rekeningnya; cocokkan dari situ, kalau tidak dikenal pakai induk.
 export const sourceAccountOf = (v) => v?.sourceAccount ?? SOURCE_ACCOUNTS.find((x) => x.label === v?.source)?.account ?? AKUN.kas;

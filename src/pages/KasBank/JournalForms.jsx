@@ -164,28 +164,28 @@ const CASH_MODE = {
   transfer: { title: 'Transfer dana', icon: ArrowsLeftRight, account: 'Dari rekening', save: 'Simpan transfer' },
 };
 
-export function CashTxModal({ mode, opened, onClose, defaultAccount = null }) {
+export function CashTxModal({ mode, opened, onClose, defaultAccount = null, defaultTarget = null, defaultAmount = 0, strictBalance = false, onSaved }) {
   const { journals, addJournal } = useData();
   const balances = useBalances();
   const cfg = CASH_MODE[mode];
   const [account, setAccount] = useState(defaultAccount);
-  const [target, setTarget] = useState(null);
+  const [target, setTarget] = useState(defaultTarget);
   const [date, setDate] = useState(TODAY);
   const [party, setParty] = useState('');
-  const [amount, setAmount] = useState(0);
+  const [amount, setAmount] = useState(defaultAmount);
   const [memo, setMemo] = useState('');
   const [tried, setTried] = useState(false);
 
   const saldo = (code) => (code ? `Saldo ${rupiah(balances[code] ?? 0)}` : undefined);
   const outgoing = mode !== 'terima';
+  const over = outgoing && account && amount > (balances[account] ?? 0);
   const errors = {
     account: !account && 'Pilih rekening.',
     target: !target && (mode === 'transfer' ? 'Pilih rekening tujuan.' : 'Pilih akun.') || (mode === 'transfer' && target === account && 'Rekening tujuan harus berbeda.'),
     date: !date && 'Isi tanggal.',
-    amount: !(amount > 0) && 'Isi jumlah lebih dari nol.',
+    amount: !(amount > 0) ? 'Isi jumlah lebih dari nol.' : strictBalance && over ? 'Jumlah melebihi saldo rekening asal.' : null,
   };
   const err = (k) => (tried ? errors[k] || null : null);
-  const over = outgoing && account && amount > (balances[account] ?? 0);
 
   const submit = () => {
     setTried(true);
@@ -207,6 +207,7 @@ export function CashTxModal({ mode, opened, onClose, defaultAccount = null }) {
     };
     addJournal(j);
     saved(j);
+    onSaved?.(j);
     onClose();
   };
 
@@ -249,7 +250,7 @@ export function CashTxModal({ mode, opened, onClose, defaultAccount = null }) {
         prefix="Rp "
         value={amount || ''}
         onChange={(v) => setAmount(Number(v) || 0)}
-        description={over ? 'Melebihi saldo rekening; rekening akan minus (cerukan).' : undefined}
+        description={over ? strictBalance ? 'Pilih rekening asal lain atau kurangi jumlah transfer.' : 'Melebihi saldo rekening; rekening akan minus (cerukan).' : undefined}
         error={err('amount')}
       />
       <Textarea label="Keterangan" radius="md" autosize minRows={2} value={memo} onChange={(e) => setMemo(e.currentTarget.value)} />

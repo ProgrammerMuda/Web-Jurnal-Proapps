@@ -7,7 +7,7 @@ import { ArrowCounterClockwise, Calculator, Check, DotsThreeVertical, Info, Mone
 import { useData } from '@/lib/store.jsx';
 import AttachmentList from './Attachments.jsx';
 import ApprovalLog from './ApprovalLog.jsx';
-import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, FormModal, RoleChip, Section, StatusPill } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, FormModal, RoleChip, Section, StatusPill } from './components.jsx';
 import { personLabel, personName, TODAY } from './data.js';
 import { ReasonModal } from './Dialogs.jsx';
 import {
@@ -264,9 +264,10 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><Receipt size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>Biaya</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{exp.number}</Title>
-                <CopyIcon value={exp.number} size={16} />
+                <CopyDetailLink view={{ name: 'expense', id: exp.id }} number={exp.number} />
                 <StatusPill map={EXPENSE_STATUS} status={status} />
                 {exp.paidDirect && <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">Sudah dibayar perusahaan</Badge>}
               </Group>

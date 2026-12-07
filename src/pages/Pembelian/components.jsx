@@ -20,13 +20,38 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { Fragment, useState } from 'react';
-import { Buildings, Check, CheckCircle, DotsThreeVertical, Eye, Info, MagnifyingGlass, Warning } from '@/components/Icon.jsx';
+import { Buildings, Check, CheckCircle, DotsThreeVertical, Eye, Info, Link, MagnifyingGlass, Warning } from '@/components/Icon.jsx';
 import { roleOf } from './data.js';
 import { approvalState, roleLabel } from './permissions.js';
+import { formatHash } from './routes.js';
+import { toast } from './usePb.js';
 
 import { FormModal } from '@/components/common.jsx';
 
 export { BackLink, blockedProps, CopyIcon, Field, FormModal, PageIntro } from '@/components/common.jsx';
+
+export function CopyDetailLink({ view, number }) {
+  const copy = async () => {
+    const url = new URL(window.location.href);
+    url.hash = formatHash(view);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      toast(`Tautan ${number} disalin.`);
+    } catch {
+      toast('Tautan tidak bisa disalin di browser ini.', 'Gagal');
+    }
+  };
+
+  return (
+    <Button variant="subtle" size="compact-sm" radius="md" leftSection={<Link size={15} />} onClick={copy} aria-label={`Salin tautan ${number}`}>
+      Salin tautan
+    </Button>
+  );
+}
+
+export function DocumentTypeLabel({ children }) {
+  return <Text fz={11} fw={600} c="slate.7" tt="uppercase" lh={1.2} mb={4} style={{ letterSpacing: 0.5 }}>{children}</Text>;
+}
 
 // Opsi dropdown vendor: ikon, nama vendor, dan jumlah PO sebelumnya.
 // Jumlah PO dihitung dari PO yang benar-benar ada, bukan statistik vendor, supaya sama dengan isi dropdown PO referensi.

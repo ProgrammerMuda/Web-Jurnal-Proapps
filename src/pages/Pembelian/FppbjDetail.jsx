@@ -19,7 +19,7 @@ import {
 } from '@mantine/core';
 import { useState } from 'react';
 import { ArrowCounterClockwise, Briefcase, Info, Paperclip, Buildings, DotsThreeVertical, CalendarBlank, Check, ClipboardText, DownloadSimple, ListBullets, Package, Scales, ShoppingCart, User, X } from '@/components/Icon.jsx';
-import { BackLink, CardHead, Callout, StatCell, CopyIcon, DataTable, DocNumber, Section, StatusPill } from './components.jsx';
+import { BackLink, CardHead, Callout, StatCell, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, Section, StatusPill } from './components.jsx';
 import { Hint } from './procurement.jsx';
 import ProcurementPanel from './ProcurementPanel.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
@@ -134,9 +134,10 @@ export default function FppbjDetail({ fppbj: f, pb, onBack, go }) {
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <ThemeIcon size={52} radius="md" color="primary.9"><ClipboardText size={26} /></ThemeIcon>
             <Box style={{ minWidth: 0 }}>
+              <DocumentTypeLabel>Permintaan Pembelian</DocumentTypeLabel>
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{f.number}</Title>
-                <CopyIcon value={f.number} size={16} />
+                <CopyDetailLink view={{ name: 'fppbj', id: f.id }} number={f.number} />
                 <StatusPill map={FPPBJ_STATUS} status={statusKey} />
               </Group>
               <Text fz="sm" c="slate.6">{formatDate(f.date)}</Text>
