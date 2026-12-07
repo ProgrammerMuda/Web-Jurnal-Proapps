@@ -6,6 +6,7 @@ const memory = new Map();
 
 // Berkas contoh pada data awal: dibuatkan PDF kecil supaya pratinjau dan unduhan bisa didemokan.
 const SAMPLE = ['ba-eng-ac-split-gree.pdf', 'iom-meja-lipat.pdf', 'iom-atk-lt3.pdf', 'iom-lemari.pdf', 'iom-atk.pdf', 'iom-kursi.pdf'];
+const BUNDLED_QA = new Set(['qa-penawaran-pompa-001.pdf', 'qa-penawaran-pompa-002.pdf']);
 
 function makeSamplePdf(name) {
   const text = `Contoh berkas prototype: ${name}`.replace(/[()\\]/g, '');
@@ -75,6 +76,17 @@ export async function loadFile(name) {
     const file = makeSamplePdf(name);
     memory.set(name, file);
     return file;
+  }
+  if (BUNDLED_QA.has(name)) {
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}qa/${name}`);
+      if (!response.ok) return null;
+      const file = new File([await response.blob()], name, { type: 'application/pdf' });
+      memory.set(name, file);
+      return file;
+    } catch {
+      return null;
+    }
   }
   return null;
 }

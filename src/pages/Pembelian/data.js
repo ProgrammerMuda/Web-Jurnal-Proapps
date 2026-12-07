@@ -1344,10 +1344,91 @@ export const vouchersSeed = prsSeed
 
 // Dokumen contoh yang ditambahkan sesudah data Pembelian mungkin sudah tersimpan di browser.
 // store.jsx menambahkannya ke data tersimpan bila id-nya belum ada, tanpa menyentuh dokumen lain.
+// Skenario bidding QA dari prototype lokal. Nomor diberi akhiran QA karena nomor asalnya
+// sudah terpakai oleh dokumen lain di browser Vercel. Ini contoh, bukan transaksi vendor.
+const promotedPompaItem = 'qa-pompa-air-01';
+const promotedPompaFppbj = {
+  id: 'fppbj-qa-pompa-bidding-20261207',
+  number: 'FPPBJ/2026/11/0030-QA',
+  date: '2026-11-04',
+  neededBy: '2026-12-20',
+  dept: 'Engineering',
+  purpose: 'Pompa cadangan distribusi Tower A — skenario uji QA',
+  iom: { no: '', date: '', files: [] },
+  warehouseId: 'wh-1',
+  items: [item(promotedPompaItem, 'Pompa air', 1, 'unit', {
+    spec: 'Setara Grundfos CR 10-6, pompa cadangan distribusi Tower A',
+    productId: 'pompa-air',
+  })],
+  status: 'dalam_pengadaan',
+  note: 'DOKUMEN UJI QA — contoh bidding dari prototype lokal; bukan pembelian riil.',
+  returnNote: '',
+  submittedAt: '2026-11-04',
+  verifiedAt: '2026-11-04',
+  verifiedBy: 'QA · Accounting',
+  routedAt: '2026-11-04',
+  route: 'bidding',
+  single: { on: false, reason: '' },
+  requester: 'Andi Wijaya · Staff Housekeeping',
+  quotes: [
+    {
+      id: 'qa-quote-pompa-mitra', vendorId: 'v-mitra', no: 'QA-PNW-POMPA-001',
+      validUntil: '2026-12-20', desc: 'Penawaran uji QA pompa air Tower A.',
+      file: 'qa-penawaran-pompa-001.pdf', term: TERM.cad(), lead: 7,
+      warranty: '-',
+      lines: [{ itemId: promotedPompaItem, price: 3_800_000, spec: 'Setara Grundfos CR 10-6', taxes: ['ppn'] }],
+    },
+    {
+      id: 'qa-quote-pompa-alfa', vendorId: 'v-alfa', no: 'QA-PNW-POMPA-002',
+      validUntil: '2026-12-20', desc: 'Penawaran pembanding uji QA pompa air Tower A.',
+      file: 'qa-penawaran-pompa-002.pdf', term: TERM.cad(), lead: 10,
+      warranty: '12 bulan',
+      lines: [{ itemId: promotedPompaItem, price: 4_200_000, spec: 'Setara Grundfos CR 10-6', taxes: ['ppn'] }],
+    },
+  ],
+  procurement: {
+    kind: 'bidding', status: 'disetujui', note: '',
+    reason: 'CV Mitra Teknik Lift dipilih untuk uji QA: total Rp4.218.000, lebih rendah Rp444.000 dari pembanding, estimasi kirim 7 hari, dan spesifikasi memenuhi kebutuhan. Tidak ada negosiasi riil.',
+    negotiation: 'Tidak ada negosiasi riil; dokumen uji QA.',
+    winners: { [promotedPompaItem]: 'v-mitra' }, finals: {},
+    scores: {
+      'v-mitra': { harga: 5, spek: 4, waktu: 5, termin: 4 },
+      'v-alfa': { harga: 4, spek: 5, waktu: 3, termin: 4 },
+    },
+    approvals: {
+      cfo: { by: 'QA · Chief Finance', role: 'cfo', at: '2026-11-04T10:00' },
+      bm: { by: 'QA · Building Manager', role: 'bm', at: '2026-11-04T10:05' },
+    },
+  },
+};
+const promotedPompaPo = {
+  id: 'po-qa-pompa-bidding-20261207',
+  number: 'PO/2026/11/0046-QA',
+  date: '2026-11-04',
+  fppbjId: promotedPompaFppbj.id,
+  vendorId: 'v-mitra',
+  kind: 'barang',
+  sent: false,
+  term: TERM.cad(),
+  deliveryPlan: [{ quantities: { [promotedPompaItem]: 1 } }],
+  expectedAt: '2026-11-11',
+  shipping: 0,
+  warehouseId: 'wh-1',
+  ppnIncluded: false,
+  items: [poItem(promotedPompaItem, 'Pompa air', 1, 'unit', 3_800_000, {
+    spec: 'Setara Grundfos CR 10-6, pompa cadangan distribusi Tower A',
+    productId: 'pompa-air', ppnRate: 0.11, ppnIncluded: false, pphRate: 0,
+  })],
+  withReceipt: true,
+  note: 'DOKUMEN UJI QA — contoh bidding dari prototype lokal; bukan pesanan riil.',
+};
+fppbjSeed.push(promotedPompaFppbj);
+posSeed.push(promotedPompaPo);
+
 const gudangPrIds = new Set(gudangPrs.map((p) => p.id));
 export const seedAdditions = {
-  fppbj: fppbjSeed.filter((f) => gudangDocs.some((d) => d.po.fppbjId === f.id)),
-  pos: gudangDocs.map((d) => d.po),
+  fppbj: [...fppbjSeed.filter((f) => gudangDocs.some((d) => d.po.fppbjId === f.id)), promotedPompaFppbj],
+  pos: [...gudangDocs.map((d) => d.po), promotedPompaPo],
   receipts: gudangReceipts,
   invoices: [...gudangInvoices, ...expensesSeed],
   prs: gudangPrs,
