@@ -1,33 +1,29 @@
-// Detail Biaya: rincian, keputusan (verifikasi, persetujuan), pembayaran, dan jurnalnya.
+// Detail Biaya: rincian, verifikasi Building Manager, pembayaran, dan jurnalnya.
 // Aksi di kepala halaman mengikuti tahap dokumen dan peran yang sedang dipakai, jadi setiap
 // orang hanya melihat satu langkah yang memang gilirannya.
 import { useState } from 'react';
-import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, ThemeIcon, Title } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { ArrowCounterClockwise, Calculator, Check, DotsThreeVertical, Info, Money, PencilSimple, Receipt, ShieldCheck, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import AttachmentList from './Attachments.jsx';
-import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
+import ApprovalLog from './ApprovalLog.jsx';
 import { BackLink, Callout, CardHead, CopyIcon, DataTable, DocNumber, FormModal, RoleChip, Section, StatusPill } from './components.jsx';
-import { personLabel, TODAY } from './data.js';
+import { personLabel, personName, TODAY } from './data.js';
 import { ReasonModal } from './Dialogs.jsx';
 import {
-  categoryOf,
+  expenseLineName,
   EXPENSE_ACCOUNTS,
   EXPENSE_STATUS,
-  expenseApproval,
-  expenseApprovalKind,
+  awaitsExpenseVerification,
   expenseGross,
   expenseStatus,
   lineGross,
-  PPH_OPTIONS,
-  pphOf,
-  splitPpn,
 } from './expenses.js';
 import JournalCard from './JournalCard.jsx';
 import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { invoiceJournal } from './journal.js';
 import { PrActions } from './PoDetail.jsx';
-import { canCreate, canVerify, isApproverTurn, isSuperadmin, logEntry, roleLabel, samePerson, signApproval, withLog } from './permissions.js';
+import { canCreate, canVerify, isSuperadmin, logEntry, roleLabel, samePerson, withLog } from './permissions.js';
 import { toast } from './usePb.js';
 import { formatDate, invOverdue, invTotals, PR_STATUS, rupiah } from './utils.js';
 
@@ -41,7 +37,7 @@ const row = (label, value, extra) => (
   </Group>
 );
 
-// Hitung pratinjau dari baris hasil verifikasi: DPP, PPN, PPh, dan yang dibayar ke penerima.
+// Ringkasan nilai yang ditetapkan saat pengajuan, termasuk sebelum biaya dibukukan.
 function preview(lines, pphPct) {
   const dpp = lines.reduce((n, l) => n + l.price, 0);
   const ppn = lines.reduce((n, l) => n + Math.round(l.price * l.ppnRate), 0);
@@ -49,17 +45,10 @@ function preview(lines, pphPct) {
   return { dpp, ppn, pph, net: dpp + ppn - pph };
 }
 
-// --- Verifikasi Accounting -----------------------------------------------------------------------
+// --- Verifikasi BM: periksa nilai yang diajukan tanpa mengubah akun atau pajak. -----------------
 function VerifyModal({ opened, onClose, exp, onConfirm }) {
-  const [lines, setLines] = useState(() => exp.lines.map((l) => ({ ...l, gross: lineGross(l), withPpn: (l.ppnRate ?? 0) > 0 })));
-  const [pph, setPph] = useState(exp.pphType ?? 'none');
-  const [taxNo, setTaxNo] = useState(exp.taxNo ?? '');
-  const setLine = (id, patch) => setLines((s) => s.map((l) => (l.id === id ? { ...l, ...patch } : l)));
-  const final = lines.map((l) => ({ ...l, ...splitPpn(l.gross, l.withPpn) }));
-  const p = pphOf(pph);
-  const t = preview(final, p.pct);
-  const anyPpn = lines.some((l) => l.withPpn);
-  const kind = 'Chief Finance lalu Building Manager';
+  const t = preview(exp.lines, exp.pphPct ?? 0);
+  const ready = exp.lines.every((l) => !!l.account);
   return (
     <FormModal
       opened={opened}
@@ -67,71 +56,58 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
       size={760}
       icon={ShieldCheck}
       title={`Verifikasi ${exp.number}`}
-      subtitle="Tetapkan akun beban dan pajaknya. Setelah ini biaya diajukan ke approver."
+      subtitle="Periksa akun, pajak, dan bukti yang ditetapkan saat pengajuan. Setelah verifikasi, biaya langsung dibukukan."
       footer={
         <>
           <Button variant="default" radius="md" onClick={onClose}>Batal</Button>
           <Button
             radius="md"
             leftSection={<Check size={16} />}
-            onClick={() => onConfirm({
-              lines: final.map((l) => {
-                const { withPpn, ...rest } = l;
-                void withPpn;
-                return rest;
-              }),
-              pphType: p.value,
-              pphPct: p.pct,
-              pphAccount: p.account,
-              taxNo: taxNo.trim(),
-            })}
+            disabled={!ready}
+            onClick={onConfirm}
           >
-            Verifikasi & ajukan ke approver
+            Verifikasi
           </Button>
         </>
       }
     >
       <Stack gap="md">
+        {!ready && <Callout tone="warn" title="Akun beban belum lengkap">Kembalikan biaya ke pengaju agar akun dan pajaknya ditetapkan pada form pengajuan.</Callout>}
         <Box style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)', overflow: 'auto' }}>
           <Table verticalSpacing="xs" horizontalSpacing="sm" miw={640} styles={th}>
             <Table.Thead bg="slate.0">
               <Table.Tr>
                 <Table.Th>Baris tagihan</Table.Th>
-                <Table.Th w={260}>Akun beban</Table.Th>
-                <Table.Th w={110}>PPN 11%</Table.Th>
+                <Table.Th>Akun beban</Table.Th>
+                <Table.Th ta="right">DPP</Table.Th>
+                <Table.Th ta="right">PPN</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {lines.map((l) => (
+              {exp.lines.map((l) => (
                 <Table.Tr key={l.id}>
                   <Table.Td>
-                    <Text fz="sm" fw={600} c="slate.9">{l.desc}</Text>
-                    <Text fz={11} c="slate.6">{categoryOf(l.category)?.label ?? 'Lainnya'} · {rupiah(l.gross)}</Text>
+                    <Text fz="sm" fw={600} c="slate.9">{expenseLineName(l)}</Text>
+                    <Text fz={11} c="slate.6">{l.desc} · {rupiah(lineGross(l))}</Text>
                   </Table.Td>
-                  <Table.Td>
-                    <Select size="xs" radius="md" searchable allowDeselect={false} data={EXPENSE_ACCOUNTS} value={l.account} onChange={(v) => setLine(l.id, { account: v })} aria-label="Akun beban" comboboxProps={{ withinPortal: true }} />
-                  </Table.Td>
-                  <Table.Td>
-                    <Switch size="sm" checked={l.withPpn} onChange={(e) => setLine(l.id, { withPpn: e.currentTarget.checked })} label={l.withPpn ? 'Termasuk' : 'Tidak'} aria-label="Termasuk PPN" />
-                  </Table.Td>
+                  <Table.Td fz="xs">{EXPENSE_ACCOUNTS.find((a) => a.value === l.account)?.label ?? l.account ?? 'Belum ditetapkan'}</Table.Td>
+                  <Table.Td ta="right" fz="xs" style={num}>{rupiah(l.price)}</Table.Td>
+                  <Table.Td ta="right" fz="xs" style={num}>{rupiah(Math.round(l.price * (l.ppnRate ?? 0)))}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </Box>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-          <Select size="sm" radius="md" label="PPh dipotong" allowDeselect={false} data={PPH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} value={pph} onChange={setPph} comboboxProps={{ withinPortal: true }} />
-          <TextInput size="sm" radius="md" label="No. faktur pajak" placeholder={anyPpn ? '010.000-26.00000000' : 'Tidak ada PPN'} disabled={!anyPpn} value={anyPpn ? taxNo : ''} onChange={(e) => setTaxNo(e.currentTarget.value)} />
-        </SimpleGrid>
         <Card withBorder radius="md" padding="md" bg="slate.0">
           <Stack gap={6}>
             {row('DPP (masuk beban)', rupiah(t.dpp))}
             {row('PPN masukan', rupiah(t.ppn))}
-            {p.pct > 0 && row(`${p.label.split(' · ')[0]} dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
+            {(exp.pphPct ?? 0) > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
+            {row('No. faktur pajak', exp.taxNo || '—')}
             {row('Dibayar ke penerima', rupiah(t.net), { fw: 700, c: 'slate.9' })}
           </Stack>
         </Card>
-        <Text fz="xs" c="slate.6">Approver: {kind} untuk semua nilai biaya.</Text>
+        <Text fz="xs" c="slate.6">Periksa lampiran di detail biaya. Jika ada yang keliru, kembalikan ke pengaju.</Text>
       </Stack>
     </FormModal>
   );
@@ -144,16 +120,14 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const t = invTotals(exp, pb.calc);
   const status = expenseStatus(exp, t);
   const booked = exp.stage === 'dibukukan' && !exp.cancelled;
-  const kind = expenseApprovalKind(exp);
-  const ap = expenseApproval(exp);
   const gross = expenseGross(exp);
+  const proposed = preview(exp.lines, exp.pphPct ?? 0);
+  const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total } : proposed;
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(exp.id));
   const [modal, setModal] = useState(null);
 
   const mine = isSuperadmin(role) || samePerson(role, exp.createdBy) || exp.createdBy === personLabel(role);
-  const canVerifyNow = !exp.cancelled && exp.stage === 'verifikasi' && canVerify(role, 'expense');
-  const ownDoc = !isSuperadmin(role) && exp.createdBy === personLabel(role);
-  const canApproveNow = !exp.cancelled && exp.stage === 'persetujuan' && isApproverTurn(role, exp, kind) && !ownDoc;
+  const canVerifyNow = !exp.cancelled && awaitsExpenseVerification(exp) && canVerify(role, 'expense');
   const canResubmit = !exp.cancelled && exp.stage === 'dikembalikan' && canCreate(role, 'expense') && mine;
   const cancelReq = !exp.cancelled ? exp.cancelRequest : null;
   const canPay = booked && t.free > 0 && canCreate(role, 'pr') && !cancelReq;
@@ -161,31 +135,26 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   // PR terakhir ditolak dan belum ada PR pengganti: tampilkan alasannya dan langkah berikutnya.
   const rejectedPr = booked && !exp.paidDirect && t.free > 0 ? lastRejectedPr(pb.prs, exp.id) : null;
   const askedToCancel = rejectedPr?.rejectKind === 'batal';
-  // Belum dibukukan: pengaju / Accounting membatalkan langsung. Sudah dibukukan: pembatalan
+  // Belum dibukukan: pengaju / verifikator membatalkan langsung. Sudah dibukukan: pembatalan
   // membalik jurnal beban dan hutang, jadi Accounting mengajukannya dan Chief Finance memutuskan.
   const canCancel = !exp.cancelled && !booked && exp.stage !== 'ditolak' && (mine || canVerify(role, 'expense'));
   const canRequestCancel = booked && !cancelReq && !activePr && !exp.paidDirect && t.paid === 0 && canCreate(role, 'invoice');
   const canDecideCancel = !!cancelReq && (role === 'cfo' || isSuperadmin(role)) && !samePerson(role, cancelReq.by);
-  const returnedBy = exp.returnedBy ?? 'accounting';
+  const returnedBy = exp.returnedBy ?? 'bm';
   const canCopy = !exp.cancelled && exp.stage === 'ditolak' && !exp.redoneAs && canCreate(role, 'expense') && (mine || canVerify(role, 'expense'));
 
   const update = (fn) => pb.update('invoices', exp.id, fn);
-  const verify = (patch) => {
-    update((d) => withLog({ ...d, ...patch, stage: 'persetujuan', approvals: undefined }, logEntry(role, 'verifikasi', ownDoc ? { note: 'Dibuat dan diverifikasi oleh Accounting yang sama' } : {})));
+  const verify = () => {
+    if (exp.lines.some((l) => !l.account)) return;
+    update((d) => withLog({ ...d, stage: 'dibukukan', bookedAt: TODAY, bookedBy: personLabel(role) }, logEntry(role, 'verifikasi')));
     setModal(null);
-    toast(`${exp.number} diverifikasi dan diajukan ke ${roleLabel('cfo')}.`);
+    toast(exp.paidDirect
+      ? `${exp.number} diverifikasi dan dibukukan sebagai lunas.`
+      : `${exp.number} diverifikasi dan dibukukan. Sekarang masuk Hutang Usaha.`);
   };
-  const approve = () => {
-    const { doc, complete } = signApproval(exp, kind, role);
-    update(() => (complete ? { ...doc, stage: 'dibukukan', bookedAt: TODAY, bookedBy: personLabel(role) } : doc));
-    toast(complete
-      ? exp.paidDirect ? `${exp.number} disetujui dan dibukukan sebagai lunas.` : `${exp.number} disetujui dan dibukukan. Sekarang masuk Hutang Usaha.`
-      : `${exp.number} disetujui. Menunggu ${roleLabel(expenseApproval(doc).next)}.`);
-  };
-  // Dikembalikan saat verifikasi (Accounting) atau saat persetujuan (Chief Finance / BM).
-  // Setelah diperbaiki, biaya diverifikasi ulang dan persetujuannya mulai lagi dari awal.
+  // Setelah diperbaiki pengaju, biaya diverifikasi ulang oleh Building Manager.
   const sendBack = (note) => {
-    const step = exp.stage === 'persetujuan' ? ap.next : 'accounting';
+    const step = 'bm';
     update((d) => withLog({ ...d, stage: 'dikembalikan', returnNote: note, returnedBy: step }, logEntry(role, 'kembalikan', { note, step })));
     setModal(null);
     toast(`${exp.number} dikembalikan ke pengaju.`);
@@ -208,32 +177,36 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
     setModal(null);
     toast('Pembatalan ditolak. Biaya tetap menjadi hutang.', 'Ditolak');
   };
-  const reject = (note) => {
-    update((d) => withLog({ ...d, stage: 'ditolak', rejectNote: note }, logEntry(role, 'tolak', { note, step: ap.next })));
-    setModal(null);
-    toast(`${exp.number} ditolak.`);
-  };
   const cancel = (note) => {
     update((d) => withLog({ ...d, cancelled: true, cancelledAt: TODAY, cancelNote: note, cancelledBy: personLabel(role) }, logEntry(role, 'batal', { note })));
     setModal(null);
     toast(`${exp.number} dibatalkan.`);
   };
 
-  // Langkah keputusan: verifikasi Accounting, lalu rantai persetujuan sesuai nilai.
-  const verified = exp.log?.some((e) => e.action === 'verifikasi') && !['verifikasi', 'dikembalikan'].includes(exp.stage);
+  // Tampilkan pengajuan terakhir dan verifikasi BM; pengajuan pembatalan bukan pengajuan biaya.
+  const submitted = [...(exp.log ?? [])].reverse().find((e) => e.action === 'ajukan' && e.note !== 'Pembatalan diajukan' && !e.reason);
+  const submittedBy = (submitted?.by ?? exp.createdBy)?.split(' · ')[0] ?? 'Pengaju belum tercatat';
+  const bmLog = (exp.log ?? []).filter((e) => e.action === 'verifikasi' && e.role === 'bm');
+  const decisionLog = [...(submitted ? [submitted] : []), ...bmLog];
+  const legacyBooked = booked && bmLog.length === 0;
   const steps = [
     {
+      key: 'submit',
+      verb: 'Diajukan',
+      role: submitted?.role,
+      label: `Diajukan oleh ${submittedBy}`,
+      done: submitted ?? {},
+      state: 'done',
+    },
+    ...(legacyBooked ? [] : [{
       key: 'verify',
       verb: 'Verifikasi',
-      role: 'accounting',
-      done: verified ? {} : null,
-      state: verified || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting') ? 'done' : exp.cancelled ? 'idle' : exp.stage === 'dikembalikan' ? 'rejected' : 'current',
-      rejectedLabel: 'Dikembalikan',
-    },
-    ...chainSteps(exp, kind, {
-      rejected: exp.stage === 'ditolak' || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting'),
-      active: !exp.cancelled && (['persetujuan', 'ditolak'].includes(exp.stage) || (exp.stage === 'dikembalikan' && returnedBy !== 'accounting')),
-    }).map((st) => (exp.stage === 'dikembalikan' ? { ...st, rejectedLabel: 'Dikembalikan' } : st)),
+      role: 'bm',
+      label: `Verifikasi ${personName('bm')}`,
+      done: booked ? {} : null,
+      state: booked ? 'done' : exp.cancelled ? 'idle' : ['dikembalikan', 'ditolak'].includes(exp.stage) ? 'rejected' : 'current',
+      rejectedLabel: exp.stage === 'ditolak' ? 'Ditolak' : 'Dikembalikan',
+    }]),
   ];
 
   const overdue = booked && invOverdue(exp, t);
@@ -253,9 +226,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const primary = canDecideCancel ? (
     <Button radius="md" color="red" leftSection={<X size={16} />} onClick={() => setModal('cancel-approve')}>Setujui pembatalan</Button>
   ) : canVerifyNow ? (
-    <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>{ownDoc ? 'Tetapkan akun & pajak' : 'Verifikasi'}</Button>
-  ) : canApproveNow ? (
-    <Button radius="md" leftSection={<Check size={16} />} onClick={approve}>Setujui{ap.total > 1 ? ` (${ap.done.length + 1}/${ap.total})` : ''}</Button>
+    <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>Verifikasi</Button>
   ) : canResubmit ? (
     <Button radius="md" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-edit', id: exp.id })}>Ubah & ajukan ulang</Button>
   ) : canCopy ? (
@@ -266,15 +237,13 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
     <Button radius="md" leftSection={<Money size={16} />} onClick={() => go({ name: 'pr-new', invoiceIds: [exp.id] })}>{rejectedPr ? 'Ajukan ulang pembayaran' : 'Ajukan Pembayaran'}</Button>
   ) : null;
   const waiting = !primary && !exp.cancelled && (
-    exp.stage === 'verifikasi' ? 'accounting'
-      : exp.stage === 'persetujuan' ? ap.next
-        : exp.stage === 'dikembalikan' ? null
-          : cancelReq ? 'cfo'
-            : booked && t.free > 0 ? 'accounting' : null
+    awaitsExpenseVerification(exp) ? 'bm'
+      : exp.stage === 'dikembalikan' ? null
+        : cancelReq ? 'cfo'
+          : booked && t.free > 0 ? 'accounting' : null
   );
   const menu = [
-    (canVerifyNow || canApproveNow) && { label: 'Kembalikan ke pengaju', icon: ArrowCounterClockwise, onClick: () => setModal('back') },
-    canApproveNow && { label: 'Tolak', icon: X, color: 'red', onClick: () => setModal('reject') },
+    canVerifyNow && { label: 'Kembalikan ke pengaju', icon: ArrowCounterClockwise, onClick: () => setModal('back') },
     canDecideCancel && { label: 'Tolak pembatalan', icon: ArrowCounterClockwise, onClick: () => setModal('cancel-reject') },
     askedToCancel && canPay && { label: 'Tetap ajukan pembayaran', icon: Money, onClick: () => go({ name: 'pr-new', invoiceIds: [exp.id] }) },
     canRequestCancel && !askedToCancel && { label: 'Ajukan pembatalan', icon: X, color: 'red', onClick: () => setModal('cancel-request') },
@@ -325,7 +294,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       )}
       {!exp.cancelled && exp.stage === 'dikembalikan' && (
         <Callout tone="warn" title={`Dikembalikan oleh ${roleLabel(returnedBy)}`}>
-          {exp.returnNote} Perbaiki lalu ajukan ulang.{returnedBy !== 'accounting' && ' Setelah diajukan ulang, biaya diverifikasi Accounting dan persetujuannya mulai lagi dari Chief Finance.'}
+          {exp.returnNote} Perbaiki lalu ajukan ulang untuk diverifikasi Building Manager.
         </Callout>
       )}
       {!exp.cancelled && exp.stage === 'ditolak' && (
@@ -356,17 +325,6 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
             : 'Hutangnya tetap terbuka dan umurnya terus berjalan. Ajukan payment request baru setelah masalahnya diperbaiki.'}
         />
       )}
-      {canVerifyNow && ownDoc && (
-        <Callout tone="info" title="Biaya ini Anda buat sendiri">
-          Tetapkan akun beban, PPN, dan PPh-nya, lalu ajukan ke {roleLabel('cfo')}. Log mencatat biaya ini dibuat dan diverifikasi oleh orang yang sama; persetujuan {roleLabel('cfo')} lalu {roleLabel('bm')} tetap berlaku.
-        </Callout>
-      )}
-      {canApproveNow && (
-        <Callout tone="info" title={`Persetujuan ${ap.done.length + 1} dari ${ap.total}`}>
-          Semua biaya memerlukan persetujuan Chief Finance lalu Building Manager.
-          {' '}Setelah genap, biaya dibukukan ke {exp.paidDirect ? exp.paidDirect.source : 'Hutang Usaha'}.
-        </Callout>
-      )}
 
       <Grid gutter="lg" align="flex-start">
         <Grid.Col span={{ base: 12, lg: 8.5 }}>
@@ -385,12 +343,12 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               </SimpleGrid>
             </Card>
 
-            <Section divided flush icon={Receipt} title="Rincian biaya" description={exp.stage === 'verifikasi' || exp.stage === 'dikembalikan' ? 'Akun bawaan dari kategori; Accounting menetapkan akun dan pajaknya saat verifikasi' : 'Akun beban dan pajak hasil verifikasi Accounting'}>
+            <Section divided flush icon={Receipt} title="Rincian biaya" description="Akun beban dan pajak ditetapkan saat pengajuan">
               <Box style={{ overflow: 'auto' }}>
                 <Table verticalSpacing="xs" horizontalSpacing="sm" miw={620} styles={th}>
                   <Table.Thead bg="slate.0">
                     <Table.Tr>
-                      <Table.Th>Keterangan</Table.Th>
+                      <Table.Th>Nama biaya</Table.Th>
                       <Table.Th>Akun beban</Table.Th>
                       <Table.Th ta="right">DPP</Table.Th>
                       <Table.Th ta="right">PPN</Table.Th>
@@ -401,10 +359,10 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                     {exp.lines.map((l) => (
                       <Table.Tr key={l.id}>
                         <Table.Td>
-                          <Text fz="sm" fw={600} c="slate.9">{l.desc}</Text>
-                          <Text fz={11} c="slate.6">{categoryOf(l.category)?.label ?? 'Lainnya'}</Text>
+                          <Text fz="sm" fw={600} c="slate.9">{expenseLineName(l)}</Text>
+                          <Text fz={11} c="slate.6">{l.desc}</Text>
                         </Table.Td>
-                        <Table.Td fz="xs" c="slate.8">{EXPENSE_ACCOUNTS.find((a) => a.value === l.account)?.label ?? l.account}</Table.Td>
+                        <Table.Td fz="xs" c="slate.8">{EXPENSE_ACCOUNTS.find((a) => a.value === l.account)?.label ?? l.account ?? 'Belum ditetapkan'}</Table.Td>
                         <Table.Td ta="right" fz="sm" style={num}>{rupiah(l.price)}</Table.Td>
                         <Table.Td ta="right" fz="sm" style={num} c={l.ppnRate ? 'slate.9' : 'slate.5'}>{l.ppnRate ? rupiah(Math.round(l.price * l.ppnRate)) : '–'}</Table.Td>
                         <Table.Td ta="right" fz="sm" fw={700} style={num}>{rupiah(lineGross(l))}</Table.Td>
@@ -450,16 +408,16 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               </Box>
               <Stack gap={6} p="lg">
                 {row('Nilai tagihan', rupiah(gross))}
-                {booked ? (
+                {exp.lines.every((l) => !!l.account) ? (
                   <>
-                    {row('DPP (beban)', rupiah(t.dpp))}
-                    {t.ppn > 0 && row('PPN masukan', rupiah(t.ppn))}
-                    {t.pph > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
-                    {row('Dibayar ke penerima', rupiah(t.total), { fw: 700 })}
-                    {row('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}
+                    {row('DPP (beban)', rupiah(shown.dpp))}
+                    {shown.ppn > 0 && row('PPN masukan', rupiah(shown.ppn))}
+                    {shown.pph > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(shown.pph)}`, { c: 'red.7' })}
+                    {row('Dibayar ke penerima', rupiah(shown.net), { fw: 700 })}
+                    {booked && row('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}
                   </>
                 ) : (
-                  <Text fz="xs" c="slate.6">Pajak dan sisa hutang dihitung setelah diverifikasi dan disetujui.</Text>
+                  <Text fz="xs" c="slate.6">Akun beban belum lengkap. Kembalikan biaya agar pengaju melengkapinya.</Text>
                 )}
               </Stack>
               {booked && (
@@ -469,12 +427,12 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                 </Group>
               )}
             </Card>
-            <ApprovalLog steps={steps} log={exp.log ?? []} title="Log keputusan" />
+            <ApprovalLog steps={steps} log={decisionLog} title="Log keputusan" hideEmptyHistory />
             <JournalCard
               lines={booked ? invoiceJournal(exp, pb, { stockMoves, products }) : []}
               description={`Atas ${exp.number}`}
               onDetail={booked ? () => go({ name: 'journal', kind: 'invoice', id: exp.id }) : undefined}
-              empty={exp.stage !== 'dibukukan' ? 'Jurnal dibuat saat biaya disetujui penuh.' : `Biaya dibatalkan — jurnalnya dibalik pada ${formatDate(exp.cancelledAt)}.`}
+              empty={exp.stage !== 'dibukukan' ? 'Jurnal dibuat setelah biaya diverifikasi Building Manager.' : `Biaya dibatalkan — jurnalnya dibalik pada ${formatDate(exp.cancelledAt)}.`}
             />
           </Stack>
         </Grid.Col>
@@ -482,7 +440,6 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
 
       {modal === 'verify' && <VerifyModal opened onClose={() => setModal(null)} exp={exp} onConfirm={verify} />}
       <ReasonModal opened={modal === 'back'} onClose={() => setModal(null)} title={`Kembalikan ${exp.number}`} label="Apa yang perlu diperbaiki pengaju?" confirmLabel="Kembalikan" onConfirm={sendBack} />
-      <ReasonModal opened={modal === 'reject'} onClose={() => setModal(null)} title={`Tolak ${exp.number}`} label="Alasan penolakan" confirmLabel="Tolak biaya" onConfirm={reject} />
       <ReasonModal opened={modal === 'cancel'} onClose={() => setModal(null)} title={`Batalkan ${exp.number}`} label="Alasan pembatalan" confirmLabel="Batalkan biaya" onConfirm={cancel} />
       <ReasonModal opened={modal === 'cancel-request'} onClose={() => setModal(null)} title={`Ajukan pembatalan ${exp.number}`} label={`Alasan pembatalan. ${roleLabel('cfo')} yang memutuskan; bila disetujui, jurnal beban dan hutangnya dibalik.`} confirmLabel="Ajukan pembatalan" onConfirm={requestCancel} />
       <ReasonModal opened={modal === 'cancel-reject'} onClose={() => setModal(null)} title={`Tolak pembatalan ${exp.number}`} label="Alasan. Biaya tetap menjadi hutang dan bisa dibayar." confirmLabel="Tolak pembatalan" onConfirm={rejectCancel} />

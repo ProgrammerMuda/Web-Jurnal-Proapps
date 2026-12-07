@@ -52,7 +52,7 @@ function StepRow({ step, index }) {
       </ThemeIcon>
       <Box style={{ minWidth: 0, flex: 1 }}>
         <Group justify="space-between" gap={6} wrap="nowrap">
-          <Text fz="xs" fw={700} c="slate.9">{step.verb} {roleLabel(step.role)}</Text>
+          <Text fz="xs" fw={700} c="slate.9">{step.label ?? `${step.verb} ${roleLabel(step.role)}`}</Text>
           <Badge size="xs" radius="sm" variant="light" color={s.color} tt="none" fw={700}>{step.state === 'rejected' && step.rejectedLabel ? step.rejectedLabel : s.label}</Badge>
         </Group>
         {/* Nama dan waktunya cukup di Riwayat; di sini hanya urutan dan statusnya. */}
@@ -93,7 +93,7 @@ function LogRow({ e }) {
   );
 }
 
-export default function ApprovalLog({ steps = [], log = [], title = 'Log approval', description }) {
+export default function ApprovalLog({ steps = [], log = [], title = 'Log approval', description, hideEmptyHistory = false }) {
   // Terbaru di atas. Log hanya menyimpan jam:menit, jadi dua tindakan di menit yang sama
   // diurutkan dari posisinya di log (yang dicatat belakangan tampil lebih atas).
   const entries = log.map((e, i) => ({ e, i })).sort((a, b) => String(b.e.at).localeCompare(String(a.e.at)) || b.i - a.i).map((x) => x.e);
@@ -102,7 +102,7 @@ export default function ApprovalLog({ steps = [], log = [], title = 'Log approva
       divided
       icon={ListChecks}
       title={title}
-      description={description ?? (steps.length ? `Urutan: ${steps.map((s) => `${s.verb.toLowerCase()} ${roleLabel(s.role)}`).join(' → ')}` : undefined)}
+      description={description ?? (steps.length ? `Urutan: ${steps.map((s) => s.label ?? `${s.verb.toLowerCase()} ${roleLabel(s.role)}`).join(' → ')}` : undefined)}
     >
       <Stack gap="md">
         {steps.length > 0 && (
@@ -110,7 +110,7 @@ export default function ApprovalLog({ steps = [], log = [], title = 'Log approva
             {steps.map((s, i) => <StepRow key={s.key} step={s} index={i} />)}
           </Stack>
         )}
-        <Box style={{ borderTop: steps.length ? '1px solid var(--mantine-color-gray-2)' : undefined }} pt={steps.length ? 'md' : 0}>
+        {(!hideEmptyHistory || entries.length > 0) && <Box style={{ borderTop: steps.length ? '1px solid var(--mantine-color-gray-2)' : undefined }} pt={steps.length ? 'md' : 0}>
           <Text fz={11} fw={700} c="slate.6" mb={8}>Riwayat</Text>
           {entries.length === 0 ? (
             <Text fz="xs" c="slate.6">Belum ada tindakan tercatat.</Text>
@@ -119,7 +119,7 @@ export default function ApprovalLog({ steps = [], log = [], title = 'Log approva
               {entries.map((e, i) => <LogRow key={`${e.at}-${i}`} e={e} />)}
             </Stack>
           )}
-        </Box>
+        </Box>}
       </Stack>
     </Section>
   );

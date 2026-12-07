@@ -42,7 +42,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const count = (n, unit) => <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">{n} {unit}</Badge>;
 
   const cells = [
-    ['Vendor', multi ? `${payees.length} vendor: ${payees.map((g) => g.vendor?.name).join(', ')}` : vendor?.name],
+    ['Penerima', multi ? `${payees.length} penerima: ${payees.map((g) => g.vendor?.name).join(', ')}` : vendor?.name],
     ['Jenis pembayaran', isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
     ['Tanggal pengajuan', formatDate(pr.date)],
     poList.length > 1
@@ -142,7 +142,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Info} desc="Vendor, jenis, dan rekening tujuan">Informasi pembayaran</CardHead>
+                <CardHead icon={Info} desc="Penerima, jenis, dan rekening tujuan">Informasi pembayaran</CardHead>
               </Box>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={1} verticalSpacing={1} bg="gray.2">
                 {cells.map(([k, v], i, all) => (
@@ -185,11 +185,11 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                 )}
               </Section>
             ) : (
-              <Section divided flush icon={Receipt} title="Faktur yang dilunasi" description="Tagihan vendor yang dibayar lewat PR ini" right={count(invoices.length, 'faktur')}>
+              <Section divided flush icon={Receipt} title="Faktur yang dilunasi" description="Tagihan yang dibayar lewat PR ini" right={count(invoices.length, 'faktur')}>
                 {invoices.length === 0 ? (
                   <Text fz="xs" c="slate.6" p="lg">Tidak ada faktur yang ditunjuk.</Text>
                 ) : (
-                  <DataTable bare head={[{ label: 'Nomor' }, ...(multi ? [{ label: 'Vendor' }] : []), { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Dialokasikan', align: 'right' }, { label: 'Sisa hutang', align: 'right' }]} minWidth={640}>
+                  <DataTable bare head={[{ label: 'Nomor' }, ...(multi ? [{ label: 'Penerima' }] : []), { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Dialokasikan', align: 'right' }, { label: 'Sisa hutang', align: 'right' }]} minWidth={640}>
                     {invoices.map((i) => {
                       const t = invTotals(i, pb.calc);
                       return (
@@ -223,7 +223,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                   {pr.status === 'disetujui' ? 'Belum terbit. Finance menerbitkan PV dari PR yang sudah disetujui ini.' : 'Belum terbit. PV terbit setelah PR disetujui.'}
                 </Text>
               ) : (
-                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Vendor' }, { label: 'Dibayar dari' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }]} minWidth={720}>
+                <DataTable bare head={[{ label: 'Nomor' }, { label: 'Penerima' }, { label: 'Dibayar dari' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }]} minWidth={720}>
                   {vouchers.map((v) => (
                     <Table.Tr key={v.id}>
                       <Table.Td>
@@ -255,7 +255,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
           <Stack gap="lg">
             <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Calculator} desc="Nilai yang diajukan ke vendor">Ringkasan</CardHead>
+                <CardHead icon={Calculator} desc="Nilai yang diajukan ke penerima">Ringkasan</CardHead>
               </Box>
               <Stack gap={6} p="lg">
                 {lineRow('Jenis', isDp ? 'Di muka' : 'Pelunasan')}

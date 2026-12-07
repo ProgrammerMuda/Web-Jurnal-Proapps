@@ -1,7 +1,7 @@
 // Aturan menu Biaya: pengeluaran operasional tanpa PO (listrik, air, internet, jasa rutin, sewa).
 //
-// Alur: Ajukan (siapa saja, bukti wajib) → Verifikasi Accounting (akun beban, PPN, PPh) →
-// Persetujuan Chief Finance lalu Building Manager → Dibukukan. Setelah dibukukan, biaya yang ditagih
+// Alur: Ajukan (akun, pajak, dan bukti wajib) → Verifikasi Building Manager → Dibukukan.
+// Setelah dibukukan, biaya yang ditagih
 // menjadi hutang ke penerimanya dan dibayar lewat Payment Request + Payment Voucher yang sama
 // dengan faktur pembelian. Biaya yang sudah dibayar perusahaan langsung lunas saat dibukukan.
 //
@@ -9,11 +9,9 @@
 // umur hutang, dan Payment Request membacanya tanpa jalur kedua.
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { RULES, TODAY } from './data.js';
-import { approvalState } from './permissions.js';
 import { addDays, invOverdue, isExpense } from './utils.js';
 
-// Kategori yang dipilih pengaju. Pengaju tidak perlu tahu kode akun; kategori membawa akun
-// beban bawaan yang bisa diganti Accounting saat verifikasi.
+// Kategori lama tetap dibaca agar dokumen biaya yang sudah tersimpan tidak kehilangan namanya.
 export const CATEGORIES = [
   { value: 'listrik', label: 'Listrik', account: '5-10001' },
   { value: 'air', label: 'Air PAM', account: '5-10002' },
@@ -32,8 +30,9 @@ export const CATEGORIES = [
   { value: 'pajak', label: 'Retribusi & pajak lainnya', account: '6-60005' },
 ];
 export const categoryOf = (v) => CATEGORIES.find((c) => c.value === v);
+export const expenseLineName = (line) => line.name?.trim() || categoryOf(line.category)?.label || line.desc || 'Biaya tanpa nama';
 
-// Akun beban yang boleh dipilih Accounting: akun daun kelompok 5 dan 6, tanpa akun penyusutan
+// Akun beban pada form pengajuan: akun daun kelompok 5 dan 6, tanpa akun penyusutan
 // (penyusutan dibuat modul Aset, bukan diajukan sebagai biaya) dan tanpa diskon/retur pembelian.
 const isLeaf = (code) => !accounts.some((a) => a.parent === code);
 export const EXPENSE_ACCOUNTS = accounts
@@ -58,17 +57,15 @@ export const splitPpn = (gross, withPpn) => {
   return { price: Math.round(gross / (1 + RULES.ppn)), ppnRate: RULES.ppn };
 };
 
-// Semua nilai tagihan mengikuti dua tahap persetujuan yang sama.
-export const expenseApprovalKind = () => 'expense';
-export const expenseApproval = (exp) => approvalState(exp, expenseApprovalKind(exp));
+// Dokumen lama yang sudah berada di tahap persetujuan tetap menunggu verifikasi BM.
+export const awaitsExpenseVerification = (exp) => ['verifikasi', 'persetujuan'].includes(exp.stage);
 
-// Tahap dokumen sebelum dibukukan.
+// Tahap persetujuan dipertahankan hanya untuk membaca dokumen lama.
 export const STAGES = ['verifikasi', 'dikembalikan', 'persetujuan', 'ditolak', 'dibukukan'];
 
 export const EXPENSE_STATUS = {
   verifikasi: { label: 'Menunggu verifikasi', color: 'orange' },
   dikembalikan: { label: 'Dikembalikan', color: 'red' },
-  persetujuan: { label: 'Menunggu persetujuan', color: 'orange' },
   ditolak: { label: 'Ditolak', color: 'red' },
   belum: { label: 'Belum dibayar', color: 'blue' },
   sebagian: { label: 'Dibayar sebagian', color: 'cyan' },
@@ -81,6 +78,7 @@ export const EXPENSE_STATUS = {
 // Status yang dibaca pengguna: tahap persetujuan dulu, lalu keadaan bayarnya.
 export function expenseStatus(exp, t) {
   if (exp.cancelled) return 'dibatalkan';
+  if (awaitsExpenseVerification(exp)) return 'verifikasi';
   if (exp.stage !== 'dibukukan') return exp.stage;
   if (exp.cancelRequest) return 'pembatalan';
   if (t.balance <= 0) return 'lunas';

@@ -1286,7 +1286,7 @@ export function ReceiptModal({ opened, onClose, po, pb, editing = null }) {
 function PayeeStrip({ vendor, subtotalLabel, subtotal }) {
   const b = bankOf(vendor);
   const cells = [
-    ['Vendor', vendor?.name, null],
+    ['Penerima', vendor?.name, null],
     ['Bank', b?.bank, b?.branch],
     ['Nomor rekening', b?.number, b?.holder && b.holder !== vendor?.name ? `a.n. ${b.holder}` : null],
   ];
@@ -1371,7 +1371,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
     });
     pb.update('prs', pr.id, (d) => ({ ...d, status: 'diproses', voucherId: dibuat[0].id, voucherIds: dibuat.map((x) => x.id) }));
     toast(dibuat.length > 1
-      ? `${dibuat.length} Payment Voucher terbit, satu per vendor. Menampilkan ${dibuat[0].number}.`
+      ? `${dibuat.length} Payment Voucher terbit, satu per penerima. Menampilkan ${dibuat[0].number}.`
       : 'Payment Voucher terbit. Tinggal dicatat pembayarannya.');
     onClose();
     // Langsung ke detail PV yang baru terbit; bila beberapa vendor, ke PV pertama
@@ -1408,7 +1408,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       </Group>
 
       {vendors.map((v) => (
-        <PayeeStrip key={v.id} vendor={v} subtotalLabel={vendors.length > 1 ? 'PV untuk vendor ini' : 'Nilai PV'} subtotal={bagian(v.id)} />
+        <PayeeStrip key={v.id} vendor={v} subtotalLabel={vendors.length > 1 ? 'PV untuk penerima ini' : 'Nilai PV'} subtotal={bagian(v.id)} />
       ))}
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>

@@ -1,22 +1,34 @@
-// Form Ajukan biaya. Pengaju cukup mengisi apa yang tertulis di tagihannya: penerima, nomor,
-// tanggal, kategori, dan jumlah sesuai tagihan. Akun beban, PPN, dan PPh ditetapkan Accounting
-// saat verifikasi, jadi pengaju tidak perlu tahu kode akun maupun aturan pajaknya.
+// Akun beban dan pajak ditetapkan saat pengajuan agar Accounting tinggal memverifikasi.
 import { useState } from 'react';
-import { ActionIcon, Box, Button, Card, Group, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { PaperPlaneTilt, Plus, Receipt, Trash } from '@/components/Icon.jsx';
+import { ActionIcon, Box, Button, Card, Group, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput, ThemeIcon } from '@mantine/core';
+import { AddressBook, Buildings, Calculator, Check, PaperPlaneTilt, Plus, Receipt, Trash } from '@/components/Icon.jsx';
 import DateField from '@/components/DateField.jsx';
 import { DropField } from '@/components/DropField.jsx';
 import NumberField from '@/components/NumberField.jsx';
-import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro, renderVendorOption, vendorSelectData } from './components.jsx';
+import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro } from './components.jsx';
+import { typeOf } from '@/pages/Kontak/data.js';
 import { departments, personLabel, TODAY } from './data.js';
-import { CATEGORIES, categoryOf, defaultDue, nextExpenseNumber } from './expenses.js';
+import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber, PPH_OPTIONS, pphOf, splitPpn } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
 import { toast } from './usePb.js';
 import { rupiah } from './utils.js';
 
 let seq = 0;
-const blankLine = () => ({ id: `n${Date.now()}${seq++}`, category: null, desc: '', gross: 0 });
+const blankLine = () => ({ id: `n${Date.now()}${seq++}`, name: '', desc: '', gross: 0, account: null, withPpn: false });
+
+const renderRecipientOption = ({ option, checked }) => (
+  <Group gap="sm" wrap="nowrap" style={{ width: '100%' }}>
+    <ThemeIcon variant="light" size={32} radius="md" style={{ flexShrink: 0 }}>
+      {option.source === 'contact' ? <AddressBook size={18} /> : <Buildings size={18} />}
+    </ThemeIcon>
+    <Box style={{ minWidth: 0, flex: 1 }}>
+      <Text fz="sm" fw={600} c="slate.9" truncate>{option.label}</Text>
+      <Text fz={11} c="slate.6" truncate>{option.description}</Text>
+    </Box>
+    {checked && <Check size={16} />}
+  </Group>
+);
 
 export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) {
   // Biaya yang ditolak bisa dibuat ulang: isinya disalin, nomornya baru, dan aslinya tetap tertutup.
@@ -30,14 +42,34 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     paid: !!src?.paidDirect,
     source: src?.paidDirect?.source ?? SOURCE_ACCOUNTS[0].label,
     paidDate: src?.paidDirect?.date ?? TODAY,
-    lines: src?.lines.map((l) => ({ id: l.id, category: l.category, desc: l.desc, gross: l.gross ?? l.price, account: l.account })) ?? [blankLine()],
+    lines: src?.lines.map((l) => ({ id: l.id, name: expenseLineName(l), desc: l.desc, gross: l.gross ?? l.price, account: l.account ?? null, withPpn: (l.ppnRate ?? 0) > 0 })) ?? [blankLine()],
+    pphType: src?.pphType ?? 'none',
+    taxNo: src?.taxNo ?? '',
     files: src?.files ?? [],
     note: src?.note ?? '',
   }));
   const [sub, setSub] = useState(false);
+  const selectedRecipient = pb.vendorsById[f.vendorId];
+  const recipients = pb.expensePayees.some((p) => p.id === f.vendorId)
+    ? pb.expensePayees
+    : selectedRecipient ? [...pb.expensePayees, selectedRecipient] : pb.expensePayees;
+  const recipientOptions = recipients.map((p) => ({
+    value: p.id,
+    label: p.name,
+    source: p.source,
+    description: p.source === 'contact'
+      ? [p.types?.map((t) => typeOf(t)?.label ?? t).join(', ') || 'Kontak', p.archived ? 'Diarsipkan' : p.company && p.company !== p.name ? p.company : null].filter(Boolean).join(' · ')
+      : 'Vendor pembelian',
+  }));
   const set = (patch) => setF((s) => ({ ...s, ...patch }));
   const setLine = (id, patch) => setF((s) => ({ ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
   const total = f.lines.reduce((n, l) => n + (Number(l.gross) || 0), 0);
+  const amounts = f.lines.map((l) => splitPpn(Number(l.gross) || 0, l.withPpn));
+  const dpp = amounts.reduce((n, l) => n + l.price, 0);
+  const ppn = amounts.reduce((n, l) => n + Math.round(l.price * l.ppnRate), 0);
+  const pph = pphOf(f.pphType);
+  const pphAmount = Math.round((dpp * pph.pct) / 100);
+  const anyPpn = f.lines.some((l) => l.withPpn);
 
   const errors = {
     vendorId: !f.vendorId && 'Pilih penerima',
@@ -45,23 +77,32 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     dueDate: !f.paid && (!f.dueDate ? 'Isi jatuh tempo' : f.dueDate < f.date && 'Jatuh tempo tidak boleh sebelum tanggal tagihan'),
     dept: !f.dept && 'Pilih departemen',
     files: !f.files.length && 'Lampirkan tagihan atau bukti bayarnya',
-    lines: f.lines.some((l) => !l.category || !l.desc.trim() || !(l.gross > 0)) && 'Lengkapi kategori, keterangan, dan jumlah tiap baris',
+    lines: f.lines.some((l) => !l.name.trim() || !l.desc.trim() || !(l.gross > 0)) && 'Lengkapi nama biaya, keterangan, dan jumlah tiap baris',
+    accounts: f.lines.some((l) => !l.account) && 'Pilih akun beban untuk setiap baris',
   };
   const firstError = Object.values(errors).find(Boolean);
 
   const save = () => {
     setSub(true);
     if (firstError) return;
-    const lines = f.lines.map((l) => {
-      const prev = editing?.lines.find((x) => x.id === l.id);
-      // Akun hasil verifikasi sebelumnya dipertahankan kalau kategorinya tidak diganti.
-      const account = prev && prev.category === l.category ? prev.account : categoryOf(l.category).account;
-      return { id: l.id, category: l.category, desc: l.desc.trim(), gross: l.gross, account, kind: 'jasa', qty: 1, unit: '', price: l.gross, ppnRate: 0, received: true };
-    });
+    const lines = f.lines.map((l) => ({
+      id: l.id, name: l.name.trim(), desc: l.desc.trim(), gross: l.gross, account: l.account,
+      kind: 'jasa', qty: 1, unit: '', received: true, ...splitPpn(l.gross, l.withPpn),
+    }));
     const source = SOURCE_ACCOUNTS.find((s) => s.label === f.source);
+    const recipient = pb.vendorsById[f.vendorId];
     const base = {
       type: 'biaya',
       vendorId: f.vendorId,
+      recipientSnapshot: recipient?.source === 'contact' ? {
+        id: recipient.id,
+        contactId: recipient.contactId,
+        source: 'contact',
+        name: recipient.name,
+        bank: recipient.bank,
+        email: recipient.email,
+        phone: recipient.phone,
+      } : undefined,
       vendorNo: f.vendorNo.trim(),
       date: f.date,
       dueDate: f.paid ? f.paidDate : f.dueDate,
@@ -71,26 +112,27 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       lines,
       paidDirect: f.paid ? { source: source.label, account: source.account, date: f.paidDate } : null,
       stage: 'verifikasi',
-      // Pajak ditetapkan ulang oleh Accounting saat verifikasi berikutnya.
-      pphType: 'none',
-      pphPct: 0,
-      pphAccount: undefined,
+      pphType: pph.value,
+      pphPct: pph.pct,
+      pphAccount: pph.account,
+      taxNo: anyPpn ? f.taxNo.trim() : '',
       approvals: undefined,
     };
     if (editing) {
       pb.update('invoices', editing.id, (d) => withLog({ ...d, ...base, returnNote: undefined }, logEntry(pb.role, 'ajukan', { note: 'Diajukan ulang' })));
-      toast(`${editing.number} diajukan ulang ke Accounting.`);
+      toast(`${editing.number} diajukan ulang ke Building Manager.`);
       onSaved(editing.id);
       return;
     }
-    const id = `exp-${Date.now()}`;
+    const number = nextExpenseNumber(pb.invoices, f.date);
+    const id = `exp-${number.replaceAll('/', '-')}`;
     const doc = withLog(
-      { id, number: nextExpenseNumber(pb.invoices, f.date), createdBy: personLabel(pb.role), ...base, copiedFrom: copyFrom?.id },
+      { id, number, createdBy: personLabel(pb.role), ...base, copiedFrom: copyFrom?.id },
       logEntry(pb.role, 'ajukan', copyFrom ? { note: `Dibuat ulang dari ${copyFrom.number}` } : {}),
     );
     pb.add('invoices', doc);
     if (copyFrom) pb.update('invoices', copyFrom.id, (d) => ({ ...d, redoneAs: id }));
-    toast(`${doc.number} diajukan. Accounting akan memverifikasi akun dan pajaknya.`);
+    toast(`${doc.number} diajukan. Menunggu verifikasi Building Manager.`);
     onSaved(id);
   };
 
@@ -115,7 +157,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       <PageIntro
         icon={Receipt}
         title={editing ? `Ubah ${editing.number}` : 'Ajukan biaya'}
-        description="Isi sesuai tagihan yang diterima. Accounting yang menentukan akun beban, PPN, dan PPh-nya."
+        description="Isi tagihan, akun beban, dan pajaknya sebelum diajukan untuk verifikasi Building Manager."
       />
       {copyFrom && (
         <Callout tone="warn" title={`Disalin dari ${copyFrom.number} yang ditolak`}>
@@ -132,11 +174,12 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             <Select
               {...field}
               label="Penerima"
+              description="Semua kontak aktif dan vendor pembelian lama. Rekening penerima diperlukan saat PV diterbitkan."
               withAsterisk
               searchable
-              placeholder="Pilih vendor atau penyedia layanan"
-              data={vendorSelectData(pb.vendors)}
-              renderOption={renderVendorOption}
+              placeholder="Pilih kontak penerima biaya"
+              data={recipientOptions}
+              renderOption={renderRecipientOption}
               value={f.vendorId}
               error={sub && errors.vendorId}
               onChange={(v) => set({ vendorId: v })}
@@ -185,7 +228,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
           <Table verticalSpacing="sm" horizontalSpacing="md" miw={720}>
             <Table.Thead bg="slate.0">
               <Table.Tr>
-                <Table.Th w={260} fz="xs" c="slate.7">Kategori</Table.Th>
+                <Table.Th w={260} fz="xs" c="slate.7">Nama biaya</Table.Th>
                 <Table.Th fz="xs" c="slate.7">Keterangan</Table.Th>
                 <Table.Th w={200} fz="xs" c="slate.7" ta="right">Jumlah sesuai tagihan</Table.Th>
                 <Table.Th w={44} />
@@ -195,10 +238,10 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
               {f.lines.map((l) => (
                 <Table.Tr key={l.id}>
                   <Table.Td>
-                    <Select {...field} size="xs" searchable placeholder="Pilih kategori" data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={l.category} error={sub && !l.category} onChange={(v) => setLine(l.id, { category: v })} aria-label="Kategori" />
+                    <TextInput {...field} size="xs" placeholder="Mis. Listrik gedung" value={l.name} error={sub && !l.name.trim()} onChange={(e) => setLine(l.id, { name: e.currentTarget.value })} aria-label="Nama biaya" />
                   </Table.Td>
                   <Table.Td>
-                    <TextInput {...field} size="xs" placeholder="Mis. listrik gedung, periode Oktober 2026" value={l.desc} error={sub && !l.desc.trim()} onChange={(e) => setLine(l.id, { desc: e.currentTarget.value })} aria-label="Keterangan" />
+                    <TextInput {...field} size="xs" placeholder="Mis. Tagihan periode Oktober 2026" value={l.desc} error={sub && !l.desc.trim()} onChange={(e) => setLine(l.id, { desc: e.currentTarget.value })} aria-label="Keterangan" />
                   </Table.Td>
                   <Table.Td>
                     <NumberField size="xs" radius="md" money hideControls leftSection={<Text fz="xs" c="slate.6">Rp</Text>} value={l.gross || ''} error={sub && !(l.gross > 0)} onChange={(v) => setLine(l.id, { gross: Number(v) || 0 })} aria-label="Jumlah" />
@@ -220,6 +263,40 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(total)}</Text>
           </Group>
         </Group>
+      </Card>
+
+      <Card withBorder radius="lg" padding={0} bg="white">
+        <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+          <CardHead icon={Calculator} desc="Tetapkan akun tiap biaya dan pajak sesuai tagihan">Akun & pajak</CardHead>
+        </Box>
+        <Stack gap="lg" p="lg">
+          {f.lines.map((l, index) => (
+            <Box key={l.id} pb="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+              <Group justify="space-between" gap="sm" mb="sm">
+                <Text fz="sm" fw={600} c="slate.9">{l.name.trim() || `Baris biaya ${index + 1}`}</Text>
+                <Text fz="sm" c="slate.7" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(Number(l.gross) || 0)}</Text>
+              </Group>
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" verticalSpacing="sm" style={{ alignItems: 'end' }}>
+                <Select {...field} label="Akun beban" withAsterisk searchable placeholder="Pilih akun beban" data={EXPENSE_ACCOUNTS} value={l.account} error={sub && !l.account ? 'Pilih akun beban' : undefined} onChange={(v) => setLine(l.id, { account: v })} />
+                <Box pb={6}>
+                  <Switch size="sm" label="Jumlah tagihan termasuk PPN 11%" checked={l.withPpn} onChange={(e) => setLine(l.id, { withPpn: e.currentTarget.checked })} />
+                </Box>
+              </SimpleGrid>
+            </Box>
+          ))}
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+            <Select {...field} label="PPh dipotong" allowDeselect={false} data={PPH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} value={f.pphType} onChange={(v) => set({ pphType: v })} />
+            <TextInput {...field} label="No. faktur pajak (opsional)" placeholder={anyPpn ? '010.000-26.00000000' : 'Tidak ada PPN'} disabled={!anyPpn} value={anyPpn ? f.taxNo : ''} onChange={(e) => set({ taxNo: e.currentTarget.value })} />
+          </SimpleGrid>
+          <Box p="md" bg="slate.0" style={{ borderRadius: 'var(--mantine-radius-md)' }}>
+            <Stack gap={6}>
+              <Group justify="space-between"><Text fz="sm">DPP (masuk beban)</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
+              <Group justify="space-between"><Text fz="sm">PPN masukan</Text><Text fz="sm" fw={600}>{rupiah(ppn)}</Text></Group>
+              {pph.pct > 0 && <Group justify="space-between"><Text fz="sm">{pph.label.split(' · ')[0]} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(pphAmount)}</Text></Group>}
+              <Group justify="space-between" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(dpp + ppn - pphAmount)}</Text></Group>
+            </Stack>
+          </Box>
+        </Stack>
       </Card>
 
       <Card withBorder radius="lg" padding={0} bg="white">

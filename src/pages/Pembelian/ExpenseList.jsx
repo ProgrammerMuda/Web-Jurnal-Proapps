@@ -2,11 +2,11 @@
 // Piutang Usaha: kartu ringkas yang bisa diklik untuk menyaring, lalu satu tabel kerja.
 import { useState } from 'react';
 import { Box, Button, Card, Group, Pagination, Select, Stack, Table, Text } from '@mantine/core';
-import { CheckCircle, Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
+import { Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill } from './components.jsx';
 import { TODAY } from './data.js';
-import { categoryOf, CATEGORIES, EXPENSE_STATUS, expenseApproval, expenseGross, expensesOf, expenseStatus } from './expenses.js';
+import { EXPENSE_STATUS, expenseGross, expenseLineName, expensesOf, expenseStatus } from './expenses.js';
 import { canCreate, roleLabel } from './permissions.js';
 import { expenseTasks } from './expenseTasks.js';
 import { formatDate, invTotals, rupiah, rupiahShort, sum } from './utils.js';
@@ -17,7 +17,6 @@ const tabular = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 const FILTERS = {
   all: { label: 'Semua status', match: () => true },
   verifikasi: { label: 'Menunggu verifikasi', match: (s) => s === 'verifikasi' },
-  persetujuan: { label: 'Menunggu persetujuan', match: (s) => s === 'persetujuan' },
   unpaid: { label: 'Belum lunas', match: (s) => ['belum', 'sebagian', 'tempo'].includes(s) },
   tempo: { label: 'Jatuh tempo', match: (s) => s === 'tempo' },
   lunas: { label: 'Lunas', match: (s) => s === 'lunas' },
@@ -35,7 +34,6 @@ export default function ExpenseList({ pb, go }) {
   });
 
   const [filter, setFilter] = useState('all');
-  const [category, setCategory] = useState(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
@@ -60,7 +58,6 @@ export default function ExpenseList({ pb, go }) {
   const month = TODAY.slice(0, 7);
   const by = (key) => rows.filter((r) => FILTERS[key].match(r.status));
   const verif = by('verifikasi');
-  const approval = by('persetujuan');
   const unpaid = by('unpaid');
   const thisMonth = rows.filter((r) => r.exp.stage === 'dibukukan' && !r.exp.cancelled && r.exp.date.startsWith(month));
 
@@ -72,18 +69,10 @@ export default function ExpenseList({ pb, go }) {
     {
       label: 'Menunggu Verifikasi',
       value: String(verif.length),
-      hint: verif.length ? `${rupiahShort(sum(verif, (r) => r.gross))} · Accounting` : 'Tidak ada antrean',
+      hint: verif.length ? `${rupiahShort(sum(verif, (r) => r.gross))} · Building Manager` : 'Tidak ada antrean',
       icon: Clock,
       onClick: () => pick('verifikasi'),
       active: filter === 'verifikasi',
-    },
-    {
-      label: 'Menunggu Persetujuan',
-      value: String(approval.length),
-      hint: approval.length ? `${rupiahShort(sum(approval, (r) => r.gross))} · BM / Chief Finance` : 'Tidak ada antrean',
-      icon: CheckCircle,
-      onClick: () => pick('persetujuan'),
-      active: filter === 'persetujuan',
     },
     {
       label: 'Belum Dibayar',
@@ -104,13 +93,12 @@ export default function ExpenseList({ pb, go }) {
   const q = query.trim().toLowerCase();
   const shown = rows
     .filter((r) => FILTERS[filter].match(r.status))
-    .filter((r) => !category || r.exp.lines.some((l) => l.category === category))
-    .filter((r) => !q || [r.exp.number, r.exp.vendorNo, vname(r.exp.vendorId), ...r.exp.lines.map((l) => l.desc)].some((v) => v?.toLowerCase().includes(q)));
+    .filter((r) => !q || [r.exp.number, r.exp.vendorNo, vname(r.exp.vendorId), ...r.exp.lines.flatMap((l) => [expenseLineName(l), l.desc])].some((v) => v?.toLowerCase().includes(q)));
 
   const head = [
     { label: 'Biaya & tanggal' },
     { label: 'Penerima' },
-    { label: 'Kategori' },
+    { label: 'Nama biaya' },
     { label: 'Nilai tagihan', align: 'right' },
     { label: 'Sisa dibayar', align: 'right' },
     { label: 'Jatuh tempo' },
@@ -119,8 +107,7 @@ export default function ExpenseList({ pb, go }) {
   ];
   const body = shown.map(({ exp, t, status, gross }) => {
     const needsAction = actionableIds.has(exp.id);
-    const cats = [...new Set(exp.lines.map((l) => categoryOf(l.category)?.label ?? 'Lainnya'))];
-    const ap = exp.stage === 'persetujuan' ? expenseApproval(exp) : null;
+    const names = [...new Set(exp.lines.map(expenseLineName))];
     return (
       <Table.Tr key={exp.id}>
         <Table.Td>
@@ -132,7 +119,7 @@ export default function ExpenseList({ pb, go }) {
           <Text fz={11} c="slate.6">{exp.paidDirect ? 'Sudah dibayar' : 'Ditagih, dibayar nanti'}</Text>
         </Table.Td>
         <Table.Td>
-          <Text fz="sm" c="slate.8">{cats[0]}{cats.length > 1 ? ` +${cats.length - 1}` : ''}</Text>
+          <Text fz="sm" c="slate.8">{names[0]}{names.length > 1 ? ` +${names.length - 1}` : ''}</Text>
         </Table.Td>
         <Table.Td ta="right"><Text fz="sm" fw={500} c="slate.9" style={tabular}>{rupiah(gross)}</Text></Table.Td>
         <Table.Td ta="right">
@@ -142,7 +129,7 @@ export default function ExpenseList({ pb, go }) {
         <Table.Td>
           <StatusPill map={EXPENSE_STATUS} status={status} size="xs" />
           {needsAction && <Text fz={11} fw={600} c="blue.8" mt={2}>Menunggu tindakan Anda</Text>}
-          {ap?.next && <Text fz={11} c="slate.6" mt={2}>Menunggu {roleLabel(ap.next)} ({ap.done.length + 1}/{ap.total})</Text>}
+          {status === 'verifikasi' && !needsAction && <Text fz={11} c="slate.6" mt={2}>Menunggu Building Manager</Text>}
         </Table.Td>
         <Table.Td ta="center">
           <RowMenu
@@ -162,7 +149,7 @@ export default function ExpenseList({ pb, go }) {
       <PageIntro
         icon={Receipt}
         title="Biaya"
-        description="Pengeluaran operasional tanpa PO. Diverifikasi Accounting, disetujui Chief Finance lalu Building Manager, dan dibayar lewat Payment Request."
+        description="Pengeluaran operasional tanpa PO. Diverifikasi Building Manager, lalu dibukukan dan dibayar lewat Payment Request."
         actions={canCreate(role, 'expense') && (
           <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'expense-new' })}>Ajukan biaya</Button>
         )}
@@ -203,7 +190,7 @@ export default function ExpenseList({ pb, go }) {
         <ListShell
           query={query}
           onQuery={(v) => { setQuery(v); setPage(1); }}
-          placeholder="Cari nomor biaya, no. tagihan, penerima, atau keterangan..."
+          placeholder="Cari nomor, penerima, nama biaya, atau keterangan..."
           filters={
             <>
               <Select
@@ -216,18 +203,6 @@ export default function ExpenseList({ pb, go }) {
                 value={filter}
                 onChange={(v) => { setFilter(v); setPage(1); }}
               />
-              <Select
-                size="sm"
-                radius="md"
-                w={220}
-                clearable
-                searchable
-                placeholder="Semua kategori"
-                aria-label="Saring kategori"
-                data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
-                value={category}
-                onChange={(v) => { setCategory(v); setPage(1); }}
-              />
             </>
           }
           head={head}
@@ -239,7 +214,7 @@ export default function ExpenseList({ pb, go }) {
           pageSize={pageSize}
           setPageSize={setPageSize}
           empty={rows.length === 0 ? (
-            <EmptyState icon={Receipt} title="Belum ada biaya" text="Ajukan tagihan operasional seperti listrik, air, atau internet. Lampirkan tagihannya; Accounting yang menentukan akun dan pajaknya." />
+            <EmptyState icon={Receipt} title="Belum ada biaya" text="Ajukan tagihan operasional seperti listrik, air, atau internet. Isi akun dan pajaknya, lalu lampirkan bukti untuk diverifikasi Building Manager." />
           ) : undefined}
         />
       </Card>

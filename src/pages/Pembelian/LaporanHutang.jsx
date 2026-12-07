@@ -241,7 +241,7 @@ export default function LaporanHutang({ pb, go }) {
 
   const exportCsv = () =>
     downloadCsv(`hutang-usaha-${TODAY}.csv`, [
-      ['No. Faktur', 'No. invoice vendor', 'Vendor', 'Tanggal', 'Jatuh tempo', 'Hari terlambat', 'Kelompok umur', 'Total', 'Dibayar', 'Sisa'],
+      ['No. Faktur', 'No. tagihan', 'Penerima', 'Tanggal', 'Jatuh tempo', 'Hari terlambat', 'Kelompok umur', 'Total', 'Dibayar', 'Sisa'],
       ...filteredRows.map((r) => [r.inv.number, r.inv.vendorNo, vname(r.vendorId), r.inv.date, r.inv.dueDate, Math.max(r.late, 0), BUCKETS.find((b) => b.key === r.bucket).label, r.t.total, r.t.paid, r.t.balance]),
     ]);
 
@@ -249,7 +249,7 @@ export default function LaporanHutang({ pb, go }) {
     {
       label: 'Total Hutang',
       value: rupiahShort(summary.total),
-      hint: `${rows.length} faktur · ${summary.vendors} vendor`,
+      hint: `${rows.length} faktur · ${summary.vendors} penerima`,
       icon: ChartBar,
       onClick: () => setFilter('invoices', 'all'),
       active: tab === 'invoices' && age === 'all' && !vendorId,
@@ -282,7 +282,7 @@ export default function LaporanHutang({ pb, go }) {
 
   // --- Per vendor ---------------------------------------------------------------------------
   const vendorHead = [
-    { label: 'Vendor' },
+    { label: 'Penerima' },
     { label: 'Faktur', align: 'right' },
     ...BUCKETS.map((b) => ({ label: b.short, align: 'right' })),
     { label: 'Total', align: 'right' },
@@ -314,7 +314,7 @@ export default function LaporanHutang({ pb, go }) {
   // --- Per faktur ---------------------------------------------------------------------------
   const invoiceHead = [
     { label: 'No. Faktur' },
-    { label: 'Vendor' },
+    { label: 'Penerima' },
     { label: 'Tanggal' },
     { label: 'Jatuh tempo' },
     { label: 'Umur' },
@@ -376,12 +376,12 @@ export default function LaporanHutang({ pb, go }) {
   });
 
   const tabs = [
-    { value: 'vendors', label: `Per Vendor (${new Set(rows.map((r) => r.vendorId)).size})`, icon: Storefront },
+    { value: 'vendors', label: `Per Penerima (${new Set(rows.map((r) => r.vendorId)).size})`, icon: Storefront },
     { value: 'invoices', label: `Per Faktur (${rows.length})`, icon: Invoice },
     ...(retensi.length ? [{ value: 'retention', label: `Retensi (${retensi.length})`, icon: LockSimple }] : []),
   ];
   const view = {
-    vendors: { head: vendorHead, rows: vendorRows, noun: 'vendor', minWidth: 1100 },
+    vendors: { head: vendorHead, rows: vendorRows, noun: 'penerima', minWidth: 1100 },
     invoices: { head: invoiceHead, rows: invoiceRows, noun: 'faktur', minWidth: 1280 },
     retention: { head: retentionHead, rows: retentionRows, noun: 'pesanan', minWidth: 720 },
   }[tab];
@@ -391,7 +391,7 @@ export default function LaporanHutang({ pb, go }) {
       <PageIntro
         icon={ChartBar}
         title="Hutang Usaha"
-        description={`Sisa hutang ke vendor per ${formatDate(TODAY)}, dihitung dari faktur pembelian yang belum lunas. Ajukan pembayaran dan cocokkan dengan buku besar dari sini.`}
+        description={`Sisa hutang ke penerima per ${formatDate(TODAY)}, dihitung dari faktur pembelian dan biaya yang belum lunas. Ajukan pembayaran dan cocokkan dengan buku besar dari sini.`}
         actions={
           <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={exportCsv} disabled={!rows.length}>
             Ekspor
@@ -403,7 +403,7 @@ export default function LaporanHutang({ pb, go }) {
 
       {rows.length === 0 && retensi.length === 0 ? (
         <Card withBorder radius="lg" padding="lg" bg="white">
-          <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Semua faktur pembelian sudah lunas." />
+          <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Semua faktur pembelian dan biaya sudah lunas." />
         </Card>
       ) : (
         <>
@@ -426,15 +426,15 @@ export default function LaporanHutang({ pb, go }) {
             <ListShell
               query={query}
               onQuery={(v) => { setQuery(v); setPage(1); }}
-              placeholder={tab === 'retention' ? 'Cari nomor pesanan atau vendor...' : 'Cari nomor faktur, invoice vendor, atau vendor...'}
+              placeholder={tab === 'retention' ? 'Cari nomor pesanan atau vendor...' : 'Cari nomor faktur, tagihan, atau penerima...'}
               filters={
                 <>
                   <Select
                     size="sm"
                     radius="md"
                     w={220}
-                    placeholder="Semua vendor"
-                    aria-label="Saring vendor"
+                    placeholder="Semua penerima"
+                    aria-label="Saring penerima"
                     clearable
                     searchable
                     data={[...new Set([...rows.map((r) => r.vendorId), ...retensi.map((x) => x.po.vendorId)])].map((id) => ({ value: id, label: vname(id) }))}

@@ -257,9 +257,9 @@ export function invoiceJournal(inv, pb, ctx = {}) {
       // Tanpa penerimaan (langsung dari PO/SPK atau faktur manual): langsung ke akunnya.
       const product = productOfItem(ctx.products, item ?? { productId: l.productId, desc: l.desc });
       const kind = item?.kind ?? l.kind;
-      // Baris Biaya membawa akun bebannya sendiri (ditetapkan Accounting saat verifikasi).
+      // Baris Biaya membawa akun beban yang ditetapkan saat pengajuan.
       const akun = l.account ?? (kind === 'jasa' || !product?.tracked ? expenseOf(product) : AKUN.persediaan);
-      lines.push(dr(akun, dpp, isExpense(inv) ? l.desc || 'Biaya' : memo));
+      lines.push(dr(akun, dpp, isExpense(inv) ? l.name || l.desc || 'Biaya' : memo));
       didebit += dpp;
       ppnMasukan += ppn;
       didebit += ppn;

@@ -1,5 +1,6 @@
 import { personLabel } from './data.js';
 import { canCreate, canVerify, isApproverTurn, isSuperadmin, prBlockedBySoD, samePerson } from './permissions.js';
+import { awaitsExpenseVerification } from './expenses.js';
 import { pvPaid } from './utils.js';
 import { lastRejectedPr } from './PaymentRejected.jsx';
 
@@ -14,10 +15,8 @@ export function expenseTasks(rows, pb, role) {
   active.forEach((row) => {
     const { exp, t } = row;
     const to = { name: 'expense', id: exp.id };
-    if (exp.stage === 'verifikasi' && canVerify(role, 'expense'))
+    if (awaitsExpenseVerification(exp) && canVerify(role, 'expense'))
       add(row, 'Verifikasi biaya', 'Verifikasi', to, last(exp, ['ajukan']));
-    if (exp.stage === 'persetujuan' && isApproverTurn(role, exp, 'expense') && (isSuperadmin(role) || exp.createdBy !== personLabel(role)))
-      add(row, 'Persetujuan biaya', 'Tinjau & setujui', to, last(exp, ['verifikasi', 'setuju']));
     if (exp.stage === 'dikembalikan' && canCreate(role, 'expense') && (isSuperadmin(role) || samePerson(role, exp.createdBy) || exp.createdBy === personLabel(role)))
       add(row, 'Perbaiki biaya yang dikembalikan', 'Perbaiki', { name: 'expense-edit', id: exp.id }, last(exp, ['kembalikan']));
     if (exp.cancelRequest && (role === 'cfo' || isSuperadmin(role)) && exp.cancelRequest.by !== personLabel(role))

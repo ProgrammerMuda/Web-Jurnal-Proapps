@@ -300,9 +300,9 @@ export default function ListTab({ tab, pb, go, openDialog }) {
       <ListShell
         {...shell}
         noun="Payment Request"
-        placeholder="Cari nomor, vendor, atau catatan..."
+        placeholder="Cari nomor, penerima, atau catatan..."
         filters={statusFilter(PR_STATUS)}
-        head={[{ label: 'Payment Request & Tanggal' }, { label: 'Vendor' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Payment Voucher' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
+        head={[{ label: 'Payment Request & Tanggal' }, { label: 'Penerima' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Payment Voucher' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={1100}
         empty={pb.prs.length === 0 ? <EmptyState icon={Wallet} title="Belum ada Payment Request" text="Payment Request DP dibuat dari PO, pelunasan dibuat dari faktur. Approver menyetujui, Finance membayar." /> : undefined}
         rows={rows.map((p) => {
@@ -321,7 +321,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
             <Table.Td>
               {vids.length > 1 ? (
                 <>
-                  <Text fz="sm" fw={600} c="slate.9">{vids.length} vendor</Text>
+                  <Text fz="sm" fw={600} c="slate.9">{vids.length} penerima</Text>
                   <Sub>{vids.map(vendor).join(', ')}</Sub>
                 </>
               ) : <Text fz="sm" fw={600} c="slate.9">{vendor(p.vendorId)}</Text>}

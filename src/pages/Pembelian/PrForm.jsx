@@ -84,7 +84,7 @@ const renderPayeeOption = ({ option }) => (
 );
 
 const STEPS = [
-  { value: 'source', label: 'Sumber Pembayaran', description: 'Pilih vendor, lalu fakturnya', icon: ClipboardText },
+  { value: 'source', label: 'Sumber Pembayaran', description: 'Pilih penerima, lalu fakturnya', icon: ClipboardText },
   { value: 'amount', label: 'Nominal', description: 'Alokasi per faktur dan totalnya', icon: Wallet },
   { value: 'submit', label: 'Data Pengajuan', description: 'Berkas, catatan, rekening tujuan', icon: Invoice },
 ];
@@ -133,7 +133,7 @@ function ModeCard({ icon: Icon, title, text, active, onClick }) {
 function PayeeStrip({ vendor, subtotalLabel, subtotal }) {
   const b = bankOf(vendor);
   const cells = [
-    ['Vendor', vendor?.name, null],
+    ['Penerima', vendor?.name, null],
     ['Bank', b?.bank, b?.branch],
     ['Nomor rekening', b?.number, b?.holder && b.holder !== vendor?.name ? `a.n. ${b.holder}` : null],
   ];
@@ -223,7 +223,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   // Hanya dokumen milik vendor yang dipilih. Satu PR boleh mencakup beberapa vendor;
   // pembayarannya tetap per vendor — satu Payment Voucher per vendor nanti.
   const rows = ready.filter((d) => vendorSel.includes(d.vendorId));
-  const vendorsWithReady = pb.vendors.filter((v) => ready.some((d) => d.vendorId === v.id));
+  const vendorsWithReady = Object.values(pb.vendorsById).filter((v) => ready.some((d) => d.vendorId === v.id));
   const payeeOptions = vendorsWithReady.map((v) => {
     const milik = ready.filter((d) => d.vendorId === v.id);
     const nilai = milik.reduce((n, d) => n + invTotals(d, pb.calc).free, 0);
@@ -270,7 +270,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
 
   const required = {
     source: {
-      vendor: !vendorSel.length && (isDp ? 'Vendor wajib dipilih' : 'Pilih minimal satu vendor'),
+      vendor: !vendorSel.length && (isDp ? 'Penerima wajib dipilih' : 'Pilih minimal satu penerima'),
       picked: !picked.length && (isDp ? 'Pilih faktur uang muka yang akan dibayar' : 'Pilih minimal satu faktur'),
     },
     amount: {
@@ -339,7 +339,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
         title="Ajukan Pembayaran"
         description={isDp
           ? 'Permintaan pembayaran atas satu faktur uang muka dari vendor.'
-          : 'Pilih vendor dulu, boleh beberapa, lalu faktur mana saja yang dibayar. Pembayarannya tetap per vendor.'}
+          : 'Pilih penerima dulu, boleh beberapa, lalu faktur mana saja yang dibayar. Pembayaran dibuat per penerima.'}
       />
 
       <Card withBorder radius="lg" padding="lg" bg="white">
@@ -397,7 +397,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
               <Stack gap={6} align="flex-end" maw={460} style={{ flexShrink: 0 }}>
                 {vendors.length > RINGKAS ? (
                   <>
-                    <Text fz="sm" fw={700} c="slate.9">{vendors.length} vendor</Text>
+                    <Text fz="sm" fw={700} c="slate.9">{vendors.length} penerima</Text>
                     <Text fz={11} c="slate.6">{dokumen.length} {isDp ? 'pesanan' : 'faktur'} · {rupiah(amount)}</Text>
                   </>
                 ) : (
@@ -434,7 +434,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                 <ModeCard
                   icon={Invoice}
                   title="Pelunasan faktur"
-                  text="Pilih vendornya dulu — boleh beberapa — lalu faktur mana saja yang dibayar."
+                  text="Pilih penerimanya dulu, boleh beberapa, lalu faktur yang dibayar."
                   active={!isDp}
                   onClick={() => switchMode('invoice')}
                 />
@@ -451,13 +451,13 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                   uang muka satu saja, karena uang mukanya milik satu pesanan. */}
               {isDp ? (
                 <Select
-                  label="Vendor"
+                  label="Penerima"
                   withAsterisk
                   size="sm"
                   radius="md"
                   searchable
-                  placeholder={vendorsWithReady.length ? 'Pilih vendor' : 'Belum ada faktur uang muka yang terbuka'}
-                  description="Uang muka selalu atas satu faktur uang muka, jadi satu vendor."
+                  placeholder={vendorsWithReady.length ? 'Pilih penerima' : 'Belum ada faktur uang muka yang terbuka'}
+                  description="Uang muka selalu atas satu faktur uang muka, jadi satu penerima."
                   disabled={!vendorsWithReady.length}
                   data={payeeOptions}
                   renderOption={renderPayeeOption}
@@ -468,14 +468,14 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                 />
               ) : (
                 <MultiSelect
-                  label="Vendor"
+                  label="Penerima"
                   withAsterisk
                   size="sm"
                   radius="md"
                   searchable
                   clearable
                   hidePickedOptions
-                  placeholder={vendorSel.length ? 'Tambah vendor lain' : (vendorsWithReady.length ? 'Pilih satu atau beberapa vendor' : 'Tidak ada vendor dengan faktur terbuka')}
+                  placeholder={vendorSel.length ? 'Tambah penerima lain' : (vendorsWithReady.length ? 'Pilih satu atau beberapa penerima' : 'Tidak ada penerima dengan faktur terbuka')}
                   description="Boleh lebih dari satu. Fakturnya dipilih di tabel di bawah."
                   disabled={!vendorsWithReady.length}
                   data={payeeOptions}
@@ -488,14 +488,14 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
               )}
 
               {!vendorSel.length ? (
-                <Callout>Pilih vendor dulu untuk melihat {isDp ? 'faktur uang muka' : 'faktur'} yang bisa diajukan.</Callout>
+                <Callout>Pilih penerima dulu untuk melihat {isDp ? 'faktur uang muka' : 'faktur'} yang bisa diajukan.</Callout>
               ) : !rows.length ? (
                 <EmptyState
                   icon={Wallet}
                   title={`Belum ada ${isDp ? 'faktur uang muka' : 'faktur'} yang bisa diajukan`}
                   text={isDp
-                    ? 'Faktur uang muka vendor ini sudah diajukan semua. Catat faktur uang muka baru dari detail PO/SPK.'
-                    : 'Semua faktur vendor yang dipilih sudah lunas atau sudah dialokasikan ke PR lain.'}
+                    ? 'Faktur uang muka penerima ini sudah diajukan semua. Catat faktur uang muka baru dari detail PO/SPK.'
+                    : 'Semua faktur penerima yang dipilih sudah lunas atau sudah dialokasikan ke PR lain.'}
                 />
               ) : (
                 <Box style={tableFrame}>
@@ -504,7 +504,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                       <Table.Tr>
                         <Table.Th w={44} />
                         <Table.Th>{isDp ? 'No. faktur uang muka' : 'No. faktur'}</Table.Th>
-                        {!isDp && <Table.Th>Vendor</Table.Th>}
+                        {!isDp && <Table.Th>Penerima</Table.Th>}
                         <Table.Th>{isDp ? 'Termin bayar' : 'Jatuh tempo'}</Table.Th>
                         {!isDp && <Table.Th>Status</Table.Th>}
                         {isDp && <Table.Th>Tanggal</Table.Th>}
@@ -654,14 +654,14 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                 <PayeeStrip
                   key={v.id}
                   vendor={v}
-                  subtotalLabel={vendors.length > 1 ? 'Subtotal vendor ini' : 'Total diajukan'}
+                  subtotalLabel={vendors.length > 1 ? 'Subtotal penerima ini' : 'Total diajukan'}
                   subtotal={isDp ? amount : subtotalOf(v.id)}
                 />
               ))}
               {vendors.length > 1 && (
-                <Callout tone="warn" title={`${vendors.length} vendor dalam satu PR`}>
+                <Callout tone="warn" title={`${vendors.length} penerima dalam satu PR`}>
                   Satu transfer hanya bisa ke satu rekening, jadi setelah disetujui PR ini
-                  menerbitkan <strong>{vendors.length} Payment Voucher</strong> — satu per vendor,
+                  menerbitkan <strong>{vendors.length} Payment Voucher</strong> per penerima,
                   masing-masing sebesar subtotal di atas.
                 </Callout>
               )}

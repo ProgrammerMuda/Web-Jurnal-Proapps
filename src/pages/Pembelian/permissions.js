@@ -33,8 +33,8 @@ export const isSuperadmin = (role) => role === 'superadmin';
 // membaca lewat canVerify().
 const VERIFY = {
   fppbj: ['accounting'],
-  // Biaya: Accounting memilih akun beban, PPN, dan PPh sebelum biaya diajukan ke approver.
-  expense: ['accounting'],
+  // Biaya: Building Manager memeriksa tagihan, akun, dan pajak yang diisi pengaju.
+  expense: ['bm'],
 };
 export const canVerify = (role, doc = 'fppbj') => isSuperadmin(role) || (VERIFY[doc] ?? []).includes(role);
 // Peran yang ditunggu untuk verifikasi; dipakai pada chip "Menunggu <peran>".
@@ -62,8 +62,6 @@ const APPROVE = {
   pr: ['cfo', 'bm'], // PR DP, pelunasan, retensi
   // Membatalkan uang muka mengubah syarat bayar yang disepakati di pengadaan: cukup Chief Finance.
   dpWaiver: ['cfo'],
-  // Semua biaya memerlukan Chief Finance lalu Building Manager.
-  expense: ['cfo', 'bm'],
   // Berita acara aset tetap (pelepasan maupun pindah lokasi): Chief Finance lalu Building Manager.
   assetBa: ['cfo', 'bm'],
 };

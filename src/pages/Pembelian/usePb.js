@@ -4,9 +4,28 @@ import { useData } from '@/lib/store.jsx';
 
 // Akses state Pembelian + aksi sederhana (tambah / ubah dokumen).
 export function usePb() {
-  const { pb, setPb, pbRole, setPbRole, resetPb, warehouses } = useData();
+  const { pb, setPb, pbRole, setPbRole, resetPb, warehouses, contacts } = useData();
   return useMemo(() => {
-    const vendorsById = Object.fromEntries(pb.vendors.map((v) => [v.id, v]));
+    // Dokumen pembelian lama tetap memakai vendor; biaya boleh memakai kontak jenis apa pun.
+    // Snapshot pada biaya menjaga nama dan rekening penerima saat kontak tidak lagi tersedia.
+    const contactPayees = contacts.map((c) => ({
+      id: `contact:${c.id}`,
+      contactId: c.id,
+      source: 'contact',
+      name: c.displayName?.trim() || c.company?.trim() || c.number || c.id,
+      company: c.company,
+      types: c.types,
+      bank: c.banks?.find((b) => b.number) ?? c.banks?.[0] ?? null,
+      email: c.email,
+      phone: c.phone || c.mobile,
+      archived: !!c.archived,
+    }));
+    const savedPayees = [...pb.invoices].reverse().map((i) => i.recipientSnapshot).filter(Boolean);
+    const vendorsById = Object.fromEntries([...savedPayees, ...pb.vendors, ...contactPayees].map((v) => [v.id, v]));
+    const expensePayees = [
+      ...contactPayees.filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name, 'id')),
+      ...pb.vendors.map((v) => ({ ...v, source: 'vendor' })),
+    ];
     const byId = (kind) => Object.fromEntries(pb[kind].map((d) => [d.id, d]));
     return {
       ...pb,
@@ -17,6 +36,7 @@ export function usePb() {
       role: pbRole,
       setRole: setPbRole,
       vendorsById,
+      expensePayees,
       fppbjById: byId('fppbj'),
       posById: byId('pos'),
       receiptsById: byId('receipts'),
@@ -39,7 +59,7 @@ export function usePb() {
         returns: pb.returns,
       },
     };
-  }, [pb, pbRole, setPb, setPbRole, resetPb, warehouses]);
+  }, [pb, pbRole, setPb, setPbRole, resetPb, warehouses, contacts]);
 }
 
 export const toast = (message, title = 'Berhasil') =>

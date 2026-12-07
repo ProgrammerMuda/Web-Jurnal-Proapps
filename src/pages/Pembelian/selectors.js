@@ -35,7 +35,7 @@ import {
   isExpense,
   isPendingExpense,
 } from './utils.js';
-import { expenseApprovalKind } from './expenses.js';
+import { awaitsExpenseVerification } from './expenses.js';
 import { lastRejectedPr } from './PaymentRejected.jsx';
 import { accountOf, AKUN, invoiceJournal, receiptJournal, returnJournal } from './journal.js';
 
@@ -114,7 +114,7 @@ export const SLA = {
   dpReceived: 1, // barang/jasa SUDAH diterima tapi uang mukanya belum beres -> faktur pelunasan tertahan
   prApprove: 5, // PR diajukan -> disetujui
   pv: 2, // PR disetujui -> Payment Voucher terbit
-  expenseVerify: 3, // biaya diajukan -> diverifikasi Accounting (juga: dikembalikan -> diajukan ulang)
+  expenseVerify: 3, // biaya diajukan -> diverifikasi Building Manager
   pay: 3, // PV terbit -> uang ditransfer
   returned: 7, // permintaan dikembalikan -> diperbaiki peminta
   draft: 14, // draf permintaan tidak diajukan-ajukan
@@ -177,15 +177,12 @@ export function actionsFor(role, pb) {
     const since = dpHot(poId);
     return since ? { ...base, since, limit: SLA.dpReceived, due: undefined } : base;
   };
-  // Biaya operasional: verifikasi Accounting, persetujuan berjenjang, dan perbaikan oleh pengaju.
+  // Biaya operasional: verifikasi Building Manager dan perbaikan oleh pengaju.
   const expSince = (x, action) => [...(x.log ?? [])].reverse().find((e) => e.action === action)?.at?.slice(0, 10) ?? x.date;
   pb.invoices.filter((x) => isExpense(x) && !x.cancelled).forEach((x) => {
     const to = { name: 'expense', id: x.id };
-    if (x.stage === 'verifikasi' && canVerify(role, 'expense')) {
+    if (awaitsExpenseVerification(x) && canVerify(role, 'expense')) {
       add({ id: `xv-${x.id}`, title: 'Verifikasi biaya', sub: x.number, cta: 'Verifikasi', to, since: expSince(x, 'ajukan'), limit: SLA.expenseVerify });
-    }
-    if (x.stage === 'persetujuan' && isApproverTurn(role, x, expenseApprovalKind(x)) && x.createdBy !== personLabel(role)) {
-      add({ id: `xa-${x.id}`, title: 'Approval biaya', sub: x.number, cta: 'Tinjau', to, since: expSince(x, 'verifikasi'), limit: SLA.approve });
     }
     if (x.stage === 'dikembalikan' && x.createdBy === personLabel(role)) {
       add({ id: `xk-${x.id}`, title: 'Biaya dikembalikan', sub: x.number, cta: 'Perbaiki', to, since: expSince(x, 'kembalikan'), limit: SLA.expenseVerify });
@@ -421,7 +418,7 @@ const ACTION_MENU = {
   r: 'receipts', ba: 'receipts', rt: 'receipts',
   f: 'bills', fo: 'bills', b: 'bills',
   ar: 'payments', fp: 'payments', pv: 'payments',
-  xv: 'expenses', xa: 'expenses', xk: 'expenses', xc: 'expenses', xp: 'expenses',
+  xv: 'expenses', xk: 'expenses', xc: 'expenses', xp: 'expenses',
 };
 // Jumlah tugas peran ini per menu Pembelian: { fppbj: 2, receipts: 1, ... }.
 export function actionCountsByMenu(role, pb) {
