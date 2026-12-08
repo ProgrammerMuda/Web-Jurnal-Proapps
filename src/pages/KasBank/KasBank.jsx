@@ -12,6 +12,7 @@ import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { CashTxModal, JournalFormModal } from './JournalForms.jsx';
 import { cashAccounts, isPettyCash } from './journals.js';
+import TransferForm from './TransferForm.jsx';
 
 const RECENT = 8;
 const go = (href) => { window.location.hash = href.replace(/^#/, ''); window.scrollTo({ top: 0 }); };
@@ -28,7 +29,8 @@ function useHash() {
 
 export default function KasBank() {
   const data = useData();
-  const petty = useHash().startsWith('#kas-bank/kecil');
+  const hash = useHash();
+  const petty = hash.startsWith('#kas-bank/kecil');
   const ledger = useMemo(() => buildLedger(data), [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger]); // eslint-disable-line react-hooks/exhaustive-deps
   const balances = useMemo(() => accountBalances(ledger, TODAY), [ledger]);
   const [dialog, setDialog] = useState(null);
@@ -46,6 +48,10 @@ export default function KasBank() {
     .reverse()
     .slice(0, RECENT);
 
+  if (hash.startsWith('#kas-bank/transfer/new')) {
+    return <TransferForm onBack={() => go('#kas-bank')} onSaved={() => go('#kas-bank')} />;
+  }
+
   return (
     <Stack gap="lg" p="lg" maw={1200} mx="auto" w="100%">
       <Group justify="space-between" align="flex-end" gap="md">
@@ -55,7 +61,7 @@ export default function KasBank() {
         </Box>
         <Group gap="xs">
           <Button variant="default" radius="md" leftSection={<Notebook size={16} />} onClick={() => setDialog('jurnal')}>Transaksi jurnal</Button>
-          <Button variant="default" radius="md" leftSection={<ArrowsLeftRight size={16} />} onClick={() => setDialog('transfer')}>Transfer dana</Button>
+          <Button variant="default" radius="md" leftSection={<ArrowsLeftRight size={16} />} onClick={() => go('#kas-bank/transfer/new')}>Transfer dana</Button>
           <Button variant="default" radius="md" leftSection={<PaperPlaneTilt size={16} />} onClick={() => setDialog('kirim')}>Kirim uang</Button>
           <Button radius="md" leftSection={<HandCoins size={16} />} onClick={() => setDialog('terima')}>Terima uang</Button>
         </Group>
@@ -136,7 +142,7 @@ export default function KasBank() {
       </Box>
 
       {dialog === 'jurnal' && <JournalFormModal opened onClose={() => setDialog(null)} />}
-      {['terima', 'kirim', 'transfer'].includes(dialog) && (
+      {['terima', 'kirim'].includes(dialog) && (
         <CashTxModal mode={dialog} opened onClose={() => setDialog(null)} defaultAccount={list[0]?.code ?? null} />
       )}
     </Stack>

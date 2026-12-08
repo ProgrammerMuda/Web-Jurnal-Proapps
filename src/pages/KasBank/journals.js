@@ -23,6 +23,14 @@ export const cashAccounts = accounts.filter(
 );
 export const isPettyCash = (a) => /kas kecil/i.test(a.name);
 
+// Hanya jurnal transfer antar rekening yang menambah saldo rekening tujuan.
+export function incomingTransferAmount(journal, account) {
+  if (!account || journal?.kind !== 'transfer' || journal.voidedAt) return 0;
+  const incoming = (journal.lines ?? []).reduce((sum, line) => sum + (line.code === account ? (Number(line.debit) || 0) - (Number(line.credit) || 0) : 0), 0);
+  const hasSource = journal.lines?.some((line) => line.code !== account && Number(line.credit) > 0);
+  return incoming > 0 && hasSource ? incoming : 0;
+}
+
 // Pilihan akun untuk Select Mantine, dikelompokkan per kategori.
 export function accountSelectData(filter = () => true) {
   const groups = new Map();

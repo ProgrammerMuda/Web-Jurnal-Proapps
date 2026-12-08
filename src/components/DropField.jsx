@@ -7,19 +7,30 @@ import { fmtMB, registerFiles } from '@/lib/fileStore.js';
 
 export const MAX_UPLOAD_MB = 5;
 // Finder/Explorer menampilkan ukuran dalam MB desimal (1 MB = 1.000.000 byte); batas mengikuti angka yang dilihat pengguna.
-const MAX_BYTES = MAX_UPLOAD_MB * 1_000_000;
+
+const accepted = (file, accept) => accept.split(',').some((part) => {
+  const rule = part.trim().toLowerCase();
+  if (rule.startsWith('.')) return file.name.toLowerCase().endsWith(rule);
+  if (rule.endsWith('/*')) return file.type.toLowerCase().startsWith(rule.slice(0, -1));
+  return file.type.toLowerCase() === rule;
+});
 
 // size mengikuti ukuran kolom isian di sekitarnya, supaya labelnya sama dengan label
 // TextInput / Select di baris yang sama.
-export function DropField({ label, value = [], onChange, error, withAsterisk, multiple = false, accept = '.pdf,.doc,.docx,.xls,.xlsx,image/*', hint = 'PDF, Word, Excel, atau gambar', size = 'sm' }) {
+export function DropField({ label, value = [], onChange, error, withAsterisk, multiple = false, accept = '.pdf,.doc,.docx,.xls,.xlsx,image/*', hint = 'PDF, Word, Excel, atau gambar', size = 'sm', maxMb = MAX_UPLOAD_MB }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   const [rejected, setRejected] = useState([]);
   const take = (list) => {
     const files = [...(list ?? [])];
-    const big = files.filter((f) => f.size > MAX_BYTES);
-    setRejected(big.map((f) => ({ name: f.name, size: fmtMB(f.size) })));
-    const ok = files.filter((f) => f.size <= MAX_BYTES);
+    const limit = maxMb * 1_000_000;
+    const big = files.filter((f) => f.size > limit);
+    const wrongType = files.filter((f) => f.size <= limit && !accepted(f, accept));
+    setRejected([
+      ...big.map((f) => ({ name: f.name, detail: `${fmtMB(f.size)} · melebihi ${maxMb} MB` })),
+      ...wrongType.map((f) => ({ name: f.name, detail: 'Format tidak didukung' })),
+    ]);
+    const ok = files.filter((f) => f.size <= limit && accepted(f, accept));
     registerFiles(ok);
     const names = ok.map((f) => f.name);
     if (!names.length) return;
@@ -89,7 +100,7 @@ export function DropField({ label, value = [], onChange, error, withAsterisk, mu
             {has ? (multiple ? 'Tambah berkas lain: ' : 'Ganti berkas: ') : 'Tarik berkas ke sini, atau '}
             <Text span c="primary.9" fw={700}>pilih berkas</Text>
           </Text>
-          {!has && <Text fz={11} c="slate.6">{multiple ? 'Bisa lebih dari satu · ' : ''}{hint} · maks. {MAX_UPLOAD_MB} MB</Text>}
+          {!has && <Text fz={11} c="slate.6">{multiple ? 'Bisa lebih dari satu · ' : ''}{hint} · maks. {maxMb} MB</Text>}
         </Stack>
         {rejected.length > 0 && (
           <Group
@@ -104,13 +115,13 @@ export function DropField({ label, value = [], onChange, error, withAsterisk, mu
                 <Warning size={18} color="var(--mantine-color-red-7)" />
               </Center>
               <Box style={{ minWidth: 0 }}>
-                <Text fz="sm" fw={700} c="red.9">{rejected.length > 1 ? `${rejected.length} berkas terlalu besar` : 'Berkas terlalu besar'}</Text>
-                <Text fz="xs" c="red.8">Ukuran maksimal {MAX_UPLOAD_MB} MB per berkas dan tidak diunggah.</Text>
+                <Text fz="sm" fw={700} c="red.9">{rejected.length > 1 ? `${rejected.length} berkas ditolak` : 'Berkas ditolak'}</Text>
+                <Text fz="xs" c="red.8">Gunakan {hint}, maksimal {maxMb} MB per berkas.</Text>
                 <Stack gap={2} mt={6}>
                   {rejected.map((r) => (
                     <Group key={r.name} gap={6} wrap="nowrap">
                       <Text fz="xs" fw={600} c="slate.8" truncate style={{ minWidth: 0 }}>{r.name}</Text>
-                      <Text fz="xs" fw={700} c="red.8" style={{ flexShrink: 0 }}>{r.size}</Text>
+                      <Text fz="xs" fw={700} c="red.8" style={{ flexShrink: 0 }}>{r.detail}</Text>
                     </Group>
                   ))}
                 </Stack>

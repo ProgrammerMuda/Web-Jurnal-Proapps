@@ -123,6 +123,8 @@ export default function App() {
           ? gudangTitle(hash)
           : isAset
             ? asetTitle(hash)
+          : nav.page === 'kas-bank' && hash.startsWith('#kas-bank/transfer/new')
+            ? 'Transfer Uang'
             : pageTitle;
 
   // Menu yang belum punya halaman diabaikan.

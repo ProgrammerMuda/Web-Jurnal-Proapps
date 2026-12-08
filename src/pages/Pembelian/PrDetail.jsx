@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { Buildings, Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
+import { incomingTransferAmount } from '@/pages/KasBank/journals.js';
 import AttachmentList from './Attachments.jsx';
 import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
@@ -18,7 +19,8 @@ import { SOURCE_ACCOUNTS } from './journal.js';
 
 export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const data = useData();
-  const balances = useMemo(() => accountBalances(buildLedger(data), TODAY), [data]);
+  const ledger = useMemo(() => buildLedger(data), [data]);
+  const balances = useMemo(() => accountBalances(ledger, TODAY), [ledger]);
   const role = pb.role;
   const vendor = pb.vendorsById[pr.vendorId];
   // Satu PR bisa menerbitkan beberapa PV bila fakturnya dari vendor berbeda.
@@ -57,8 +59,10 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const source = SOURCE_ACCOUNTS.find((x) => x.account === pr.sourceAccount || x.label === pr.source);
   const sourceAccount = source?.account ?? pr.sourceAccount;
   const sourceBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
-  const simulatedTransferAmount = Number(pr.simulatedTransferAmount) || 0;
-  const transferDemoNumber = simulatedTransferAmount > 0 ? 'Jurnal #2708' : null;
+  const transferJournal = data.journals?.find((journal) => journal.id === pr.transferJournalId);
+  const transferAmount = incomingTransferAmount(transferJournal, sourceAccount);
+  const transferEntry = transferJournal && ledger.find((entry) => entry.id === `ju-${transferJournal.id}`);
+  const transferRef = transferEntry?.no ? `Jurnal #${transferEntry.no}` : transferJournal?.number;
 
   const cells = [
     ['Jenis pembayaran', isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
@@ -245,16 +249,16 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                     {sourceBalance === null ? 'Belum tersedia' : rupiah(sourceBalance)}
                   </Text>
                 </Group>
-                {simulatedTransferAmount > 0 && (
+                {transferAmount > 0 && (
                   <Group justify="space-between" align="center" gap="md" wrap="wrap" px="lg" py="sm" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
                     <Box>
                       <Text fz="sm" c="slate.7">Pemindahan pembukuan</Text>
                       <Text fz="xs" fw={700} c="primary.9" mt={2} style={{ textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'default' }}>
-                        {transferDemoNumber}
+                        {transferRef}
                       </Text>
                     </Box>
                     <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                      {rupiah(simulatedTransferAmount)}
+                      {rupiah(transferAmount)}
                     </Text>
                   </Group>
                 )}

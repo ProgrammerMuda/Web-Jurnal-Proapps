@@ -28,6 +28,8 @@ import {
 import { useMemo, useState } from 'react';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
+import TransferForm from '@/pages/KasBank/TransferForm.jsx';
+import { incomingTransferAmount } from '@/pages/KasBank/journals.js';
 import { logEntry } from './permissions.js';
 import {
   ArrowLeft,
@@ -191,7 +193,7 @@ function TotalsBand({ rows, totalLabel, total }) {
   );
 }
 
-function FundingTotalsBand({ total, sourceLabel, balance, movedAmount }) {
+function FundingTotalsBand({ total, sourceLabel, balance, movedAmount, journalRef }) {
   return (
     <Box px="lg" py="md" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}>
       <Box ml="auto" w={{ base: '100%', sm: 500 }}>
@@ -210,7 +212,10 @@ function FundingTotalsBand({ total, sourceLabel, balance, movedAmount }) {
         </Group>
         {movedAmount > 0 && (
           <Group justify="space-between" gap="sm" py={3} wrap="wrap">
-            <Text fz="xs" fw={700} c="slate.9">Pemindahan pembukuan</Text>
+            <Box>
+              <Text fz="xs" fw={700} c="slate.9">Pemindahan pembukuan</Text>
+              {journalRef && <Text fz={11} c="slate.6">{journalRef}</Text>}
+            </Box>
             <Text fz="xs" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(movedAmount)}</Text>
           </Group>
         )}
@@ -221,7 +226,8 @@ function FundingTotalsBand({ total, sourceLabel, balance, movedAmount }) {
 
 export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null, onBack, onSaved }) {
   const data = useData();
-  const balances = useMemo(() => accountBalances(buildLedger(data), TODAY), [data]);
+  const ledger = useMemo(() => buildLedger(data), [data]);
+  const balances = useMemo(() => accountBalances(ledger, TODAY), [ledger]);
   // Faktur yang masih punya sisa hutang belum dialokasikan ke PR mana pun.
   const openInvoices = pb.invoices.filter((i) => invTotals(i, pb.calc).free > 0);
   const readyInvoices = openInvoices.filter((i) => !isDpInvoice(i));
@@ -253,7 +259,9 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const [note, setNote] = useState('');
   const [scheduledPayDate, setScheduledPayDate] = useState('');
   const [sourceAccount, setSourceAccount] = useState(null);
-  const [demoTransfer, setDemoTransfer] = useState({ account: null, amount: 0 });
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [createdTransferId, setCreatedTransferId] = useState(null);
+  const [transferJournalId, setTransferJournalId] = useState(null);
 
   const isDp = mode === 'dp';
   const ready = isDp ? readyDps : readyInvoices;
@@ -290,14 +298,15 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const amount = isDp ? dpAmount : invs.reduce((n, i) => n + allocOf(i), 0);
   const cashNeeded = amount;
   const ledgerBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
-  const movedAmount = demoTransfer.account === sourceAccount ? demoTransfer.amount : 0;
-  const balance = ledgerBalance === null ? null : ledgerBalance + movedAmount;
-  const shortfall = balance === null ? 0 : Math.max(0, Math.round((cashNeeded - balance) * 100) / 100);
+  const transferOptions = (data.journals ?? [])
+    .filter((journal) => journal.date <= TODAY && incomingTransferAmount(journal, sourceAccount) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt?.localeCompare(a.createdAt ?? '') || 0);
+  const selectedTransfer = transferOptions.find((journal) => journal.id === transferJournalId);
+  const movedAmount = incomingTransferAmount(selectedTransfer, sourceAccount);
+  const transferJournalNo = selectedTransfer && ledger.find((entry) => entry.id === `ju-${selectedTransfer.id}`)?.no;
+  const transferJournalRef = selectedTransfer && (transferJournalNo ? `Jurnal #${transferJournalNo}` : selectedTransfer.number);
+  const shortfall = ledgerBalance === null ? 0 : Math.max(0, Math.round((cashNeeded - ledgerBalance) * 100) / 100);
   const sourceLabel = SOURCE_ACCOUNTS.find((x) => x.account === sourceAccount)?.label;
-  const simulateTransfer = () => {
-    if (!sourceAccount || shortfall <= 0) return;
-    setDemoTransfer({ account: sourceAccount, amount: movedAmount + shortfall });
-  };
   // Nominal DP yang diubah manual ditandai supaya tidak lewat tanpa disadari.
   const offBase = isDp && dpAmount !== dpBase;
 
@@ -328,6 +337,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
       scheduledPayDate: !scheduledPayDate ? 'Isi jadwal pembayaran' : scheduledPayDate < TODAY && 'Jadwal pembayaran tidak boleh sebelum hari ini',
       sourceAccount: !sourceAccount && 'Pilih rekening yang akan dipakai membayar',
       funds: sourceAccount && shortfall > 0 && `Saldo rekening kurang ${rupiah(shortfall)}. Catat transfer dana sebelum mengajukan PR.`,
+      transferJournal: createdTransferId && !selectedTransfer && 'Pilih jurnal transfer yang sudah dicatat untuk rekening ini.',
       ref: false,
     },
   };
@@ -366,7 +376,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
       scheduledPayDate,
       sourceAccount,
       source: SOURCE_ACCOUNTS.find((x) => x.account === sourceAccount)?.label,
-      simulatedTransferAmount: movedAmount,
+      transferJournalId: selectedTransfer?.id ?? null,
       status: 'diajukan',
       // Dicatat untuk pemisahan tugas: pembuat PR tidak boleh menyetujui PR-nya sendiri.
       createdBy: personLabel(pb.role),
@@ -383,6 +393,22 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const last = active === STEPS.length - 1;
   const stepError = blockOf(active);
   const saveBlock = blockOf(0) ?? blockOf(1) ?? blockOf(2);
+
+  if (transferOpen) {
+    return (
+      <TransferForm
+        backLabel="Kembali ke pengajuan pembayaran"
+        onBack={() => setTransferOpen(false)}
+        defaultTarget={sourceAccount}
+        defaultAmount={shortfall}
+        onSaved={(journal) => {
+          setCreatedTransferId(journal.id);
+          setTransferJournalId(null);
+          setTransferOpen(false);
+        }}
+      />
+    );
+  }
 
   return (
     <Stack gap="lg" p="lg" maw={1440} mx="auto" className="pb-form">
@@ -724,7 +750,11 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                   data={SOURCE_ACCOUNTS.map((x) => ({ value: x.account, label: x.label }))}
                   value={sourceAccount}
                   error={errors.sourceAccount}
-                  onChange={setSourceAccount}
+                  onChange={(account) => {
+                    setSourceAccount(account);
+                    setTransferJournalId(null);
+                    setCreatedTransferId(null);
+                  }}
                 />
               </SimpleGrid>
               {sourceAccount && (
@@ -732,8 +762,8 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                   <Box p="md" bg="slate.0" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' }}>
                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
                       <Box>
-                        <Text fz="xs" c="slate.6">{movedAmount > 0 ? 'Saldo rekening setelah simulasi' : 'Saldo rekening saat ini'}</Text>
-                        <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(balance)}</Text>
+                        <Text fz="xs" c="slate.6">Saldo rekening saat ini</Text>
+                        <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(ledgerBalance)}</Text>
                       </Box>
                       <Box>
                         <Text fz="xs" c="slate.6">Dana untuk PR ini</Text>
@@ -744,13 +774,34 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                   </Box>
                   {shortfall > 0 && (
                     <Callout tone="warn" title="Saldo rekening belum cukup">
-                      <Text fz="xs" mt={4}>Kurang <strong>{rupiah(shortfall)}</strong> di {sourceLabel}. Klik tombol untuk melihat contoh setelah dana dipindahkan.</Text>
-                      <Button size="xs" variant="default" mt="sm" onClick={simulateTransfer}>Catat transfer dana</Button>
+                      <Text fz="xs" mt={4}>Kurang <strong>{rupiah(shortfall)}</strong> di {sourceLabel}. Catat transfer ke rekening ini, lalu pilih jurnalnya di bawah.</Text>
+                      <Button size="xs" variant="default" mt="sm" onClick={() => setTransferOpen(true)}>Catat transfer dana</Button>
                     </Callout>
                   )}
-                  {movedAmount > 0 && (
-                    <Callout title="Simulasi pemindahan pembukuan">
-                      Tampilan rekening bertambah {rupiah(movedAmount)}. Ini contoh di form PR; saldo buku besar dan jurnal belum berubah.
+                  {transferOptions.length > 0 && (
+                    <Select
+                      label="Jurnal transfer ke rekening ini"
+                      description="Pilih jurnal yang masuk ke rekening ini. Saldo di atas sudah mencakup transfer yang dicatat."
+                      placeholder="Pilih jurnal transaksi"
+                      size="sm"
+                      radius="md"
+                      searchable
+                      clearable
+                      data={transferOptions.map((journal) => {
+                        const no = ledger.find((entry) => entry.id === `ju-${journal.id}`)?.no;
+                        return {
+                          value: journal.id,
+                          label: `${no ? `Jurnal #${no}` : journal.number} · ${formatDate(journal.date)} · ${rupiah(incomingTransferAmount(journal, sourceAccount))}`,
+                        };
+                      })}
+                      value={selectedTransfer?.id ?? null}
+                      error={errors.transferJournal}
+                      onChange={setTransferJournalId}
+                    />
+                  )}
+                  {createdTransferId && !selectedTransfer && (
+                    <Callout title="Pilih jurnal transfer">
+                      Transfer sudah dicatat. Pilih jurnalnya agar pemindahan pembukuan masuk ke rincian PR.
                     </Callout>
                   )}
                 </Stack>
@@ -815,6 +866,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
             sourceLabel={sourceLabel}
             balance={ledgerBalance}
             movedAmount={movedAmount}
+            journalRef={transferJournalRef}
           />
         )}
 

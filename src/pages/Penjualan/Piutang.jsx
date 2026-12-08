@@ -1,11 +1,9 @@
 // Piutang Usaha: meja kerja penagihan. Angkanya diturunkan dari faktur (receivables.js),
-// aksi faktur memakai alur yang sama dengan halaman Faktur (saleActions.jsx), dan kartu
-// "Cocok dengan buku besar" membandingkannya dengan saldo akun piutang di jurnal.
+// dan aksi faktur memakai alur yang sama dengan halaman Faktur (saleActions.jsx).
 import { useMemo, useState } from 'react';
-import { Anchor, Badge, Box, Button, Card, Grid, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
+import { Anchor, Box, Button, Card, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
 import {
   ChartBar,
-  CaretRight,
   CheckCircle,
   Clock,
   DownloadSimple,
@@ -23,8 +21,7 @@ import { Quiet } from '@/components/overview.jsx';
 import rowClasses from '@/components/overview.module.css';
 import { useData } from '@/lib/store.jsx';
 import { downloadCsv, toCustomer } from '@/pages/Kontak/utils.js';
-import { accountHref } from '@/pages/LaporanKeuangan/StatementParts.jsx';
-import { Callout, DocNumber, ListShell, RowMenu, TabBar } from '@/pages/Pembelian/components.jsx';
+import { DocNumber, ListShell, RowMenu, TabBar } from '@/pages/Pembelian/components.jsx';
 import CustomerReceivableDrawer, { AgeBadge } from './CustomerReceivableDrawer.jsx';
 import { PageIntro } from './components.jsx';
 import { TODAY } from './data.js';
@@ -35,9 +32,7 @@ import {
   BUCKETS,
   byCustomer,
   creditTotal,
-  glCheck,
   openSales,
-  RECEIVABLE_ACCOUNTS,
   receivableSummary,
   upcomingOrders,
 } from './receivables.js';
@@ -134,73 +129,6 @@ function AgingCard({ buckets, total, active, onPick }) {
   );
 }
 
-// Cek buku besar: satu angka (piutang per hari ini) dengan status di sampingnya, lalu
-// rinciannya. Baris selisih hanya muncul bila memang ada selisih.
-function GlCard({ check }) {
-  const cocok = check.diff === 0;
-  const row = (label, value, opts = {}) => (
-    <Group justify="space-between" wrap="nowrap" h={32}>
-      <Text fz="sm" c={opts.tone ?? 'slate.6'} truncate title={label}>{label}</Text>
-      <Text fz="sm" fw={500} c={opts.tone ?? 'slate.9'} style={tabular}>{value}</Text>
-    </Group>
-  );
-  return (
-    <Card withBorder radius="lg" padding="lg" bg="white" h="100%">
-      <CardHead
-        title="Cocok dengan buku besar"
-        text={`Per ${formatDate(TODAY)}`}
-        right={
-          <Button
-            component="a"
-            href={accountHref('1-10100')}
-            variant="default"
-            size="compact-sm"
-            radius="xl"
-            rightSection={<CaretRight size={12} />}
-          >
-            Buku besar
-          </Button>
-        }
-      />
-      <Group gap="sm" mt="lg" align="center" wrap="nowrap">
-        <Text fz={24} fw={600} lh="32px" c="slate.9" style={{ ...tabular, letterSpacing: '-0.01em' }}>
-          {rupiah(check.perTanggal)}
-        </Text>
-        <Badge
-          size="md"
-          radius="xl"
-          variant="light"
-          color={cocok ? 'green' : 'red'}
-          tt="none"
-          fw={500}
-          leftSection={cocok ? <CheckCircle size={12} /> : <Warning size={12} />}
-          style={{ boxShadow: `0 0 0 1px var(--mantine-color-${cocok ? 'green' : 'red'}-2)` }}
-        >
-          {cocok ? 'Cocok' : 'Ada selisih'}
-        </Badge>
-      </Group>
-      <Text fz="sm" c="slate.6">Piutang per hari ini dari faktur</Text>
-      <Box mt="md" pt="xs" style={{ borderTop: '0.5px solid var(--mantine-color-gray-3)' }}>
-        {row('Total per faktur', rupiah(check.perFaktur))}
-        {check.future.count > 0 &&
-          row(
-            `Transaksi ke depan (${check.future.count} faktur)`,
-            `${check.future.value >= 0 ? '−' : '+'} ${rupiah(Math.abs(check.future.value))}`,
-          )}
-        {row(`Saldo buku besar (${RECEIVABLE_ACCOUNTS.length} akun)`, rupiah(check.ledger))}
-        {!cocok && row('Selisih', rupiah(check.diff), { tone: 'red.8' })}
-      </Box>
-      {!cocok && (
-        <Box mt="sm">
-          <Callout tone="stop" title="Angka piutang tidak sama dengan buku besar">
-            Periksa jurnal akun piutang untuk menemukan transaksi yang belum tercatat atau tercatat ganda.
-          </Callout>
-        </Box>
-      )}
-    </Card>
-  );
-}
-
 export default function Piutang({ onNavigate }) {
   const data = useData();
   const { sales, orders, salesReturns, contactsById } = data;
@@ -213,10 +141,6 @@ export default function Piutang({ onNavigate }) {
   const credit = useMemo(
     () => creditTotal(salesReturns, [...new Set(salesReturns.map((r) => r.customerId))]),
     [salesReturns],
-  );
-  const check = useMemo(
-    () => glCheck(data, rows),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, rows], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const [tab, setTab] = useState('customers');
@@ -411,7 +335,7 @@ export default function Piutang({ onNavigate }) {
       <PageIntro
         icon={ChartBar}
         title="Piutang Usaha"
-        description={`Sisa tagihan pelanggan per ${formatDate(TODAY)}, dihitung dari faktur yang belum lunas. Tagih, catat pembayaran, dan cocokkan dengan buku besar dari sini.`}
+        description={`Sisa tagihan pelanggan per ${formatDate(TODAY)}, dihitung dari faktur yang belum lunas. Tagih dan catat pembayaran dari sini.`}
         actions={
           <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={exportCsv} disabled={!rows.length}>
             Ekspor
@@ -427,19 +351,12 @@ export default function Piutang({ onNavigate }) {
         </Card>
       ) : (
         <>
-          <Grid gutter="lg" align="stretch">
-            <Grid.Col span={{ base: 12, lg: 7 }}>
-              <AgingCard
-                buckets={summary.buckets}
-                total={summary.total}
-                active={age}
-                onPick={(key) => setFilter(tab, age === key ? 'all' : key, sortBy)}
-              />
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, lg: 5 }}>
-              <GlCard check={check} />
-            </Grid.Col>
-          </Grid>
+          <AgingCard
+            buckets={summary.buckets}
+            total={summary.total}
+            active={age}
+            onPick={(key) => setFilter(tab, age === key ? 'all' : key, sortBy)}
+          />
 
           <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
             <TabBar

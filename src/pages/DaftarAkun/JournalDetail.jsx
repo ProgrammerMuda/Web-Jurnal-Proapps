@@ -27,6 +27,7 @@ export default function JournalDetail({ id }) {
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const e = ledger.find((x) => x.id === id);
+  const manualJournal = e?.manual ? data.journals.find((journal) => `ju-${journal.id}` === id) : null;
 
   if (!e) {
     return (
@@ -63,6 +64,7 @@ export default function JournalDetail({ id }) {
       lines={e.lines}
       note={`${jenis} ${e.ref}`}
       audit={audit}
+      files={manualJournal?.files}
     />
   );
 }
