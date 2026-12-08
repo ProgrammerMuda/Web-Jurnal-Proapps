@@ -3,7 +3,7 @@ import { prRejectKind } from './PaymentRejected.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
-import { Buildings, Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { Buildings, Calculator, Check, CurrencyCircleDollar, DownloadSimple, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { incomingTransferAmount } from '@/pages/KasBank/journals.js';
@@ -16,6 +16,7 @@ import { approvalState, canCreate, isApproverTurn, prBlockedBySoD, signApproval 
 import ApprovalLog, { chainSteps, legacyLog } from './ApprovalLog.jsx';
 import { toast } from './usePb.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
+import { downloadPr } from './prPdf.js';
 
 export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const data = useData();
@@ -107,6 +108,24 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
             </Box>
           </Group>
           <Group gap="xs">
+            <Button
+              radius="md"
+              variant="default"
+              leftSection={<DownloadSimple size={16} />}
+              onClick={() => {
+                downloadPr(pr, {
+                  vendor,
+                  po,
+                  payees,
+                  rows: isDp
+                    ? [{ doc: `Uang muka ${termText(po?.term)}`, ref: po?.number ?? '', date: pr.date, amount: pr.amount }]
+                    : invoices.map((i) => ({ doc: i.number, ref: i.vendorNo ?? '', date: i.date, amount: pr.alloc?.[i.id] ?? (invoices.length === 1 ? pr.amount : 0) })),
+                });
+                toast('Payment Request diunduh sebagai PDF.');
+              }}
+            >
+              Unduh PDF
+            </Button>
             {!cancelledPo && pr.status === 'diajukan' && (isApproverTurn(role, pr, 'pr') && !prBlockedBySoD(role, pr) ? (
               <>
                 <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'pr-reject', prId: pr.id })}>Tolak</Button>

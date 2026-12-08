@@ -17,6 +17,7 @@ import {
   ArrowsClockwise,
 } from '@/components/Icon.jsx';
 import { DocNumber, EmptyState, ListShell, RowMenu, StatusPill } from './components.jsx';
+import { matchTags, TagBadges, TagFilter, tagsOf } from './TagField.jsx';
 import { TODAY } from './data.js';
 import { ROUTE_OPTIONS } from './procurement.jsx';
 import {
@@ -83,6 +84,7 @@ function RouteBadge({ f }) {
 export default function ListTab({ tab, pb, go, openDialog }) {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState(null);
+  const [tagPick, setTagPick] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
   const approveReceipt = useApproveReceipt(pb);
@@ -99,14 +101,14 @@ export default function ListTab({ tab, pb, go, openDialog }) {
   );
 
   if (tab === 'fppbj') {
-    const rows = pb.fppbj.filter((f) => match(q, f.number, f.purpose, f.dept, requesterOf(f)) && (!status || fppbjStatus(f, pb.calc) === status));
+    const rows = pb.fppbj.filter((f) => match(q, f.number, f.purpose, requesterOf(f)) && (!status || fppbjStatus(f, pb.calc) === status));
     return (
       <ListShell
         {...shell}
         noun="permintaan"
-        placeholder="Cari nomor, keperluan, departemen, atau peminta..."
+        placeholder="Cari nomor, keperluan, atau peminta..."
         filters={statusFilter(FPPBJ_STATUS)}
-        head={[{ label: 'Permintaan & Tanggal' }, { label: 'Keperluan' }, { label: 'Departemen' }, { label: 'Jalur' }, { label: 'Status' }, { label: 'Aksi', align: 'right', w: 70 }]}
+        head={[{ label: 'Permintaan & Tanggal' }, { label: 'Keperluan' }, { label: 'Jalur' }, { label: 'Status' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={900}
         empty={pb.fppbj.length === 0 ? <EmptyState icon={ClipboardText} title="Belum ada permintaan" text="Pembelian dimulai dari permintaan dan Internal Office Memo yang disetujui atasan." actions={canCreate(role, 'fppbj') ? [<Button key="n" size="xs" radius="md" onClick={() => go({ name: 'fppbj-new' })}>Buat permintaan</Button>] : null} /> : undefined}
         rows={rows.map((f) => (
@@ -119,7 +121,6 @@ export default function ListTab({ tab, pb, go, openDialog }) {
               <Text fz="sm" fw={600} c="slate.9" truncate>{f.purpose}</Text>
               <Sub>Dibutuhkan {formatDate(f.neededBy)}</Sub>
             </Table.Td>
-            <Table.Td fz="sm">{f.dept}</Table.Td>
             <Table.Td>{f.route ? <RouteBadge f={f} /> : <Text fz="xs" c="slate.6">Belum dipilih</Text>}</Table.Td>
             <Table.Td><StatusPill map={FPPBJ_STATUS} status={fppbjStatus(f, pb.calc)} size="xs" /></Table.Td>
             <Table.Td ta="right">
@@ -243,19 +244,21 @@ export default function ListTab({ tab, pb, go, openDialog }) {
   }
 
   if (tab === 'bills') {
-    const rows = purchaseInvoices(pb.invoices)
+    const all = purchaseInvoices(pb.invoices);
+    const rows = all
       .map((i) => ({ i, t: invTotals(i, pb.calc) }))
-      .filter(({ i, t }) => match(q, i.number, i.vendorNo, vendor(i.vendorId)) && (!status || invStatus(i, t) === status));
+      .filter(({ i, t }) => match(q, i.number, i.vendorNo, vendor(i.vendorId), ...(i.tags ?? [])) && (!status || invStatus(i, t) === status) && matchTags(i, tagPick));
     return (
       <ListShell
         {...shell}
         noun="faktur"
-        placeholder="Cari nomor faktur, no. invoice vendor, atau vendor..."
+        placeholder="Cari nomor faktur, no. invoice vendor, vendor, atau tag..."
         filters={
           <>
             {/* Jatuh tempo sekarang salah satu status, jadi saringan terpisahnya dibuang:
                 dua kontrol untuk satu pertanyaan hanya bikin hasilnya saling meniadakan. */}
             {statusFilter(INV_STATUS)}
+            <TagFilter options={tagsOf(all)} value={tagPick} onChange={reset(setTagPick)} />
           </>
         }
         head={[{ label: 'Faktur & No. Vendor' }, { label: 'Vendor' }, { label: 'Jatuh Tempo' }, { label: 'Status' }, { label: 'Hutang', align: 'right' }, { label: 'Sisa Hutang', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
@@ -270,6 +273,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
               <Table.Td>
                 <DocNumber onClick={() => go({ name: 'invoice', id: i.id })}>{i.number}</DocNumber>
                 <Sub>{i.vendorNo}</Sub>
+                <TagBadges tags={i.tags} />
               </Table.Td>
               <Table.Td fz="sm" fw={600} c="slate.9">{vendor(i.vendorId)}</Table.Td>
               <Table.Td fz="sm" c={late ? 'red.7' : 'slate.8'} fw={late ? 600 : 400} style={{ whiteSpace: 'nowrap' }}>{formatDate(i.dueDate)}</Table.Td>

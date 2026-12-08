@@ -47,7 +47,6 @@ const COL = { produk: M, book: 348, count: 412, diff: 460, value: RIGHT };
 export function opnamePdfBlob(opname, { warehouse, products = [], units = [], accountMap, scope } = {}) {
   const s = opnameSummary(opname);
   const posted = opname.status === 'posted';
-  const cancelled = opname.status === 'cancelled';
   const productOf = (id) => products.find((p) => p.id === id);
   const satuanOf = (id) => {
     const p = productOf(id);
@@ -64,11 +63,6 @@ export function opnamePdfBlob(opname, { warehouse, products = [], units = [], ac
     title: ['BERITA ACARA', 'STOK OPNAME'],
     number: opname.number,
     subtitle: `NPWP ${COMPANY.npwp} - Telp ${COMPANY.phone}`,
-    status: posted
-      ? { label: 'Diposting', bg: C.okBg, ink: C.okInk }
-      : cancelled
-        ? { label: 'Dibatalkan', bg: C.stopBg, ink: C.stopInk }
-        : { label: 'Belum diposting', bg: C.warnBg, ink: C.warnInk },
   });
   c += kepala.c;
   let y = kepala.y - 18;

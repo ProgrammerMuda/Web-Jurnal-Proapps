@@ -18,7 +18,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useState } from 'react';
-import { ArrowCounterClockwise, Briefcase, Info, Paperclip, Buildings, DotsThreeVertical, CalendarBlank, Check, ClipboardText, DownloadSimple, ListBullets, Package, Scales, ShoppingCart, User, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Briefcase, Info, Paperclip, DotsThreeVertical, CalendarBlank, Check, ClipboardText, DownloadSimple, ListBullets, Package, Scales, ShoppingCart, User, X } from '@/components/Icon.jsx';
 import { BackLink, CardHead, Callout, StatCell, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, Section, StatusPill } from './components.jsx';
 import { Hint } from './procurement.jsx';
 import ProcurementPanel from './ProcurementPanel.jsx';
@@ -192,13 +192,12 @@ export default function FppbjDetail({ fppbj: f, pb, onBack, go }) {
           </Group>
         </Group>
         <SimpleGrid
-          cols={{ base: 1, xs: 2, md: 4 }}
+          cols={{ base: 1, xs: 3 }}
           spacing={0}
           bg="slate.0"
           style={{ borderTop: '1px solid var(--mantine-color-gray-3)', borderRadius: '0 0 var(--mantine-radius-lg) var(--mantine-radius-lg)' }}
         >
           <StatCell icon={CalendarBlank} label="Dibutuhkan pada">{formatDate(f.neededBy)}</StatCell>
-          <StatCell icon={Buildings} label="Departemen">{f.dept}</StatCell>
           <StatCell icon={User} label="Diajukan oleh">
             {requesterOf(f).split(' · ')[0]}
             {requesterOf(f).split(' · ')[1] && (

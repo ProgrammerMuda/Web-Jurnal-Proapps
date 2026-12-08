@@ -24,9 +24,11 @@ import {
   signatures,
   tableHead,
   W,
+  approvalStamp,
+  stampColumn,
 } from './docPdf.js';
 import { COMPANY } from '@/lib/company.js';
-import { personName, personTitle, roleOf } from './data.js';
+import { personTitle, roleOf } from './data.js';
 import { approvalState } from './permissions.js';
 import { formatDate, rangeLabel, receiptConfirmed, vendorEmail } from './utils.js';
 
@@ -49,9 +51,6 @@ export function receiptPdfBlob(r, { vendor, po } = {}) {
       : 'FORMULIR PENERIMAAN BARANG',
     number: r.number,
     subtitle: `NPWP ${COMPANY.npwp} - Telp ${COMPANY.phone}`,
-    status: confirmed
-      ? { label: 'Disetujui', bg: C.okBg, ink: C.okInk }
-      : { label: 'Draf - menunggu persetujuan', bg: C.warnBg, ink: C.warnInk },
   });
   c += kepala.c;
   let y = kepala.y - 18;
@@ -224,23 +223,17 @@ export function receiptPdfBlob(r, { vendor, po } = {}) {
   // Nama penyetuju hanya dicetak kalau approval-nya memang sudah dibubuhkan. Pada BAPP
   // itu penting: dokumen yang belum disetujui tidak boleh terbaca seolah sudah.
   const pemeriksa = (r.createdBy ?? '').split(' · ');
-  const kolomTtd = isJasa
-    ? [
-        { label: 'DIPERIKSA OLEH', name: pemeriksa[0] ?? '', role: pemeriksa[1] ?? '' },
-        {
-          label: 'DISETUJUI OLEH',
-          name: ap.complete ? personName('bm') : '',
-          role: personTitle('bm'),
-        },
-        { label: 'DISERAHKAN VENDOR', name: vendor?.pic ?? '', role: vendor?.name ?? '' },
-      ]
-    : [
-        { label: 'DITERIMA OLEH', name: pemeriksa[0] ?? '', role: pemeriksa[1] ?? '' },
-        { label: 'DISETUJUI OLEH', name: ap.complete ? personName('bm') : '', role: personTitle('bm') },
-        { label: 'DISERAHKAN VENDOR', name: vendor?.pic ?? '', role: vendor?.name ?? '' },
-      ];
+  // Setiap tanda tangan approval berjenjang (Chief Finance lalu Building Manager) yang sudah
+  // dibubuhkan di web tercetak sebagai QR tanda tangan elektronik di kolomnya sendiri.
+  const kolomSetuju = ap.chain.map((role) =>
+    stampColumn('DISETUJUI OLEH', r.status === 'ditolak' ? null : approvalStamp(r, role), { name: '', role: personTitle(role) }),
+  );
+  const kolomTtd = [
+    { label: isJasa ? 'DIPERIKSA OLEH' : 'DITERIMA OLEH', name: pemeriksa[0] ?? '', role: pemeriksa[1] ?? '' },
+    ...kolomSetuju,
+  ];
   const signY = Math.max(172, Math.min(196, y - 22));
-  c += signatures(kolomTtd, { y: signY });
+  c += signatures(kolomTtd, { y: signY, doc: r.number });
   c += pageFooter(r.number);
   return buildPdf(c, { title: `${label} ${r.number}` });
 }

@@ -1,14 +1,16 @@
 // Menu Biaya: daftar pengeluaran operasional tanpa PO. Susunannya sama dengan Hutang Usaha dan
 // Piutang Usaha: kartu ringkas yang bisa diklik untuk menyaring, lalu satu tabel kerja.
 import { useState } from 'react';
-import { Box, Button, Card, Group, Pagination, Select, Stack, Table, Text } from '@mantine/core';
+import { Button, Card, Select, Table, Text } from '@mantine/core';
 import { Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill } from './components.jsx';
 import { TODAY } from './data.js';
 import { EXPENSE_STATUS, expenseGross, expenseLineName, expensesOf, expenseStatus } from './expenses.js';
-import { canCreate, roleLabel } from './permissions.js';
+import { canCreate } from './permissions.js';
 import { expenseTasks } from './expenseTasks.js';
+import { ActionsButton } from './MenuActions.jsx';
+import { matchTags, TagBadges, TagFilter, tagsOf } from './TagField.jsx';
 import { formatDate, invTotals, rupiah, rupiahShort, sum } from './utils.js';
 
 const tabular = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
@@ -35,15 +37,14 @@ export default function ExpenseList({ pb, go }) {
 
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [tagPick, setTagPick] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
-  const [taskPage, setTaskPage] = useState(1);
   // Ganti peran: kembali ke halaman pertama. Disetel saat render, bukan lewat effect.
   const [pageRole, setPageRole] = useState(role);
   if (pageRole !== role) {
     setPageRole(role);
     setPage(1);
-    setTaskPage(1);
   }
 
   const tasks = expenseTasks(rows, pb, role).map((r) => {
@@ -52,8 +53,6 @@ export default function ExpenseList({ pb, go }) {
     return { ...r, age: days === 0 ? 'Menunggu sejak hari ini' : `Menunggu ${days} hari` };
   });
   const actionableIds = new Set(tasks.flatMap((task) => task.expenseIds));
-  const taskPages = Math.max(1, Math.ceil(tasks.length / 5));
-  const currentTaskPage = Math.min(taskPage, taskPages);
 
   const month = TODAY.slice(0, 7);
   const by = (key) => rows.filter((r) => FILTERS[key].match(r.status));
@@ -93,7 +92,8 @@ export default function ExpenseList({ pb, go }) {
   const q = query.trim().toLowerCase();
   const shown = rows
     .filter((r) => FILTERS[filter].match(r.status))
-    .filter((r) => !q || [r.exp.number, r.exp.vendorNo, vname(r.exp.vendorId), ...r.exp.lines.flatMap((l) => [expenseLineName(l), l.desc])].some((v) => v?.toLowerCase().includes(q)));
+    .filter((r) => matchTags(r.exp, tagPick))
+    .filter((r) => !q || [r.exp.number, r.exp.vendorNo, vname(r.exp.vendorId), ...r.exp.lines.flatMap((l) => [expenseLineName(l), l.desc]), ...(r.exp.tags ?? [])].some((v) => v?.toLowerCase().includes(q)));
 
   const head = [
     { label: 'Biaya & tanggal' },
@@ -120,6 +120,7 @@ export default function ExpenseList({ pb, go }) {
         </Table.Td>
         <Table.Td>
           <Text fz="sm" c="slate.8">{names[0]}{names.length > 1 ? ` +${names.length - 1}` : ''}</Text>
+          <TagBadges tags={exp.tags} />
         </Table.Td>
         <Table.Td ta="right"><Text fz="sm" fw={500} c="slate.9" style={tabular}>{rupiah(gross)}</Text></Table.Td>
         <Table.Td ta="right">
@@ -150,47 +151,33 @@ export default function ExpenseList({ pb, go }) {
         icon={Receipt}
         title="Biaya"
         description="Pengeluaran operasional tanpa PO. Diverifikasi Building Manager, lalu dibukukan dan dibayar lewat Payment Request."
-        actions={canCreate(role, 'expense') && (
-          <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'expense-new' })}>Ajukan biaya</Button>
+        actions={(
+          <>
+            <ActionsButton
+              role={role}
+              items={tasks.map(({ id, exp, gross, age, title, cta, to, number, references }) => ({
+                id,
+                title,
+                sub: `${number} · ${vname(exp.vendorId)}`,
+                note: references,
+                amount: rupiah(gross),
+                age,
+                cta,
+                onClick: () => go(to),
+              }))}
+            />
+            {canCreate(role, 'expense') && (
+              <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'expense-new' })}>Ajukan biaya</Button>
+            )}
+          </>
         )}
       />
       <StatCards items={stats} />
-      <Card withBorder radius="lg" padding="lg" bg="white">
-        <Group justify="space-between" align="flex-start" mb="md">
-          <Box>
-            <Text fw={700} fz="sm" c="slate.9">Perlu tindakan Anda</Text>
-            <Text fz="xs" c="slate.6">{roleLabel(role)} · Yang paling lama menunggu ditampilkan lebih dulu.</Text>
-          </Box>
-          <Text fz="sm" fw={600} c="slate.7">{tasks.length} tindakan</Text>
-        </Group>
-        {tasks.length === 0 ? (
-          <Text fz="sm" c="slate.6">Tidak ada tindak lanjut biaya yang menunggu Anda saat ini.</Text>
-        ) : (
-          <Stack gap={0}>
-            {tasks.slice((currentTaskPage - 1) * 5, currentTaskPage * 5).map(({ id, exp, gross, age, title, cta, to, number, references }) => (
-              <Group key={id} justify="space-between" gap="md" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
-                <Box style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <Text fz="sm" fw={600} c="slate.9">{title}</Text>
-                  <DocNumber onClick={() => go(to)}>{number}</DocNumber>
-                  <Text fz="sm" c="slate.8" style={{ overflowWrap: 'anywhere' }}>{vname(exp.vendorId)}</Text>
-                  {references && <Text fz="xs" c="slate.6" style={{ overflowWrap: 'anywhere' }}>{references}</Text>}
-                  <Text fz="xs" c="slate.6">{age}</Text>
-                </Box>
-                <Text fz="sm" fw={600} c="slate.9" style={tabular}>{rupiah(gross)}</Text>
-                <Button variant="light" radius="md" size="sm" mih={44} onClick={() => go(to)}>
-                  {cta}
-                </Button>
-              </Group>
-            ))}
-            {taskPages > 1 && <Pagination mt="md" total={taskPages} value={currentTaskPage} onChange={setTaskPage} size="sm" />}
-          </Stack>
-        )}
-      </Card>
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <ListShell
           query={query}
           onQuery={(v) => { setQuery(v); setPage(1); }}
-          placeholder="Cari nomor, penerima, nama biaya, atau keterangan..."
+          placeholder="Cari nomor, penerima, nama biaya, keterangan, atau tag..."
           filters={
             <>
               <Select
@@ -203,6 +190,7 @@ export default function ExpenseList({ pb, go }) {
                 value={filter}
                 onChange={(v) => { setFilter(v); setPage(1); }}
               />
+              <TagFilter options={tagsOf(rows.map((r) => r.exp))} value={tagPick} onChange={(v) => { setTagPick(v); setPage(1); }} />
             </>
           }
           head={head}

@@ -473,6 +473,7 @@ export default function Pembelian() {
             description={intro.description}
             actions={
               <>
+                {tab !== 'overview' && <MenuActions key={`act-${tab}`} menu={tab} pb={pb} go={go} openDialog={setDialog} />}
                 {refresh}
                 {tab === 'overview' ? buatBaru : tabAction[tab] ? createButton(tabAction[tab]) : null}
               </>
@@ -483,7 +484,6 @@ export default function Pembelian() {
           ) : (
             <>
               <ListStats tab={tab} pb={pb} />
-              <MenuActions key={`act-${tab}`} menu={tab} pb={pb} go={go} openDialog={setDialog} />
               <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
                 <ListTab key={tab} tab={tab} pb={pb} go={go} openDialog={setDialog} />
               </Card>

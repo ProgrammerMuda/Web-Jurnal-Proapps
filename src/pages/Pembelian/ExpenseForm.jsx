@@ -11,6 +11,7 @@ import { personLabel, RULES, TODAY } from './data.js';
 import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber, PPH_OPTIONS, pphOf, splitPpn } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
+import TagField, { tagsOf } from './TagField.jsx';
 import { toast } from './usePb.js';
 import { rupiah } from './utils.js';
 
@@ -60,6 +61,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     taxFiles: src?.taxFiles ?? [],
     files: src?.files ?? [],
     note: src?.note ?? '',
+    tags: src?.tags ?? [],
   }));
   const [sub, setSub] = useState(false);
   const selectedRecipient = pb.vendorsById[f.vendorId];
@@ -122,6 +124,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       dueDate: f.paid ? f.paidDate : f.dueDate,
       dept: undefined,
       note: f.note.trim(),
+      tags: f.tags,
       files: f.files,
       lines,
       adminFee: 0,
@@ -350,7 +353,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
 
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-          <CardHead icon={Receipt} desc="Lampirkan tagihan atau bukti bayar, lalu beri catatan bila perlu">Bukti & catatan</CardHead>
+          <CardHead icon={Receipt} desc="Lampirkan tagihan atau bukti bayar, lalu beri catatan dan tag bila perlu">Bukti & catatan</CardHead>
         </Box>
         <Stack gap="md" p="lg">
           <Box>
@@ -358,6 +361,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             {sub && errors.files && <Text fz="xs" c="red.7" mt={4}>{errors.files}</Text>}
           </Box>
           <Textarea {...field} label="Catatan" placeholder="Periode, lokasi, atau keterangan lain untuk Accounting" autosize minRows={4} value={f.note} onChange={(e) => set({ note: e.currentTarget.value })} />
+          <TagField value={f.tags} onChange={(tags) => set({ tags })} suggestions={tagsOf(pb.invoices)} />
         </Stack>
       </Card>
 

@@ -66,6 +66,20 @@ export const framedRect = (x, y, w, h, { r = 6, border = '#e2e8f0', fill: isi = 
   roundRect(x, y, w, h, r, border) +
   roundRect(x + width, y + width, w - width * 2, h - width * 2, Math.max(r - width, 0), isi);
 
+// --- gambar ------------------------------------------------------------------------------
+// Gambar JPEG didaftarkan sekali dengan nama, lalu digambar lewat image(). buildPdf hanya
+// menyematkan gambar yang benar-benar dipakai di isi halaman. Data JPEG dikirim sebagai hex
+// (ASCIIHexDecode) karena berkas PDF di sini disusun sebagai teks ASCII.
+const IMAGES = {};
+export const registerImage = (name, { hex, w, h }) => { IMAGES[name] = { hex, w, h }; };
+// Gambar setinggi h (lebar mengikuti rasio). x, y = pojok kiri bawah. Kembali { c, w }.
+export function image(name, x, y, h) {
+  const img = IMAGES[name];
+  if (!img) return { c: '', w: 0 };
+  const w = (h * img.w) / img.h;
+  return { c: `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /${name} Do Q\n`, w };
+}
+
 // Tanda tangan tangan sebagai garis vektor. `sign` = { ratio, strokes }, tiap stroke berisi titik
 // [x, y] bernilai 0–1 (y dihitung dari atas). Digambar sebesar mungkin di dalam kotak tanpa
 // mengubah perbandingan lebar–tingginya, rata kiri dan rata bawah.
@@ -119,9 +133,18 @@ export function buildPdf(content, { title = 'Dokumen', page = A4 } = {}) {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>',
     `<< /Title (${esc(title)}) /Producer (Dashboard Jurnal) >>`,
   ];
+  // Gambar yang dipakai di halaman mana pun ditaruh setelah semua halaman.
+  const dipakai = Object.keys(IMAGES).filter((nm) => pages.some((c) => c.includes(`/${nm} Do`)));
+  const imgId = (nm) => 7 + n * 2 + dipakai.indexOf(nm);
+  const xobj = dipakai.length ? ` /XObject << ${dipakai.map((nm) => `/${nm} ${imgId(nm)} 0 R`).join(' ')} >>` : '';
   pages.forEach((c, i) => {
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.w} ${page.h}] /Contents ${pageId(i) + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.w} ${page.h}] /Contents ${pageId(i) + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${xobj} >> >>`);
     objs.push(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+  });
+  dipakai.forEach((nm) => {
+    const { hex, w, h } = IMAGES[nm];
+    const data = `${hex}>`;
+    objs.push(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${data.length} >>\nstream\n${data}\nendstream`);
   });
   let pdf = '%PDF-1.4\n';
   const offsets = [];
