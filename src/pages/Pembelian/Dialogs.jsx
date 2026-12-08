@@ -406,7 +406,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
 
         <Group justify="space-between" mt="xs">
           <Text fz={11} fw={700} c="slate.6" tt="uppercase" style={{ letterSpacing: 0.5 }}>Harga per item</Text>
-          <Switch size="sm" label="Harga sudah termasuk PPN" checked={ppnIncl} onChange={(e) => setPpnIncl(e.currentTarget.checked)} />
+          <Switch size="sm" label="Harga sudah termasuk pajak" checked={ppnIncl} onChange={(e) => setPpnIncl(e.currentTarget.checked)} />
         </Group>
         {/* Item lebar di kiri; harga dan pajak ringkas di kanan; spesifikasi satu baris penuh di bawahnya. */}
         <Box style={tableFrame}>
@@ -536,7 +536,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                 <Text fz="xs" fw={700} c="slate.9">Nilai penawaran</Text>
                 <Text fz="sm" fw={700} c="slate.9">{rupiah(quoteNet)}</Text>
               </Group>
-              <Text fz={10} c="slate.5" mt={2}>Belum termasuk PPN. Pajak dihitung per item di tabel harga.</Text>
+              <Text fz={10} c="slate.5" mt={2}>{ppnIncl ? 'Harga item PPN sudah termasuk PPN. PPh tetap dipotong terpisah.' : 'Harga item PPN belum termasuk PPN. Pajak dihitung per item di tabel harga.'}</Text>
             </Box>
           </Stack>
         </Box>

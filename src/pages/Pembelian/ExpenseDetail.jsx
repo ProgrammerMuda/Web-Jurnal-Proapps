@@ -14,6 +14,7 @@ import {
   expenseLineName,
   EXPENSE_ACCOUNTS,
   EXPENSE_STATUS,
+  pphOf,
   awaitsExpenseVerification,
   expenseGross,
   expenseAdminFee,
@@ -30,6 +31,9 @@ import { formatDate, invOverdue, invTotals, PR_STATUS, rupiah } from './utils.js
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
 const num = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+const taxLabel = (line) => (line.ppnRate ?? 0) > 0
+  ? `PPN ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(line.ppnRate * 100)}%`
+  : 'Tanpa pajak';
 
 const row = (label, value, extra) => (
   <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
@@ -82,7 +86,7 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
                 <Table.Th>Baris tagihan</Table.Th>
                 <Table.Th>Akun beban</Table.Th>
                 <Table.Th ta="right">DPP</Table.Th>
-                <Table.Th ta="right">PPN</Table.Th>
+                <Table.Th>Pajak</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -94,7 +98,10 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
                   </Table.Td>
                   <Table.Td fz="xs">{EXPENSE_ACCOUNTS.find((a) => a.value === l.account)?.label ?? l.account ?? 'Belum ditetapkan'}</Table.Td>
                   <Table.Td ta="right" fz="xs" style={num}>{rupiah(l.price)}</Table.Td>
-                  <Table.Td ta="right" fz="xs" style={num}>{rupiah(Math.round(l.price * (l.ppnRate ?? 0)))}</Table.Td>
+                  <Table.Td fz="xs">
+                    <Text fz="xs" fw={600}>{taxLabel(l)}</Text>
+                    {(l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
+                  </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -128,6 +135,14 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const adminFee = expenseAdminFee(exp);
   const proposed = preview(exp.lines, exp.pphPct ?? 0);
   const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total } : proposed;
+  const pphLabel = (exp.pphPct ?? 0) > 0
+    ? (pphOf(exp.pphType).pct === exp.pphPct ? pphOf(exp.pphType).label : `PPh ${exp.pphPct}%`)
+    : 'Tidak ada';
+  const taxFiles = [...new Set([
+    ...(exp.taxFiles ?? []),
+    ...(exp.files ?? []).filter((name) => /faktur[\s._-]*pajak|tax[\s._-]*invoice/i.test(name)),
+  ])];
+  const proofFiles = (exp.files ?? []).filter((name) => !taxFiles.includes(name));
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(exp.id));
   const [modal, setModal] = useState(null);
 
@@ -224,7 +239,6 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       : ['Jatuh tempo', <Text key="d" span fz="sm" fw={700} c={overdue ? 'red.7' : 'slate.9'}>{formatDate(exp.dueDate)}{overdue && ' · lewat jatuh tempo'}</Text>],
     ...(exp.dept ? [['Departemen', exp.dept]] : []),
     ['Diajukan oleh', exp.createdBy || '—'],
-    ['No. faktur pajak', exp.taxNo || '—'],
     ['Catatan', exp.note || '—'],
   ];
 
@@ -340,8 +354,8 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                 <CardHead icon={Info} desc="Penerima, tanggal, dan pengajunya">Informasi biaya</CardHead>
               </Box>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={1} verticalSpacing={1} bg="gray.2">
-                {cells.map(([k, v]) => (
-                  <Box key={k} px="lg" py="md" bg="white" style={{ minWidth: 0 }}>
+                {cells.map(([k, v], index) => (
+                  <Box key={k} px="lg" py="md" bg="white" style={{ minWidth: 0, gridColumn: cells.length % 2 && index === cells.length - 1 ? '1 / -1' : undefined }}>
                     <Text fz={11} fw={600} c="slate.6">{k}</Text>
                     <Text fz="sm" fw={700} c="slate.9" lh={1.35} component="div" style={{ overflowWrap: 'anywhere' }}>{v}</Text>
                   </Box>
@@ -357,7 +371,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                       <Table.Th>Nama biaya</Table.Th>
                       <Table.Th>Akun beban</Table.Th>
                       <Table.Th ta="right">DPP</Table.Th>
-                      <Table.Th ta="right">PPN</Table.Th>
+                      <Table.Th>Pajak</Table.Th>
                       <Table.Th ta="right">Jumlah</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
@@ -370,12 +384,26 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                         </Table.Td>
                         <Table.Td fz="xs" c="slate.8">{EXPENSE_ACCOUNTS.find((a) => a.value === l.account)?.label ?? l.account ?? 'Belum ditetapkan'}</Table.Td>
                         <Table.Td ta="right" fz="sm" style={num}>{rupiah(l.price)}</Table.Td>
-                        <Table.Td ta="right" fz="sm" style={num} c={l.ppnRate ? 'slate.9' : 'slate.5'}>{l.ppnRate ? rupiah(Math.round(l.price * l.ppnRate)) : '–'}</Table.Td>
+                        <Table.Td>
+                          <Text fz="sm" fw={600} c="slate.9">{taxLabel(l)}</Text>
+                          {(l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
+                        </Table.Td>
                         <Table.Td ta="right" fz="sm" fw={700} style={num}>{rupiah(lineGross(l))}</Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
                 </Table>
+              </Box>
+              <Box px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                <Stack gap={8} maw={440} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{shown.ppn > 0 ? 'Nilai sebelum PPN' : 'Nilai biaya'}</Text><Text fz="sm" fw={600}>{rupiah(shown.dpp)}</Text></Group>
+                  {shown.ppn > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN</Text><Text fz="sm" fw={600}>{rupiah(shown.ppn)}</Text></Group>}
+                  <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={600}>Jumlah tagihan</Text><Text fz="sm" fw={700}>{rupiah(gross)}</Text></Group>
+                  {shown.pph > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pphLabel} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(shown.pph)}</Text></Group>}
+                  {adminFee > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Dibayar ke penerima</Text><Text fz="sm" fw={600}>{rupiah(shown.net)}</Text></Group>}
+                  {adminFee > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Biaya admin bank</Text><Text fz="sm" fw={600}>{rupiah(adminFee)}</Text></Group>}
+                  <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Total pembayaran</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(shown.net + adminFee)}</Text></Group>
+                </Stack>
               </Box>
             </Section>
 
@@ -398,43 +426,42 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               </Section>
             )}
 
-            <Section divided flush icon={Receipt} title="Bukti" description="Tagihan, faktur pajak, atau bukti bayar">
-              <Box p="lg">
-                {exp.files?.length ? <AttachmentList names={exp.files} label="Bukti biaya" /> : <Text fz="xs" c="slate.6">Tidak ada lampiran.</Text>}
-              </Box>
+            <Section divided flush icon={Receipt} title="Bukti" description="Tagihan dan dokumen faktur pajak">
+              <Stack gap="md" p="lg">
+                <Box>
+                  <Text fz="xs" fw={700} c="slate.7" mb="xs">Tagihan / bukti bayar</Text>
+                  {proofFiles.length ? <AttachmentList names={proofFiles} label="Bukti biaya" /> : <Text fz="xs" c="slate.6">Tidak ada lampiran.</Text>}
+                </Box>
+                {(shown.ppn > 0 || exp.taxNo || taxFiles.length > 0) && (
+                  <Box pt="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                    <Text fz="xs" fw={700} c="slate.7" mb="xs">Faktur pajak</Text>
+                    <Text fz="xs" c="slate.6">No. faktur pajak</Text>
+                    <Text fz="sm" fw={600} c="slate.9" style={{ overflowWrap: 'anywhere' }}>{exp.taxNo || 'Belum diisi'}</Text>
+                    <Box mt="sm">
+                      {taxFiles.length ? <AttachmentList names={taxFiles} label="Faktur pajak" /> : <Text fz="xs" c="slate.6">Berkas faktur pajak belum dilampirkan.</Text>}
+                    </Box>
+                  </Box>
+                )}
+              </Stack>
             </Section>
           </Stack>
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, lg: 3.5 }}>
           <Stack gap="lg">
-            <Card withBorder radius="lg" padding={0} bg="white">
+            {booked && <Card withBorder radius="lg" padding={0} bg="white">
               <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-                <CardHead icon={Calculator} desc="Nilai tagihan dan sisa yang harus dibayar">Ringkasan</CardHead>
+                <CardHead icon={Calculator} desc="Pembayaran kepada penerima">Status pembayaran</CardHead>
               </Box>
               <Stack gap={6} p="lg">
-                {row('Nilai tagihan', rupiah(gross))}
-                {exp.lines.every((l) => !!l.account) ? (
-                  <>
-                    {row('DPP (beban)', rupiah(shown.dpp))}
-                    {shown.ppn > 0 && row('PPN masukan', rupiah(shown.ppn))}
-                    {shown.pph > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(shown.pph)}`, { c: 'red.7' })}
-                    {row('Dibayar ke penerima', rupiah(shown.net), { fw: 700 })}
-                    {adminFee > 0 && row('Biaya admin bank', rupiah(adminFee))}
-                    {adminFee > 0 && row('Total keluar dari rekening', rupiah(shown.net + adminFee), { fw: 700 })}
-                    {booked && row('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}
-                  </>
-                ) : (
-                  <Text fz="xs" c="slate.6">Akun beban belum lengkap. Kembalikan biaya agar pengaju melengkapinya.</Text>
-                )}
+                {row('Tagihan ke penerima', rupiah(shown.net))}
+                {row('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}
               </Stack>
-              {booked && (
-                <Group justify="space-between" px="lg" py="md" bg={t.balance ? 'primary.0' : 'green.0'} style={{ borderTop: '1px solid var(--mantine-color-gray-2)', borderRadius: '0 0 var(--mantine-radius-lg) var(--mantine-radius-lg)' }}>
-                  <Text fz="sm" fw={600} c={t.balance ? 'primary.9' : 'green.9'}>Sisa dibayar</Text>
-                  <Text fz="lg" fw={700} c={t.balance ? 'primary.9' : 'green.9'} style={num}>{t.balance ? rupiah(t.balance) : 'Lunas'}</Text>
-                </Group>
-              )}
-            </Card>
+              <Group justify="space-between" px="lg" py="md" bg={t.balance ? 'primary.0' : 'green.0'} style={{ borderTop: '1px solid var(--mantine-color-gray-2)', borderRadius: '0 0 var(--mantine-radius-lg) var(--mantine-radius-lg)' }}>
+                <Text fz="sm" fw={600} c={t.balance ? 'primary.9' : 'green.9'}>Sisa tagihan</Text>
+                <Text fz="lg" fw={700} c={t.balance ? 'primary.9' : 'green.9'} style={num}>{t.balance ? rupiah(t.balance) : 'Lunas'}</Text>
+              </Group>
+            </Card>}
             <ApprovalLog steps={steps} log={decisionLog} title="Log keputusan" hideEmptyHistory />
             <JournalCard
               lines={booked ? invoiceJournal(exp, pb, { stockMoves, products }) : []}
