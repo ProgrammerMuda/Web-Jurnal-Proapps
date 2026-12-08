@@ -17,7 +17,6 @@ import {
   pphOf,
   awaitsExpenseVerification,
   expenseGross,
-  expenseAdminFee,
   expenseStatus,
   lineGross,
 } from './expenses.js';
@@ -53,7 +52,6 @@ function preview(lines, pphPct) {
 // --- Verifikasi BM: periksa nilai yang diajukan tanpa mengubah akun atau pajak. -----------------
 function VerifyModal({ opened, onClose, exp, onConfirm }) {
   const t = preview(exp.lines, exp.pphPct ?? 0);
-  const adminFee = expenseAdminFee(exp);
   const ready = exp.lines.every((l) => !!l.account);
   return (
     <FormModal
@@ -114,8 +112,6 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
             {(exp.pphPct ?? 0) > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
             {row('No. faktur pajak', exp.taxNo || '—')}
             {row('Dibayar ke penerima', rupiah(t.net), { fw: 700, c: 'slate.9' })}
-            {adminFee > 0 && row('Biaya admin bank', rupiah(adminFee))}
-            {adminFee > 0 && row('Total keluar dari rekening', rupiah(t.net + adminFee), { fw: 700, c: 'slate.9' })}
           </Stack>
         </Card>
         <Text fz="xs" c="slate.6">Periksa lampiran di detail biaya. Jika ada yang keliru, kembalikan ke pengaju.</Text>
@@ -132,7 +128,6 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const status = expenseStatus(exp, t);
   const booked = exp.stage === 'dibukukan' && !exp.cancelled;
   const gross = expenseGross(exp);
-  const adminFee = expenseAdminFee(exp);
   const proposed = preview(exp.lines, exp.pphPct ?? 0);
   const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total } : proposed;
   const pphLabel = (exp.pphPct ?? 0) > 0
@@ -400,9 +395,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                   {shown.ppn > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN</Text><Text fz="sm" fw={600}>{rupiah(shown.ppn)}</Text></Group>}
                   <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={600}>Jumlah tagihan</Text><Text fz="sm" fw={700}>{rupiah(gross)}</Text></Group>
                   {shown.pph > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pphLabel} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(shown.pph)}</Text></Group>}
-                  {adminFee > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Dibayar ke penerima</Text><Text fz="sm" fw={600}>{rupiah(shown.net)}</Text></Group>}
-                  {adminFee > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Biaya admin bank</Text><Text fz="sm" fw={600}>{rupiah(adminFee)}</Text></Group>}
-                  <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Total pembayaran</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(shown.net + adminFee)}</Text></Group>
+                  <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Total pembayaran</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(shown.net)}</Text></Group>
                 </Stack>
               </Box>
             </Section>

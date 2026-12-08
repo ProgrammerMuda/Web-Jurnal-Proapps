@@ -1,6 +1,5 @@
 // Dialog pembuatan dokumen lanjutan (penawaran, penerimaan, faktur, payment request, retur, dll).
 import { accountLabel, SOURCE_ACCOUNTS } from './journal.js';
-import { adminFeeForVoucher } from './expenses.js';
 import {
   Badge,
   Box,
@@ -1426,6 +1425,11 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       {vendors.map((v) => (
         <PayeeStrip key={v.id} vendor={v} subtotalLabel="PV untuk penerima ini" subtotal={vendors.length > 1 ? bagian(v.id) : null} />
       ))}
+      {vendors.length > 1 && (
+        <Text fz="xs" c="slate.6">
+          Setiap rekening tujuan mendapat PV sendiri. Biaya admin diisi saat pembayaran masing-masing PV dicatat.
+        </Text>
+      )}
 
       <Box maw={280}>
         <DateField label="Tanggal PV" withAsterisk size="sm" radius="md" max={TODAY} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
@@ -1701,10 +1705,10 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
   const pr = pb.prsById[(v.prIds ?? [])[0]];
   const vendor = pb.vendorsById[v.vendorId];
   const bank = bankOf(vendor);
-  const adminFee = adminFeeForVoucher(v, pb);
   const [proofs, setProofs] = useState(() => proofFiles(v));
   const [date, setDate] = useState(v.date || TODAY);
   const [ref, setRef] = useState(v.payRef ?? '');
+  const [adminFee, setAdminFee] = useState(Math.max(0, Math.round(Number(v.adminFee) || 0)));
   const [note, setNote] = useState('');
   const [sub, setSub] = useState(false);
   const err = {
@@ -1766,18 +1770,11 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
         style={{ border: '1px solid var(--mantine-color-primary-1)', borderRadius: 'var(--mantine-radius-md)' }}
       >
         <Box>
-          <Text fz={11} fw={600} c="primary.9">Nominal dibayar</Text>
+          <Text fz={11} fw={600} c="primary.9">Dibayar ke penerima</Text>
           <Text fz={11} c="slate.6">{pr?.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
         </Box>
         <Text fz={22} fw={700} c="primary.9">{rupiah(v.amount)}</Text>
       </Group>
-
-      {adminFee > 0 && (
-        <Stack gap={4} px="md" py="sm" bg="slate.0" style={{ border: '1px solid var(--mantine-color-gray-2)', borderRadius: 'var(--mantine-radius-md)' }}>
-          <Group justify="space-between"><Text fz="sm">Biaya admin dari pengajuan biaya</Text><Text fz="sm" fw={600}>{rupiah(adminFee)}</Text></Group>
-          <Group justify="space-between"><Text fz="sm" fw={700}>Total keluar dari rekening</Text><Text fz="sm" fw={700}>{rupiah(v.amount + adminFee)}</Text></Group>
-        </Stack>
-      )}
 
       <Box style={tableFrame}>
         <Box px="md" py={8} bg="slate.0" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
@@ -1800,6 +1797,24 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
         ) : (
           <Text fz="xs" c="slate.6" px="md" py="sm">Rekening vendor belum diisi di data kontak.</Text>
         )}
+        <Box p="md" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <NumberField
+            label="Biaya admin transfer ini (opsional)"
+            description={bank?.number ? `Khusus transfer ke ${bank.bank} · ${bank.number}. PV lain diisi terpisah.` : 'Khusus transfer PV ini. PV lain diisi terpisah.'}
+            size="sm"
+            radius="md"
+            money
+            hideControls
+            min={0}
+            leftSection={<Text fz="xs" c="slate.6">Rp</Text>}
+            value={adminFee || ''}
+            onChange={(value) => setAdminFee(Math.max(0, Math.round(Number(value) || 0)))}
+          />
+          <Group justify="space-between" align="center" gap="md" wrap="wrap" mt="md" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+            <Text fz="sm" fw={700} c="slate.9">Total keluar dari rekening</Text>
+            <Text fz="md" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{rupiah(v.amount + adminFee)}</Text>
+          </Group>
+        </Box>
       </Box>
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>

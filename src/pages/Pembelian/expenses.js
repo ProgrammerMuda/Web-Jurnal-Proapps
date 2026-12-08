@@ -9,7 +9,7 @@
 // umur hutang, dan Payment Request membacanya tanpa jalur kedua.
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { RULES, TODAY } from './data.js';
-import { addDays, invOverdue, isExpense, pvPaid } from './utils.js';
+import { addDays, invOverdue, isExpense } from './utils.js';
 
 // Kategori lama tetap dibaca agar dokumen biaya yang sudah tersimpan tidak kehilangan namanya.
 export const CATEGORIES = [
@@ -54,23 +54,6 @@ export const lineGross = (l) => l.gross ?? Math.round(l.qty * l.price * (1 + (l.
 export const expenseGross = (exp) => exp.lines.reduce((n, l) => n + lineGross(l), 0);
 export const expenseAdminFee = (exp) => Math.max(0, Math.round(Number(exp?.adminFee) || 0));
 
-// Biaya admin bank dibebankan sekali, saat pembayaran pertama atas dokumen Biaya dicatat.
-// Nominal transfer ke penerima tetap mengikuti alokasi PR, tanpa biaya admin.
-export function adminFeeForVoucher(voucher, pb) {
-  const allocatedIds = (v) => (v.prIds ?? []).flatMap((id) => {
-    const pr = pb.prsById[id];
-    return (pr?.invoiceIds ?? []).filter((invoiceId) => (pr.alloc?.[invoiceId] ?? (pr.invoiceIds.length === 1 ? pr.amount : 0)) > 0);
-  });
-  const expenseIds = new Set(allocatedIds(voucher)
-    .filter((id) => {
-      const exp = pb.invoicesById[id];
-      return isExpense(exp) && !exp.paidDirect && exp.vendorId === voucher.vendorId;
-    }));
-  const alreadyCharged = new Set((pb.vouchers ?? [])
-    .filter((v) => v.id !== voucher.id && pvPaid(v))
-    .flatMap(allocatedIds));
-  return [...expenseIds].reduce((sum, id) => sum + (alreadyCharged.has(id) ? 0 : expenseAdminFee(pb.invoicesById[id])), 0);
-}
 export const splitPpn = (gross, withPpn) => {
   if (!withPpn) return { price: gross, ppnRate: 0 };
   return { price: Math.round(gross / (1 + RULES.ppn)), ppnRate: RULES.ppn };

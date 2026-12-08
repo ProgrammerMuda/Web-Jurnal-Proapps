@@ -51,7 +51,6 @@ import {
   StatusPill,
 } from './components.jsx';
 import { FileField } from './Dialogs.jsx';
-import { adminFeeForVoucher } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { personLabel, TODAY } from './data.js';
 import {
@@ -192,7 +191,7 @@ function TotalsBand({ rows, totalLabel, total }) {
   );
 }
 
-function FundingTotalsBand({ total, sourceLabel, balance, movedAmount, adminFee }) {
+function FundingTotalsBand({ total, sourceLabel, balance, movedAmount }) {
   return (
     <Box px="lg" py="md" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}>
       <Box ml="auto" w={{ base: '100%', sm: 500 }}>
@@ -209,12 +208,6 @@ function FundingTotalsBand({ total, sourceLabel, balance, movedAmount, adminFee 
           <Text fz="xs" c="slate.7">Saldo rekening saat ini</Text>
           <Text fz="xs" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{balance === null ? 'Belum tersedia' : rupiah(balance)}</Text>
         </Group>
-        {adminFee > 0 && (
-          <Group justify="space-between" gap="sm" py={3} wrap="wrap">
-            <Text fz="xs" c="slate.7">Biaya admin bank</Text>
-            <Text fz="xs" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(adminFee)}</Text>
-          </Group>
-        )}
         {movedAmount > 0 && (
           <Group justify="space-between" gap="sm" py={3} wrap="wrap">
             <Text fz="xs" fw={700} c="slate.9">Pemindahan pembukuan</Text>
@@ -295,20 +288,7 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
   const dpBase = dpInv ? invTotals(dpInv, pb.calc).free : 0;
   const dpAmount = dpInput ?? dpBase;
   const amount = isDp ? dpAmount : invs.reduce((n, i) => n + allocOf(i), 0);
-  const previewPrId = 'preview-pr';
-  const previewPb = {
-    ...pb,
-    prsById: {
-      ...pb.prsById,
-      [previewPrId]: {
-        invoiceIds: invs.map((i) => i.id),
-        alloc: Object.fromEntries(invs.map((i) => [i.id, allocOf(i)])),
-        amount,
-      },
-    },
-  };
-  const adminFeeEstimate = isDp ? 0 : vendorIds.reduce((sum, vid) => sum + adminFeeForVoucher({ id: 'preview-voucher', prIds: [previewPrId], vendorId: vid }, previewPb), 0);
-  const cashNeeded = amount + adminFeeEstimate;
+  const cashNeeded = amount;
   const ledgerBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
   const movedAmount = demoTransfer.account === sourceAccount ? demoTransfer.amount : 0;
   const balance = ledgerBalance === null ? null : ledgerBalance + movedAmount;
@@ -756,9 +736,8 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
                         <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(balance)}</Text>
                       </Box>
                       <Box>
-                        <Text fz="xs" c="slate.6">Dana untuk PR ini{adminFeeEstimate > 0 ? ' termasuk biaya admin' : ''}</Text>
+                        <Text fz="xs" c="slate.6">Dana untuk PR ini</Text>
                         <Text fz="lg" fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiah(cashNeeded)}</Text>
-                        {adminFeeEstimate > 0 && <Text fz="xs" c="slate.6">Termasuk biaya admin bank {rupiah(adminFeeEstimate)}</Text>}
                       </Box>
                     </SimpleGrid>
                     <Text fz="xs" c="slate.6" mt="xs">Saldo buku besar per {formatDate(TODAY)}: {rupiah(ledgerBalance)}. Kas berkurang saat pembayaran PV dicatat.</Text>
@@ -836,7 +815,6 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
             sourceLabel={sourceLabel}
             balance={ledgerBalance}
             movedAmount={movedAmount}
-            adminFee={adminFeeEstimate}
           />
         )}
 

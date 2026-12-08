@@ -49,8 +49,6 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     paid: !!src?.paidDirect,
     source: src?.paidDirect?.source ?? SOURCE_ACCOUNTS[0].label,
     paidDate: src?.paidDirect?.date ?? TODAY,
-    hasAdminFee: (Number(src?.adminFee) || 0) > 0,
-    adminFee: Math.max(0, Number(src?.adminFee) || 0),
     ppnIncluded: srcPpnIncluded,
     lines: src?.lines.map((l) => ({
       id: l.id, name: expenseLineName(l), desc: l.desc,
@@ -94,7 +92,6 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     files: !f.files.length && 'Lampirkan tagihan atau bukti bayarnya',
     lines: f.lines.some((l) => !l.name.trim() || !l.desc.trim() || !(l.gross > 0)) && 'Lengkapi nama biaya, keterangan, dan jumlah tiap baris',
     accounts: f.lines.some((l) => !l.account) && 'Pilih akun beban untuk setiap baris',
-    adminFee: f.hasAdminFee && !(f.adminFee > 0) && 'Isi nominal biaya admin bank',
   };
   const firstError = Object.values(errors).find(Boolean);
 
@@ -127,7 +124,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       note: f.note.trim(),
       files: f.files,
       lines,
-      adminFee: f.hasAdminFee ? Math.max(0, Math.round(Number(f.adminFee) || 0)) : 0,
+      adminFee: 0,
       paidDirect: f.paid ? { source: source.label, account: source.account, date: f.paidDate } : null,
       stage: 'verifikasi',
       pphType: pph.value,
@@ -241,7 +238,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
           <Group justify="space-between" align="center" gap="lg" wrap="wrap">
-            <CardHead icon={Receipt} desc="Isi nilai tagihan, PPN, dan biaya admin bank">Rincian biaya</CardHead>
+            <CardHead icon={Receipt} desc="Isi nilai tagihan dan pajak tiap baris">Rincian biaya</CardHead>
             <Switch
               size="sm"
               label="Harga sudah termasuk pajak"
@@ -297,39 +294,14 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
         <Box px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
           <Button variant="default" radius="md" size="xs" leftSection={<Plus size={14} />} onClick={() => set({ lines: [...f.lines, blankLine()] })}>Tambah baris</Button>
         </Box>
-        <Group align="flex-start" justify="space-between" gap="xl" px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
-          <Stack gap="sm" style={{ flex: '1 1 260px' }}>
-            <Switch
-              size="sm"
-              label="Ada biaya admin bank"
-              description="Dicatat sekali untuk pembayaran dokumen ini, terpisah dari tagihan penerima."
-              checked={f.hasAdminFee}
-              onChange={(e) => set({ hasAdminFee: e.currentTarget.checked })}
-            />
-            {f.hasAdminFee && (
-              <NumberField
-                {...field}
-                label="Nominal biaya admin bank"
-                withAsterisk
-                money
-                hideControls
-                min={0}
-                leftSection={<Text fz="xs" c="slate.6">Rp</Text>}
-                value={f.adminFee || ''}
-                error={sub && errors.adminFee}
-                onChange={(v) => set({ adminFee: Math.max(0, Number(v) || 0) })}
-                style={{ maxWidth: 360 }}
-              />
-            )}
-          </Stack>
-          <Stack gap={6} style={{ flex: '1 1 300px', maxWidth: 420, fontVariantNumeric: 'tabular-nums' }}>
+        <Box px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+          <Stack gap={6} maw={420} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Nilai sebelum PPN</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
             <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN 11%</Text><Text fz="sm" fw={600}>{rupiah(ppn)}</Text></Group>
-            {f.hasAdminFee && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Biaya admin bank</Text><Text fz="sm" fw={600}>{rupiah(f.adminFee)}</Text></Group>}
-            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Jumlah tagihan</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(total + (f.hasAdminFee ? f.adminFee : 0))}</Text></Group>
+            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Jumlah tagihan</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(total)}</Text></Group>
             {pph.pct > 0 && <Text fz="xs" c="slate.6">Nilai di atas sebelum potongan PPh. Jumlah yang dibayar ada di Akun & pajak.</Text>}
           </Stack>
-        </Group>
+        </Box>
       </Card>
 
       <Card withBorder radius="lg" padding={0} bg="white">
@@ -371,9 +343,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             <Text fz="sm" fw={700} c="slate.9" mb={4}>Ringkasan pembayaran</Text>
             <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Tagihan penerima</Text><Text fz="sm" fw={600}>{rupiah(total)}</Text></Group>
             {pph.pct > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pph.label.split(' · ')[0]} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(pphAmount)}</Text></Group>}
-            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={f.hasAdminFee ? 600 : 700}>Dibayar ke penerima</Text><Text fz={f.hasAdminFee ? 'sm' : 'md'} fw={700}>{rupiah(paidToRecipient)}</Text></Group>
-            {f.hasAdminFee && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Biaya admin bank</Text><Text fz="sm" fw={600}>{rupiah(f.adminFee)}</Text></Group>}
-            {f.hasAdminFee && <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Total keluar dari rekening</Text><Text fz="md" fw={700} c="primary.9">{rupiah(paidToRecipient + f.adminFee)}</Text></Group>}
+            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(paidToRecipient)}</Text></Group>
           </Stack>
         </Box>
       </Card>
