@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { notifications } from '@mantine/notifications';
 import { useData } from '@/lib/store.jsx';
+import { settleFullAdvance } from './autoSettle.js';
 
 // Akses state Pembelian + aksi sederhana (tambah / ubah dokumen).
 export function usePb() {
@@ -47,9 +48,12 @@ export function usePb() {
       voucherOfPr: (prId) => pb.vouchers.find((v) => v.prIds?.includes(prId)),
       // PR multi-vendor menerbitkan satu PV per vendor.
       vouchersOfPr: (prId) => pb.vouchers.filter((v) => v.prIds?.includes(prId)),
-      add: (kind, doc) => setPb((s) => ({ ...s, [kind]: [doc, ...s[kind]] })),
+      // Setiap perubahan dokumen ikut menutup otomatis pesanan yang dibayar penuh di muka
+      // begitu barangnya diterima (lihat autoSettle.js).
+      add: (kind, doc) => setPb((s) => settleFullAdvance({ ...s, [kind]: [doc, ...s[kind]] })),
       update: (kind, id, fn) =>
-        setPb((s) => ({ ...s, [kind]: s[kind].map((d) => (d.id === id ? fn(d) : d)) })),
+        setPb((s) => settleFullAdvance({ ...s, [kind]: s[kind].map((d) => (d.id === id ? fn(d) : d)) })),
+      settle: () => setPb(settleFullAdvance),
       // ctx ringkas untuk fungsi hitung di utils.js
       calc: {
         pos: pb.pos,

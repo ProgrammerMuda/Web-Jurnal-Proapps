@@ -14,6 +14,7 @@ import { ReasonModal } from './Dialogs.jsx';
 import { downloadInvoice } from './invoicePdf.js';
 import { PrActions } from './PoDetail.jsx';
 import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
+import { isAutoSettlement } from './autoSettle.js';
 import { canCreate } from './permissions.js';
 import { toast } from './usePb.js';
 import {
@@ -37,6 +38,7 @@ import {
   returnGross,
   returnState,
   SETTLEMENT_LABEL,
+  dpInvoiceOf,
 } from './utils.js';
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
@@ -220,6 +222,14 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
               ? 'Hutang ke vendor masih tercatat. Bila tagihan ini memang tidak sah, batalkan fakturnya atau minta nota kredit / retur ke vendor supaya hutangnya hilang.'
               : 'Hutang ke vendor tetap terbuka dan umurnya terus berjalan. Ajukan payment request baru setelah masalahnya diperbaiki.'}
           />
+        );
+      })()}
+      {!cancelled && isAutoSettlement(inv) && (() => {
+        const dpInv = dpInvoiceOf(inv.poId, pb.invoices);
+        return (
+          <Callout tone="info" title="Faktur penutup otomatis · tidak perlu dibayar lagi">
+            Pesanan ini dibayar penuh di muka{dpInv ? <> lewat faktur uang muka <DocNumber onClick={() => go({ name: 'invoice', id: dpInv.id })}>{dpInv.number}</DocNumber></> : ''}. Setelah barang/jasa diterima, sistem mencatat faktur ini untuk menutup nilai penerimaan dengan uang muka yang sudah dibayar, jadi tidak ada Payment Request baru.
+          </Callout>
         );
       })()}
       {cancelled && (
