@@ -1426,11 +1426,126 @@ fppbjSeed.push(promotedPompaFppbj);
 posSeed.push(promotedPompaPo);
 
 const gudangPrIds = new Set(gudangPrs.map((p) => p.id));
+// Tiga contoh QA untuk membaca siklus retensi di Hutang Usaha.
+const retensiQaPo = {
+  id: 'po-qa-retensi-202611',
+  number: 'SPK/2026/11/0047-QA',
+  date: '2026-11-01',
+  vendorId: 'v-mitra',
+  kind: 'jasa',
+  sent: true,
+  term: term('retensi-5', { terms: 2, retentionPct: 5, retentionMonths: 1 }),
+  expectedAt: '2026-11-30',
+  warehouseId: null,
+  items: [
+    schedItem('qa-retensi-t1', 'Pemeliharaan lift Tower A · Termin 1', 1, 2, 2_000_000),
+    schedItem('qa-retensi-t2', 'Pemeliharaan lift Tower A · Termin 2', 2, 2, 2_000_000),
+  ],
+  note: 'CONTOH UJI QA: seluruh termin difaktur, retensi 5% ditahan sampai 4 Des 2026. Bukan pesanan riil.',
+};
+const retensiQaReceipt = {
+  id: 'bapp-qa-retensi-202611',
+  number: 'BAPP/2026/11/0018-QA',
+  poId: retensiQaPo.id,
+  vendorId: retensiQaPo.vendorId,
+  date: '2026-11-02',
+  kind: 'jasa',
+  status: 'dikonfirmasi',
+  createdBy: 'QA · Admin Sistem',
+  lines: [{ itemId: 'qa-retensi-t1', qty: 1, rejected: 0 }],
+  note: 'CONTOH UJI QA: pekerjaan termin pertama diterima.',
+};
+const retensiQaInvoice = {
+  id: 'fkt-qa-retensi-202611',
+  number: 'FKT/2026/11/0040-QA',
+  vendorNo: 'INV-QA-RETENSI-01',
+  poId: retensiQaPo.id,
+  vendorId: retensiQaPo.vendorId,
+  date: '2026-11-03',
+  dueDate: '2026-12-03',
+  lines: [{ receiptId: retensiQaReceipt.id, itemId: 'qa-retensi-t1', qty: 1, price: 2_000_000, ppnRate: 0.11 }],
+  pphPct: 0,
+  files: [],
+  note: 'CONTOH UJI QA: retensi Rp100.000 ditahan dari termin pertama.',
+};
+const retensiQaReceiptFinal = {
+  id: 'bapp-qa-retensi-final-202611', number: 'BAPP/2026/11/0019-QA',
+  poId: retensiQaPo.id, vendorId: retensiQaPo.vendorId, date: '2026-11-04',
+  kind: 'jasa', status: 'dikonfirmasi', createdBy: 'QA · Admin Sistem',
+  lines: [{ itemId: 'qa-retensi-t2', qty: 1, rejected: 0 }],
+  note: 'CONTOH UJI QA: pekerjaan termin kedua diterima.',
+};
+const retensiQaInvoiceFinal = {
+  id: 'fkt-qa-retensi-final-202611', number: 'FKT/2026/11/0041-QA',
+  vendorNo: 'INV-QA-RETENSI-02', poId: retensiQaPo.id, vendorId: retensiQaPo.vendorId,
+  date: '2026-11-04', dueDate: '2026-12-04',
+  lines: [{ receiptId: retensiQaReceiptFinal.id, itemId: 'qa-retensi-t2', qty: 1, price: 2_000_000, ppnRate: 0.11 }],
+  pphPct: 0, files: [], note: 'CONTOH UJI QA: retensi total Rp200.000; pelepasan dijadwalkan 4 Des 2026.',
+};
+const retensiQaPoDue = {
+  id: 'po-qa-retensi-due-202610', number: 'SPK/2026/10/0048-QA', date: '2026-09-25',
+  vendorId: 'v-delta', kind: 'jasa', sent: true,
+  term: term('penuh-retensi', { retentionPct: 5, retentionMonths: 1 }),
+  expectedAt: '2026-10-01', warehouseId: null,
+  items: [schedItem('qa-retensi-due-item', 'Pemeliharaan sistem CCTV · selesai', 1, 1, 6_000_000)],
+  note: 'CONTOH UJI QA: retensi sudah bisa dilepas sejak 1 Nov 2026. Bukan pesanan riil.',
+};
+const retensiQaReceiptDue = {
+  id: 'bapp-qa-retensi-due-202610', number: 'BAPP/2026/10/0020-QA',
+  poId: retensiQaPoDue.id, vendorId: retensiQaPoDue.vendorId, date: '2026-10-01',
+  kind: 'jasa', status: 'dikonfirmasi', createdBy: 'QA · Admin Sistem',
+  lines: [{ itemId: 'qa-retensi-due-item', qty: 1, rejected: 0 }],
+  note: 'CONTOH UJI QA: pekerjaan selesai dan diterima.',
+};
+const retensiQaInvoiceDue = {
+  id: 'fkt-qa-retensi-due-202610', number: 'FKT/2026/10/0042-QA',
+  vendorNo: 'INV-QA-RETENSI-03', poId: retensiQaPoDue.id, vendorId: retensiQaPoDue.vendorId,
+  date: '2026-10-01', dueDate: '2026-10-31',
+  lines: [{ receiptId: retensiQaReceiptDue.id, itemId: 'qa-retensi-due-item', qty: 1, price: 6_000_000, ppnRate: 0.11 }],
+  pphPct: 0, files: [], note: 'CONTOH UJI QA: Rp300.000 tertahan; masa pemeliharaan selesai 1 Nov 2026.',
+};
+const retensiQaPoReleased = {
+  id: 'po-qa-retensi-released-202609', number: 'SPK/2026/09/0049-QA', date: '2026-09-20',
+  vendorId: 'v-alfa', kind: 'jasa', sent: true,
+  term: term('penuh-retensi', { retentionPct: 5, retentionMonths: 1 }),
+  expectedAt: '2026-09-30', warehouseId: null,
+  items: [schedItem('qa-retensi-released-item', 'Perawatan panel listrik · selesai', 1, 1, 8_000_000)],
+  note: 'CONTOH UJI QA: retensi Rp400.000 sudah dilepas 2 Nov 2026. Bukan pesanan riil.',
+};
+const retensiQaReceiptReleased = {
+  id: 'bapp-qa-retensi-released-202609', number: 'BAPP/2026/09/0021-QA',
+  poId: retensiQaPoReleased.id, vendorId: retensiQaPoReleased.vendorId, date: '2026-09-30',
+  kind: 'jasa', status: 'dikonfirmasi', createdBy: 'QA · Admin Sistem',
+  lines: [{ itemId: 'qa-retensi-released-item', qty: 1, rejected: 0 }],
+  note: 'CONTOH UJI QA: pekerjaan selesai dan diterima.',
+};
+const retensiQaInvoiceReleased = {
+  id: 'fkt-qa-retensi-released-202609', number: 'FKT/2026/09/0043-QA',
+  vendorNo: 'INV-QA-RETENSI-04', poId: retensiQaPoReleased.id, vendorId: retensiQaPoReleased.vendorId,
+  date: '2026-09-30', dueDate: '2026-10-30',
+  lines: [{ receiptId: retensiQaReceiptReleased.id, itemId: 'qa-retensi-released-item', qty: 1, price: 8_000_000, ppnRate: 0.11 }],
+  pphPct: 0, files: [], note: 'CONTOH UJI QA: Rp400.000 ditahan sampai 30 Okt 2026.',
+};
+const retensiQaRelease = {
+  id: 'ret-qa-retensi-released-202611', number: 'RET/2026/11/0001-QA', type: 'retensi',
+  poId: retensiQaPoReleased.id, vendorId: retensiQaPoReleased.vendorId,
+  date: '2026-11-02', dueDate: '2026-12-02', bastNo: 'BAST-QA-RETENSI-01',
+  maintenanceEnd: '2026-10-30', amount: 400_000, pphPct: 0,
+  sources: [{ invoiceId: retensiQaInvoiceReleased.id, amount: 400_000 }],
+  lines: [], files: [], createdBy: 'QA · Admin Sistem',
+  note: 'CONTOH UJI QA: retensi sudah dilepas; belum berarti dibayar. Bukan dokumen riil.',
+};
+const qaRetensiPos = [retensiQaPo, retensiQaPoDue, retensiQaPoReleased];
+const qaRetensiReceipts = [retensiQaReceipt, retensiQaReceiptFinal, retensiQaReceiptDue, retensiQaReceiptReleased];
+const qaRetensiInvoices = [retensiQaInvoice, retensiQaInvoiceFinal, retensiQaInvoiceDue, retensiQaInvoiceReleased, retensiQaRelease];
+posSeed.push(...qaRetensiPos);
+receiptsSeed.push(...qaRetensiReceipts);
+invoicesSeed.push(...qaRetensiInvoices);
 export const seedAdditions = {
   fppbj: [...fppbjSeed.filter((f) => gudangDocs.some((d) => d.po.fppbjId === f.id)), promotedPompaFppbj],
-  pos: [...gudangDocs.map((d) => d.po), promotedPompaPo],
-  receipts: gudangReceipts,
-  invoices: [...gudangInvoices, ...expensesSeed],
+  pos: [...gudangDocs.map((d) => d.po), promotedPompaPo, ...qaRetensiPos],
+  receipts: [...gudangReceipts, ...qaRetensiReceipts],
+  invoices: [...gudangInvoices, ...expensesSeed, ...qaRetensiInvoices],
   prs: gudangPrs,
   vouchers: vouchersSeed.filter((v) => v.prIds.some((id) => gudangPrIds.has(id))),
 };

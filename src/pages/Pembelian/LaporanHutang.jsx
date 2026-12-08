@@ -1,25 +1,17 @@
-// Hutang Usaha: meja kerja pembayaran ke vendor, dengan susunan yang sama seperti Piutang Usaha
-// di Penjualan. Angkanya diturunkan dari faktur pembelian (sisa hutang per faktur), lalu kartu
-// "Cocok dengan buku besar" membandingkannya dengan saldo akun hutang di jurnal.
+// Hutang Usaha: sisa tagihan per faktur, penerima, dan retensi pembelian.
 import { useMemo, useState } from 'react';
-import { Anchor, Badge, Box, Button, Card, Grid, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
-import { CaretRight, ChartBar, CheckCircle, Clock, DownloadSimple, Eye, Invoice, Money, Package, Storefront, LockSimple, Warning } from '@/components/Icon.jsx';
+import { Anchor, Badge, Box, Button, Card, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
+import { ChartBar, CheckCircle, Clock, DownloadSimple, Eye, Invoice, Money, Package, Storefront, LockSimple, Warning } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import { Quiet } from '@/components/overview.jsx';
 import rowClasses from '@/components/overview.module.css';
-import { useData } from '@/lib/store.jsx';
 import { downloadCsv } from '@/pages/Kontak/utils.js';
-import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
-import { accountHref } from '@/pages/LaporanKeuangan/StatementParts.jsx';
-import { Callout, DocNumber, ListShell, PageIntro, RowMenu, TabBar } from './components.jsx';
+import { DocNumber, ListShell, PageIntro, RowMenu, TabBar } from './components.jsx';
 import { TODAY } from './data.js';
 import { canCreate } from './permissions.js';
-import { daysLate, readiness } from './selectors.js';
-import { formatDate, invTotals, isDpInvoice, isExpense, rupiah, rupiahShort, sum, vendorCredit } from './utils.js';
+import { daysLate } from './selectors.js';
+import { formatDate, invTotals, isDpInvoice, isExpense, poRetention, rupiah, rupiahShort, sum, vendorCredit } from './utils.js';
 
-// Akun Hutang Usaha di jurnal Pembelian (2-10200). Retensi punya akun sendiri (2-10160) dan
-// baru masuk Hutang Usaha saat dilepas, jadi tidak ikut di angka utama.
-const HUTANG = '2-10200';
 const tabular = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 // Lima kelompok umur, sama dengan Piutang Usaha.
@@ -117,61 +109,7 @@ function AgingCard({ buckets, total, active, onPick }) {
   );
 }
 
-// Cek buku besar: sisa hutang per faktur dibanding saldo akun Hutang Usaha per hari ini.
-function GlCard({ perFaktur, ledger }) {
-  const diff = Math.round(perFaktur - ledger);
-  const cocok = diff === 0;
-  const row = (label, value, tone) => (
-    <Group justify="space-between" wrap="nowrap" h={32}>
-      <Text fz="sm" c={tone ?? 'slate.6'} truncate title={label}>{label}</Text>
-      <Text fz="sm" fw={500} c={tone ?? 'slate.9'} style={tabular}>{value}</Text>
-    </Group>
-  );
-  return (
-    <Card withBorder radius="lg" padding="lg" bg="white" h="100%">
-      <CardHead
-        title="Cocok dengan buku besar"
-        text={`Per ${formatDate(TODAY)}`}
-        right={
-          <Button component="a" href={accountHref(HUTANG)} variant="default" size="compact-sm" radius="xl" rightSection={<CaretRight size={12} />}>
-            Buku besar
-          </Button>
-        }
-      />
-      <Group gap="sm" mt="lg" align="center" wrap="nowrap">
-        <Text fz={24} fw={600} lh="32px" c="slate.9" style={{ ...tabular, letterSpacing: '-0.01em' }}>{rupiah(perFaktur)}</Text>
-        <Badge
-          size="md"
-          radius="xl"
-          variant="light"
-          color={cocok ? 'green' : 'red'}
-          tt="none"
-          fw={500}
-          leftSection={cocok ? <CheckCircle size={12} /> : <Warning size={12} />}
-          style={{ boxShadow: `0 0 0 1px var(--mantine-color-${cocok ? 'green' : 'red'}-2)` }}
-        >
-          {cocok ? 'Cocok' : 'Ada selisih'}
-        </Badge>
-      </Group>
-      <Text fz="sm" c="slate.6">Hutang per hari ini dari faktur</Text>
-      <Box mt="md" pt="xs" style={{ borderTop: '0.5px solid var(--mantine-color-gray-3)' }}>
-        {row('Total per faktur', rupiah(perFaktur))}
-        {row(`Saldo buku besar (${HUTANG})`, rupiah(ledger))}
-        {!cocok && row('Selisih', rupiah(diff), 'red.8')}
-      </Box>
-      {!cocok && (
-        <Box mt="sm">
-          <Callout tone="stop" title="Angka hutang tidak sama dengan buku besar">
-            Akun {HUTANG} juga menampung transaksi di luar faktur pembelian (mis. retur gudang). Periksa jurnalnya untuk menemukan selisihnya.
-          </Callout>
-        </Box>
-      )}
-    </Card>
-  );
-}
-
 export default function LaporanHutang({ pb, go }) {
-  const data = useData();
   const role = pb.role;
   const canPr = canCreate(role, 'pr');
   const vname = (id) => pb.vendorsById[id]?.name ?? '—';
@@ -201,14 +139,24 @@ export default function LaporanHutang({ pb, go }) {
       }),
     };
   }, [rows]);
-  const retensi = readiness(pb).retention;
-  const retensiTotal = sum(retensi, (x) => x.rt.balance);
-  const ledger = useMemo(
-    () => accountBalances(buildLedger(data), TODAY)[HUTANG] ?? 0,
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+  const retensi = useMemo(
+    () => pb.pos
+      .map((po) => ({ po, rt: poRetention(po, pb.invoices) }))
+      .filter(({ rt }) => rt?.held > 0)
+      .sort((a, b) => {
+        const aReleased = a.rt.balance <= 0;
+        const bReleased = b.rt.balance <= 0;
+        if (aReleased !== bReleased) return aReleased ? 1 : -1;
+        const aDue = a.rt.maintenanceEnd && a.rt.maintenanceEnd <= TODAY;
+        const bDue = b.rt.maintenanceEnd && b.rt.maintenanceEnd <= TODAY;
+        if (aDue !== bDue) return aDue ? -1 : 1;
+        return (a.rt.maintenanceEnd ?? '9999-12-31').localeCompare(b.rt.maintenanceEnd ?? '9999-12-31');
+      }),
+    [pb.pos, pb.invoices],
   );
-
-  const [tab, setTab] = useState('vendors');
+  const retensiTotal = sum(retensi, (x) => x.rt.balance);
+  const retensiAktif = retensi.filter(({ rt }) => rt.balance > 0).length;
+  const [tab, setTab] = useState(rows.length ? 'vendors' : retensi.length ? 'retention' : 'vendors');
   const [age, setAge] = useState('all');
   const [vendorId, setVendorId] = useState(null);
   const [query, setQuery] = useState('');
@@ -273,7 +221,7 @@ export default function LaporanHutang({ pb, go }) {
     {
       label: 'Hutang Retensi',
       value: rupiahShort(retensiTotal),
-      hint: `Akun 2-10160 · ${retensi.length} pesanan, belum termasuk total`,
+      hint: `Akun 2-10160 · ${retensiAktif} tertahan, ${retensi.length - retensiAktif} dilepas`,
       icon: LockSimple,
       onClick: () => setFilter('retention', 'all'),
       active: tab === 'retention',
@@ -354,9 +302,15 @@ export default function LaporanHutang({ pb, go }) {
   ));
 
   // --- Retensi ------------------------------------------------------------------------------
-  const retentionHead = [{ label: 'Pesanan' }, { label: 'Vendor' }, { label: 'Bisa dilepas' }, { label: 'Saldo retensi', align: 'right' }, { label: 'Aksi', w: 60 }];
+  const retentionHead = [
+    { label: 'Pesanan' }, { label: 'Penerima' },
+    { label: 'Ditahan', align: 'right' }, { label: 'Dilepas', align: 'right' },
+    { label: 'Sisa retensi', align: 'right' }, { label: 'Pelepasan' }, { label: 'Aksi', w: 60 },
+  ];
   const retentionRows = filteredRetensi.map(({ po, rt }) => {
-    const bisa = daysLate(rt.maintenanceEnd) >= 0;
+    const bisa = rt.maintenanceEnd && rt.maintenanceEnd <= TODAY;
+    const sudahDilepas = rt.balance <= 0;
+    const tanggalDilepas = rt.releases.map((i) => i.date).filter(Boolean).sort().at(-1);
     return (
       <Table.Tr key={po.id}>
         <Table.Td>
@@ -364,12 +318,17 @@ export default function LaporanHutang({ pb, go }) {
           <Text fz={11} c="slate.6">Retensi {rt.pct}%</Text>
         </Table.Td>
         <Table.Td fz="sm" c="slate.9">{vname(po.vendorId)}</Table.Td>
-        <Table.Td>
-          <Badge size="sm" radius="xl" variant="light" color={bisa ? 'green' : 'violet'} tt="none" fw={600}>
-            {bisa ? 'Sudah bisa dilepas' : formatDate(rt.maintenanceEnd)}
-          </Badge>
-        </Table.Td>
+        <Table.Td ta="right"><Amount value={rt.held} /></Table.Td>
+        <Table.Td ta="right"><Amount value={rt.released} /></Table.Td>
         <Table.Td ta="right"><Amount value={rt.balance} strong /></Table.Td>
+        <Table.Td>
+          <Badge size="sm" radius="sm" variant="light" color={sudahDilepas ? 'gray' : !rt.billedAll ? 'gray' : bisa ? 'green' : 'orange'} tt="none" fw={600}>
+            {sudahDilepas ? 'Sudah dilepas' : !rt.billedAll ? 'Termin belum lengkap' : bisa ? 'Bisa dilepas' : 'Masa pemeliharaan'}
+          </Badge>
+          <Text fz="xs" c="slate.7" mt={4}>
+            {sudahDilepas && tanggalDilepas ? `Dilepas ${formatDate(tanggalDilepas)}` : rt.maintenanceEnd ? `Jadwal ${formatDate(rt.maintenanceEnd)}` : 'Tanggal belum ditentukan'}
+          </Text>
+        </Table.Td>
         <Table.Td ta="center"><RowMenu label={po.number} items={[{ label: 'Lihat pesanan', icon: Eye, onClick: () => go({ name: 'po', id: po.id }) }]} /></Table.Td>
       </Table.Tr>
     );
@@ -378,12 +337,12 @@ export default function LaporanHutang({ pb, go }) {
   const tabs = [
     { value: 'vendors', label: `Per Penerima (${new Set(rows.map((r) => r.vendorId)).size})`, icon: Storefront },
     { value: 'invoices', label: `Per Faktur (${rows.length})`, icon: Invoice },
-    ...(retensi.length ? [{ value: 'retention', label: `Retensi (${retensi.length})`, icon: LockSimple }] : []),
+    { value: 'retention', label: `Retensi (${retensi.length})`, icon: LockSimple },
   ];
   const view = {
     vendors: { head: vendorHead, rows: vendorRows, noun: 'penerima', minWidth: 1100 },
     invoices: { head: invoiceHead, rows: invoiceRows, noun: 'faktur', minWidth: 1280 },
-    retention: { head: retentionHead, rows: retentionRows, noun: 'pesanan', minWidth: 720 },
+    retention: { head: retentionHead, rows: retentionRows, noun: 'pesanan', minWidth: 1080 },
   }[tab];
 
   return (
@@ -391,7 +350,7 @@ export default function LaporanHutang({ pb, go }) {
       <PageIntro
         icon={ChartBar}
         title="Hutang Usaha"
-        description={`Sisa hutang ke penerima per ${formatDate(TODAY)}, dihitung dari faktur pembelian dan biaya yang belum lunas. Ajukan pembayaran dan cocokkan dengan buku besar dari sini.`}
+        description={`Sisa hutang ke penerima per ${formatDate(TODAY)}, dihitung dari faktur pembelian dan biaya yang belum lunas. Tinjau umur hutang dan ajukan pembayaran dari sini.`}
         actions={
           <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={exportCsv} disabled={!rows.length}>
             Ekspor
@@ -401,72 +360,66 @@ export default function LaporanHutang({ pb, go }) {
 
       <StatCards items={stats} />
 
-      {rows.length === 0 && retensi.length === 0 ? (
+      {rows.length === 0 && retensi.length === 0 && (
         <Card withBorder radius="lg" padding="lg" bg="white">
-          <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Semua faktur pembelian dan biaya sudah lunas." />
+          <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Belum ada sisa faktur maupun retensi yang ditahan." />
         </Card>
-      ) : (
-        <>
-          <Grid gutter="lg" align="stretch">
-            <Grid.Col span={{ base: 12, lg: 7 }}>
-              <AgingCard
-                buckets={summary.buckets}
-                total={summary.total || 1}
-                active={age}
-                onPick={(key) => setFilter(tab === 'retention' ? 'invoices' : tab, age === key ? 'all' : key)}
-              />
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, lg: 5 }}>
-              <GlCard perFaktur={summary.total} ledger={ledger} />
-            </Grid.Col>
-          </Grid>
-
-          <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
-            <TabBar tabs={tabs} value={tab} onChange={(v) => { setTab(v); setPage(1); }} />
-            <ListShell
-              query={query}
-              onQuery={(v) => { setQuery(v); setPage(1); }}
-              placeholder={tab === 'retention' ? 'Cari nomor pesanan atau vendor...' : 'Cari nomor faktur, tagihan, atau penerima...'}
-              filters={
-                <>
-                  <Select
-                    size="sm"
-                    radius="md"
-                    w={220}
-                    placeholder="Semua penerima"
-                    aria-label="Saring penerima"
-                    clearable
-                    searchable
-                    data={[...new Set([...rows.map((r) => r.vendorId), ...retensi.map((x) => x.po.vendorId)])].map((id) => ({ value: id, label: vname(id) }))}
-                    value={vendorId}
-                    onChange={(v) => { setVendorId(v); setPage(1); }}
-                  />
-                  {tab !== 'retention' && (
-                    <Select
-                      size="sm"
-                      radius="md"
-                      w={210}
-                      allowDeselect={false}
-                      aria-label="Saring umur hutang"
-                      data={AGE_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
-                      value={age}
-                      onChange={(v) => { setAge(v); setPage(1); }}
-                    />
-                  )}
-                </>
-              }
-              head={view.head}
-              rows={view.rows}
-              noun={view.noun}
-              minWidth={view.minWidth}
-              page={page}
-              setPage={setPage}
-              pageSize={pageSize}
-              setPageSize={setPageSize}
-            />
-          </Card>
-        </>
       )}
+      {rows.length > 0 && (
+        <AgingCard
+          buckets={summary.buckets}
+          total={summary.total || 1}
+          active={age}
+          onPick={(key) => setFilter(tab === 'retention' ? 'invoices' : tab, age === key ? 'all' : key)}
+        />
+      )}
+      <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
+        <TabBar tabs={tabs} value={tab} onChange={(v) => { setTab(v); setPage(1); }} />
+        <ListShell
+          query={query}
+          onQuery={(v) => { setQuery(v); setPage(1); }}
+          placeholder={tab === 'retention' ? 'Cari nomor pesanan atau vendor...' : 'Cari nomor faktur, tagihan, atau penerima...'}
+          filters={
+            <>
+              <Select
+                size="sm"
+                radius="md"
+                w={220}
+                placeholder="Semua penerima"
+                aria-label="Saring penerima"
+                clearable
+                searchable
+                data={[...new Set([...rows.map((r) => r.vendorId), ...retensi.map((x) => x.po.vendorId)])].map((id) => ({ value: id, label: vname(id) }))}
+                value={vendorId}
+                onChange={(v) => { setVendorId(v); setPage(1); }}
+              />
+              {tab !== 'retention' && (
+                <Select
+                  size="sm"
+                  radius="md"
+                  w={210}
+                  allowDeselect={false}
+                  aria-label="Saring umur hutang"
+                  data={AGE_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
+                  value={age}
+                  onChange={(v) => { setAge(v); setPage(1); }}
+                />
+              )}
+            </>
+          }
+          head={view.head}
+          rows={view.rows}
+          noun={view.noun}
+          minWidth={view.minWidth}
+          empty={tab === 'retention' && !retensi.length && !vendorId && !q ? (
+            <Box py="xl" ta="center"><Text fz="sm" c="slate.7">Belum ada retensi ditahan.</Text></Box>
+          ) : undefined}
+          page={page}
+          setPage={setPage}
+          pageSize={pageSize}
+          setPageSize={setPageSize}
+        />
+      </Card>
     </>
   );
 }
