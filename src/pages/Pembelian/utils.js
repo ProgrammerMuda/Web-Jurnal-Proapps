@@ -1297,7 +1297,7 @@ export const SPK_STATUS = {
   diterima: { ...PO_STATUS.diterima, label: 'Selesai dikerjakan' },
 };
 export const poStatusMap = (po) => (poAllJasa(po) ? SPK_STATUS : PO_STATUS);
-// Alur sesudah faktur: PR -> approval -> Payment Voucher -> pembayaran -> jurnal.
+// Alur sesudah faktur: PR -> approval -> ajukan PV -> approval PV -> terbit -> pembayaran -> jurnal.
 // Dulu PV terbit bersamaan dengan transfer, jadi tidak ada dokumen perintah bayar yang
 // mendahului uang keluar. Sekarang PV diterbitkan lebih dulu sebagai perintah bayar, dan
 // transfernya dicatat terhadap PV itu.
@@ -1305,23 +1305,26 @@ export const PR_STATUS = {
   diajukan: { label: 'Menunggu approval', color: 'orange', pending: true },
   // Lolos approval; Finance sendiri yang harus menerbitkan PV, jadi oranye (perlu tindakan).
   disetujui: { label: 'Menunggu PV', color: 'orange' },
-  // Perintah bayar ada, uang belum keluar; Finance sendiri yang membayar, jadi oranye.
-  diproses: { label: 'Menunggu pembayaran', color: 'orange' },
+  // PV dapat sedang menunggu approval, siap terbit, atau sudah terbit dan menunggu bayar.
+  diproses: { label: 'PV diproses', color: 'orange' },
   dibayar: { label: 'Dibayar', color: 'green' },
   ditolak: { label: 'Ditolak', color: 'red' },
 };
 
-// Payment Voucher punya umurnya sendiri: terbit -> dibayar. Jurnal kas keluarnya ikut
-// terposting saat pembayaran dicatat, jadi tidak jadi tahap tersendiri: tidak ada keadaan
-// "uang sudah keluar tapi belum dijurnal" yang perlu dikejar orang.
+// PV baru diajukan untuk approval dua tingkat sebelum diterbitkan Finance. Data lama dengan
+// status draf sudah dianggap terbit; dahulu status itu berarti perintah bayar yang belum dibayar.
 export const PV_STATUS = {
-  draf: { label: 'Belum dibayar', color: 'orange' },
+  diajukan: { label: 'Menunggu approval', color: 'orange', pending: true },
+  disetujui: { label: 'Siap diterbitkan', color: 'blue' },
+  terbit: { label: 'Belum dibayar', color: 'orange' },
+  ditolak: { label: 'Ditolak', color: 'red' },
   dibayar: { label: 'Dibayar', color: 'green' },
 };
 // 'dijurnal' adalah nama lama dari keadaan yang sekarang cukup disebut 'dibayar'.
 // Voucher tanpa kolom status sama sekali berasal dari data lama yang memang sudah tuntas.
-export const pvStatus = (v) => (!v?.status || v.status === 'dijurnal' ? 'dibayar' : v.status);
+export const pvStatus = (v) => (!v?.status || v.status === 'dijurnal' ? 'dibayar' : v.status === 'draf' ? 'terbit' : v.status);
 export const pvPaid = (v) => pvStatus(v) === 'dibayar';
+export const pvCanPay = (v) => pvStatus(v) === 'terbit';
 // Tanggal posting jurnal; voucher lama yang tidak menyimpannya dianggap terposting saat dibayar.
 export const pvJournalDate = (v) => (pvPaid(v) ? v?.journalPostedAt ?? v?.paidAt ?? v?.date ?? null : null);
 export const pvPosted = (v) => !!pvJournalDate(v);

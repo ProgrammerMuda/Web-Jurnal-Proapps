@@ -60,6 +60,7 @@ const APPROVE = {
   fpb: ['cfo', 'bm'], // penerimaan barang
   bapp: ['cfo', 'bm'], // serah terima jasa
   pr: ['cfo', 'bm'], // PR DP, pelunasan, retensi
+  pv: ['cfo', 'bm'], // perintah bayar disetujui sebelum Finance menerbitkannya
   // Membatalkan uang muka mengubah syarat bayar yang disepakati di pengadaan: cukup Chief Finance.
   dpWaiver: ['cfo'],
   // Berita acara aset tetap (pelepasan maupun pindah lokasi): Chief Finance lalu Building Manager.

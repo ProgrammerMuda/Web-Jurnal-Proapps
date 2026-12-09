@@ -1,18 +1,21 @@
 // Detail Payment Voucher (PV / Bukti Kas Keluar): bukti kas benar-benar keluar, dasar jurnal kas keluar.
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
-import { Buildings, CurrencyCircleDollar, Info, Money, Paperclip, Receipt } from '@/components/Icon.jsx';
+import { Buildings, Check, CurrencyCircleDollar, DownloadSimple, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import AttachmentList from './Attachments.jsx';
-import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, Section } from './components.jsx';
+import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
-import { bankOf, formatDate, poRetention, poStatus, PR_STATUS, proofFiles, PV_STATUS, prCancelledPo, pvPaid, pvStatus, retentionDocName, rupiah } from './utils.js';
+import { bankOf, formatDate, poRetention, poStatus, PR_STATUS, proofFiles, PV_STATUS, prCancelledPo, pvCanPay, pvPaid, pvStatus, retentionDocName, rupiah } from './utils.js';
 import { SOURCE_ACCOUNTS, voucherJournal } from './journal.js';
 import JournalCard from './JournalCard.jsx';
-import { canCreate } from './permissions.js';
-import { TODAY } from './data.js';
-import { StatusPill } from './components.jsx';
+import { approvalState, canCreate, isApproverTurn, logEntry, nowStamp, samePerson, signApproval } from './permissions.js';
+import { personLabel, TODAY } from './data.js';
+import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
+import { approvalMessage, askConfirm } from './confirm.jsx';
+import { toast } from './usePb.js';
+import { downloadVoucher } from './voucherPdf.js';
 
 export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }) {
   const data = useData();
@@ -20,6 +23,8 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
   const role = pb.role;
   const st = pvStatus(v);
   const paid = pvPaid(v);
+  const approval = approvalState(v, 'pv');
+  const approverTurn = st === 'diajukan' && isApproverTurn(role, v, 'pv') && !samePerson(role, v.createdBy);
   const jurnal = voucherJournal(v, pb);
   const vendor = pb.vendorsById[v.vendorId];
   const bank = bankOf(vendor);
@@ -41,9 +46,10 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
   const count = (n, unit) => <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">{n} {unit}</Badge>;
 
   const cells = [
-    ['Tanggal PV', formatDate(v.date)],
+    ['Tanggal pengajuan PV', formatDate(v.date)],
+    ['Tanggal terbit', v.issuedAt ? formatDate(v.issuedAt.slice(0, 10)) : ['terbit', 'dibayar'].includes(st) ? formatDate(v.date) : 'Belum terbit'],
     ['Jadwal pembayaran', scheduledPayDate ? formatDate(scheduledPayDate) : variedSchedule ? 'Lihat jadwal per PR' : 'Belum dicatat'],
-    ['Pembayaran', paid ? (v.paidAt ? formatDate(v.paidAt) : 'Tanggal belum dicatat') : 'Belum dibayar', paid ? (v.paidBy ? `Dibayar oleh ${v.paidBy}` : 'Petugas belum dicatat') : null],
+    ['Pembayaran', paid ? (v.paidAt ? formatDate(v.paidAt) : 'Tanggal belum dicatat') : st === 'terbit' ? 'Belum dibayar' : 'Menunggu PV terbit', paid ? (v.paidBy ? `Dibayar oleh ${v.paidBy}` : 'Petugas belum dicatat') : null],
     ['No. referensi transfer', v.payRef || 'Belum dicatat'],
   ];
 
@@ -60,20 +66,64 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
               <Group gap="xs" wrap="wrap">
                 <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{v.number}</Title>
                 <CopyDetailLink view={{ name: 'voucher', id: v.id }} number={v.number} />
-                <StatusPill map={PV_STATUS} status={st} />
+                <StatusPill map={PV_STATUS} status={st} approval={{ doc: v, kind: 'pv' }} />
               </Group>
-              {/* Cukup tanggal PV-nya; penerima dan PR-nya ada di kartu terpisah di bawah. */}
-              <Text fz="sm" c="slate.6">{formatDate(v.date)}</Text>
+              <Text fz="sm" c="slate.6">{v.issuedAt ? `Terbit ${formatDate(v.issuedAt.slice(0, 10))}` : ['diajukan', 'disetujui', 'ditolak'].includes(st) ? `Diajukan ${formatDate(v.date)}` : `Terbit ${formatDate(v.date)}`}</Text>
             </Box>
           </Group>
-          <Group gap="md" wrap="nowrap">
-            {stopped && <Text fz="xs" c="slate.6">Pesanan dibatalkan, PV ini tidak bisa dibayar</Text>}
-            {!paid && !stopped && canCreate(role, 'pv') && (
+          <Group gap="sm" wrap="wrap" justify="flex-end">
+            {['terbit', 'dibayar'].includes(st) && <Button radius="md" variant="default" leftSection={<DownloadSimple size={16} />} onClick={() => downloadVoucher(v, {
+              prsById: pb.prsById,
+              invoicesById: pb.invoicesById,
+              vendorsById: pb.vendorsById,
+              posById: pb.posById,
+              sourceLabel: source?.label ?? v.source,
+            })}>Unduh PDF</Button>}
+            {stopped && <Text fz="xs" c="slate.6">Pesanan dibatalkan, PV ini tidak bisa diproses</Text>}
+            {!stopped && approverTurn && (
+              <>
+                <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'pv-reject', voucherId: v.id })}>Tolak</Button>
+                <Button radius="md" leftSection={<Check size={16} />} onClick={() => askConfirm({
+                  title: `Setujui ${v.number}?`,
+                  message: approvalMessage(approval, { final: 'Ini approval terakhir. Finance dapat menerbitkan PV setelah keputusan ini.' }),
+                  confirmLabel: 'Ya, setujui',
+                  onConfirm: () => {
+                    pb.update('vouchers', v.id, (doc) => {
+                      if (pvStatus(doc) !== 'diajukan') return doc;
+                      const signed = signApproval(doc, 'pv', role);
+                      return signed.complete ? { ...signed.doc, status: 'disetujui', approvedAt: nowStamp() } : signed.doc;
+                    });
+                    toast(approval.done.length + 1 >= approval.total ? 'PV disetujui penuh. Finance dapat menerbitkannya.' : 'Approval PV dicatat. Menunggu Building Manager.');
+                  },
+                })}>Setujui ({approval.done.length + 1}/{approval.total})</Button>
+              </>
+            )}
+            {!stopped && st === 'diajukan' && !approverTurn && <RoleChip role={approval.next ?? 'cfo'} />}
+            {!stopped && st === 'disetujui' && canCreate(role, 'pv') && (
+              <Button radius="md" leftSection={<CurrencyCircleDollar size={16} />} onClick={() => askConfirm({
+                title: `Terbitkan ${v.number}?`,
+                message: 'PV sudah disetujui Chief Finance dan Building Manager. Setelah terbit, pembayaran dapat dicatat.',
+                confirmLabel: 'Ya, terbitkan PV',
+                onConfirm: () => {
+                  pb.update('vouchers', v.id, (doc) => pvStatus(doc) === 'disetujui' && approvalState(doc, 'pv').complete
+                    ? { ...doc, status: 'terbit', issuedAt: nowStamp(), issuedBy: personLabel(role), log: [...(doc.log ?? []), logEntry(role, 'terbit')] }
+                    : doc);
+                  toast(`${v.number} diterbitkan. Pembayaran dapat dicatat.`);
+                },
+              })}>Terbitkan PV</Button>
+            )}
+            {!stopped && st === 'disetujui' && !canCreate(role, 'pv') && <RoleChip role="finance" />}
+            {!stopped && st === 'ditolak' && canCreate(role, 'pv') && prs[0] && (
+              <Button radius="md" onClick={() => openDialog({ type: 'pv', prId: prs[0].id })}>Buat ulang PV</Button>
+            )}
+            {!stopped && pvCanPay(v) && canCreate(role, 'pv') && (
               <Button radius="md" leftSection={<Money size={16} />} onClick={() => openDialog({ type: 'pay', voucherId: v.id })}>Catat pembayaran</Button>
             )}
           </Group>
         </Group>
       </Card>
+
+      {st === 'ditolak' && <Callout tone="stop" title="PV ditolak">{v.rejectNote || 'Lihat alasan pada log keputusan.'} Finance dapat membuat ulang PV dari Payment Request terkait.</Callout>}
 
       {tertahan.map(({ po, rt }) => (
         <Callout key={po.id} tone="info" title={`Termin ${po.number} lunas, retensi ${rupiah(rt.balance)} masih ditahan`}>
@@ -119,7 +169,15 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
               )}
             </Card>
 
-            <Section divided flush icon={Receipt} title="Payment Request yang dibayar" description="Permintaan pembayaran yang ditutup oleh bukti ini" right={count(prs.length, 'dokumen')}>
+            {(v.log?.length > 0 || v.approvals) && (
+              <ApprovalLog
+                title="Persetujuan Payment Voucher"
+                steps={chainSteps(v, 'pv', { rejected: st === 'ditolak', active: st === 'diajukan' })}
+                log={v.log ?? []}
+              />
+            )}
+
+            <Section divided flush icon={Receipt} title="Payment Request terkait" description="Permintaan pembayaran yang menjadi dasar PV ini" right={count(prs.length, 'dokumen')}>
               {prs.length === 0 ? (
                 <Text fz="xs" c="slate.6" p="lg">Tidak ada Payment Request yang ditautkan.</Text>
               ) : (

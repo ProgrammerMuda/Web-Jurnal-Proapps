@@ -3,6 +3,8 @@
 // Nantinya diambil dari Pengaturan → Profil Perusahaan. Selama menu itu belum ada,
 // nilainya dikunci di sini supaya hanya ada satu tempat yang perlu diubah — bukan
 // disebar sebagai teks di tiap pembuat PDF.
+import { COMPANY_LOGO } from './companyLogo.js';
+
 export const COMPANY = {
   name: 'Demo Site',
   // Inisial untuk kotak logo; dihitung dari nama bila tidak diisi.
@@ -10,6 +12,8 @@ export const COMPANY = {
   address: 'Alamat perusahaan, Kota, Kode Pos',
   npwp: '00.000.000.0-000.000',
   phone: '(021) 000-0000',
+  // Logo untuk kepala PDF (JPEG). Kosongkan untuk kembali ke kotak inisial.
+  logo: COMPANY_LOGO,
 };
 
 export const companyInitials = (c = COMPANY) =>

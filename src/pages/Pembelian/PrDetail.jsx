@@ -3,7 +3,7 @@ import { prRejectKind } from './PaymentRejected.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
-import { Buildings, Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { Buildings, Calculator, Check, CurrencyCircleDollar, DownloadSimple, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { incomingTransferAmount } from '@/pages/KasBank/journals.js';
@@ -16,20 +16,24 @@ import { approvalState, canCreate, isApproverTurn, prBlockedBySoD, signApproval 
 import ApprovalLog, { chainSteps, legacyLog } from './ApprovalLog.jsx';
 import { toast } from './usePb.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
+import { downloadPr } from './prPdf.js';
 
 export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const data = useData();
   const ledger = useMemo(() => buildLedger(data), [data]);
   const balances = useMemo(() => accountBalances(ledger, TODAY), [ledger]);
+  const submissionBalances = useMemo(() => accountBalances(ledger, pr.date), [ledger, pr.date]);
   const role = pb.role;
   const vendor = pb.vendorsById[pr.vendorId];
   // Satu PR bisa menerbitkan beberapa PV bila fakturnya dari vendor berbeda.
   const vouchers = pb.vouchers.filter((v) => v.prIds?.includes(pr.id));
+  const activeVendorIds = new Set(vouchers.filter((v) => pvStatus(v) !== 'ditolak').map((v) => v.vendorId));
+  const needsPv = (pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId]).some((id) => id && !activeVendorIds.has(id));
   const po = pb.posById[pr.poId];
   const cancelledPo = PR_ACTIVE.includes(pr.status) ? prCancelledPo(pr, pb.calc) : null;
   const isDp = pr.kind === 'dp';
   const invoices = (pr.invoiceIds ?? []).map((id) => pb.invoicesById[id]).filter(Boolean);
-  // Payment Voucher terbit saat Finance membayar; bukti transfernya menempel di sana.
+  // PV diterbitkan Finance setelah approval; bukti transfer menempel saat dibayar.
   const voucher = pb.voucherOfPr(pr.id);
   // Bukti transfer dari semua PV-nya (PR multi-vendor = beberapa transfer).
   const proofs = vouchers.length ? vouchers.flatMap((v) => proofFiles(v)) : proofFiles(voucher ?? pr);
@@ -63,6 +67,21 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const transferAmount = incomingTransferAmount(transferJournal, sourceAccount);
   const transferEntry = transferJournal && ledger.find((entry) => entry.id === `ju-${transferJournal.id}`);
   const transferRef = transferEntry?.no ? `Jurnal #${transferEntry.no}` : transferJournal?.number;
+  const transferSourceAccount = transferJournal?.lines?.find((line) => line.code !== sourceAccount && Number(line.credit) > 0)?.code;
+
+  const downloadPdf = () => {
+    downloadPr(pr, {
+      invoicesById: pb.invoicesById,
+      vendorsById: pb.vendorsById,
+      posById: pb.posById,
+      sourceLabel: source?.label ?? pr.source,
+      sourceBalance: pr.sourceBalanceAtSubmission ?? (sourceAccount ? submissionBalances[sourceAccount] ?? 0 : null),
+      transferAmount,
+      transferSourceBalance: pr.transferSourceBalanceAtSubmission ?? (transferSourceAccount ? submissionBalances[transferSourceAccount] ?? 0 : null),
+      transferRef,
+    });
+    toast(`${pr.number} diunduh sebagai PDF.`);
+  };
 
   const cells = [
     ['Jenis pembayaran', isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
@@ -107,6 +126,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
             </Box>
           </Group>
           <Group gap="xs">
+            <Button radius="md" variant="default" leftSection={<DownloadSimple size={16} />} onClick={downloadPdf}>Unduh PDF</Button>
             {!cancelledPo && pr.status === 'diajukan' && (isApproverTurn(role, pr, 'pr') && !prBlockedBySoD(role, pr) ? (
               <>
                 <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'pr-reject', prId: pr.id })}>Tolak</Button>
@@ -115,7 +135,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                   leftSection={<Check size={16} />}
                   onClick={() => askConfirm({
                     title: `Setujui ${pr.number}?`,
-                    message: approvalMessage(ap, { final: 'Ini approval terakhir: Payment Request disetujui penuh dan siap diterbitkan Payment Voucher.' }),
+                    message: approvalMessage(ap, { final: 'Ini approval terakhir. Finance dapat membuat dan mengajukan Payment Voucher untuk persetujuan.' }),
                     confirmLabel: 'Ya, setujui',
                     onConfirm: () => {
                       pb.update('prs', pr.id, (d) => {
@@ -130,28 +150,27 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                 </Button>
               </>
             ) : <Group gap={6}><Text fz="xs" c="slate.7">Menunggu</Text><RoleChip role={ap.next ?? 'cfo'} /></Group>)}
-            {!cancelledPo && pr.status === 'disetujui' && (canCreate(role, 'pv') ? (
-              <Button radius="md" leftSection={<CurrencyCircleDollar size={16} />} onClick={() => openDialog({ type: 'pv', prId: pr.id })}>Terbitkan Payment Voucher</Button>
-            ) : <Group gap={6}><Text fz="xs" c="slate.7">PV diterbitkan oleh</Text><RoleChip role="kasir" /></Group>)}
+            {!cancelledPo && ['disetujui', 'diproses'].includes(pr.status) && needsPv && (canCreate(role, 'pv') ? (
+              <Button radius="md" leftSection={<CurrencyCircleDollar size={16} />} onClick={() => openDialog({ type: 'pv', prId: pr.id })}>{pr.status === 'diproses' ? 'Buat ulang PV' : 'Buat & ajukan PV'}</Button>
+            ) : pr.status === 'disetujui' && <Group gap={6}><Text fz="xs" c="slate.7">PV dibuat oleh</Text><RoleChip role="finance" /></Group>)}
           </Group>
         </Group>
       </Card>
 
       {cancelledPo && (
         <Callout tone="stop" title={`${poDocLabel(cancelledPo)} ${cancelledPo.number} dibatalkan`}>
-          Payment Request ini tidak bisa disetujui, diterbitkan PV, atau dibayar karena pesanannya sudah dibatalkan.
+          Payment Request ini tidak bisa disetujui, dibuatkan PV, atau dibayar karena pesanannya sudah dibatalkan.
         </Callout>
       )}
 
       {pr.status === 'diproses' && vouchers.length > 0 && (() => {
-        const belum = vouchers.filter((x) => !pvPaid(x));
+        const belum = vouchers.filter((x) => !pvPaid(x) && pvStatus(x) !== 'ditolak');
         return (
-          <Callout title={vouchers.length > 1 ? `${vouchers.length} Payment Voucher terbit · ${vouchers.length - belum.length} sudah dibayar` : 'Payment Voucher sudah terbit'}>
-            {belum.length > 1 ? 'Menunggu pembayaran: ' : 'Perintah bayar '}
+          <Callout title={belum.length ? 'Payment Voucher masih diproses' : 'Payment Voucher perlu dibuat ulang'}>
             {belum.map((x, i) => (
-              <span key={x.id}>{i > 0 && ', '}<DocNumber onClick={() => go({ name: 'voucher', id: x.id })}>{x.number}</DocNumber>{vouchers.length > 1 && ` (${pb.vendorsById[x.vendorId]?.name})`}</span>
+              <span key={x.id}>{i > 0 && ', '}<DocNumber onClick={() => go({ name: 'voucher', id: x.id })}>{x.number}</DocNumber> ({PV_STATUS[pvStatus(x)]?.label.toLowerCase()})</span>
             ))}
-            {belum.length === 1 && vouchers.length === 1 ? ' menunggu pembayaran.' : '.'} Kas belum berkurang sampai transfernya dicatat di PV.
+            {belum.length ? '. ' : ''}{needsPv ? 'Finance perlu membuat PV untuk penerima yang belum memiliki PV aktif. ' : ''}Kas baru berkurang setelah PV disetujui, diterbitkan, dan pembayarannya dicatat.
           </Callout>
         );
       })()}
@@ -321,12 +340,12 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
               flush
               icon={CurrencyCircleDollar}
               title="Payment Voucher"
-              description={vouchers.length > 1 ? 'Satu PV per vendor, masing-masing satu transfer' : 'Perintah bayar yang terbit dari PR ini'}
+              description={vouchers.length > 1 ? 'Satu PV per vendor, masing-masing satu transfer' : 'PV dibuat dari PR ini, lalu disetujui sebelum terbit'}
               right={vouchers.length ? count(vouchers.length, 'PV') : undefined}
             >
               {vouchers.length === 0 ? (
                 <Text fz="xs" c="slate.6" p="lg">
-                  {pr.status === 'disetujui' ? 'Belum terbit. Finance menerbitkan PV dari PR yang sudah disetujui ini.' : 'Belum terbit. PV terbit setelah PR disetujui.'}
+                  {pr.status === 'disetujui' ? 'Belum dibuat. Finance membuat dan mengajukan PV dari PR ini.' : 'PV dibuat setelah PR disetujui.'}
                 </Text>
               ) : (
                 <DataTable bare head={[{ label: 'Nomor' }, { label: 'Penerima' }, { label: 'Dibayar dari' }, { label: 'Status' }, { label: 'Nominal', align: 'right' }]} minWidth={720}>
@@ -334,14 +353,14 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                     <Table.Tr key={v.id}>
                       <Table.Td>
                         <DocNumber onClick={() => go({ name: 'voucher', id: v.id })}>{v.number}</DocNumber>
-                        <Text fz={11} c="slate.6">{pvPaid(v) && v.paidAt ? `Dibayar ${formatDate(v.paidAt)}` : `Terbit ${formatDate(v.date)}`}</Text>
+                        <Text fz={11} c="slate.6">{pvPaid(v) && v.paidAt ? `Dibayar ${formatDate(v.paidAt)}` : pvStatus(v) === 'terbit' ? `Terbit ${formatDate(v.issuedAt?.slice(0, 10) ?? v.date)}` : `Diajukan ${formatDate(v.date)}`}</Text>
                       </Table.Td>
                       <Table.Td>
                         <Text fz="sm">{pb.vendorsById[v.vendorId]?.name ?? '—'}</Text>
                         <Text fz={11} c="slate.6">{bankLine(pb.vendorsById[v.vendorId])}</Text>
                       </Table.Td>
                       <Table.Td fz="sm">{v.source || '—'}</Table.Td>
-                      <Table.Td><StatusPill map={PV_STATUS} status={pvStatus(v)} size="xs" /></Table.Td>
+                      <Table.Td><StatusPill map={PV_STATUS} status={pvStatus(v)} size="xs" approval={{ doc: v, kind: 'pv' }} /></Table.Td>
                       <Table.Td ta="right" fz="sm" fw={700}>{rupiah(v.amount)}</Table.Td>
                     </Table.Tr>
                   ))}

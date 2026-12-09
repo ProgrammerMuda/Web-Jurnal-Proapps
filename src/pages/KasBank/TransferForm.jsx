@@ -15,10 +15,10 @@ const accountOptions = cashAccounts.map((account) => ({ value: account.code, lab
 const accountName = (code) => cashAccounts.find((account) => account.code === code)?.name;
 const newId = () => `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export default function TransferForm({ onBack, onSaved, backLabel = 'Kembali ke Kas & Bank', defaultTarget = null, defaultAmount = 0 }) {
+export default function TransferForm({ onBack, onSaved, backLabel = 'Kembali ke Kas & Bank', defaultSource = null, defaultTarget = null, defaultAmount = 0 }) {
   const data = useData();
   const ledger = useMemo(() => buildLedger(data), [data]);
-  const [from, setFrom] = useState(null);
+  const [from, setFrom] = useState(defaultSource);
   const [to, setTo] = useState(defaultTarget);
   const [date, setDate] = useState(TODAY);
   const [amount, setAmount] = useState(defaultAmount);

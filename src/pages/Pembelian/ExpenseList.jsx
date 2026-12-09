@@ -116,7 +116,7 @@ export default function ExpenseList({ pb, go }) {
         </Table.Td>
         <Table.Td>
           <Text fz="sm" fw={600} c="slate.9">{vname(exp.vendorId)}</Text>
-          <Text fz={11} c="slate.6">{exp.paidDirect ? 'Sudah dibayar' : 'Ditagih, dibayar nanti'}</Text>
+          <Text fz={11} c="slate.6">{exp.paidDirect ? 'Sudah dibayar' : 'Belum dibayar'}</Text>
         </Table.Td>
         <Table.Td>
           <Text fz="sm" c="slate.8">{names[0]}{names.length > 1 ? ` +${names.length - 1}` : ''}</Text>

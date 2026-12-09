@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { notifications } from '@mantine/notifications';
 import { useData } from '@/lib/store.jsx';
+import { pvStatus } from './utils.js';
 
 // Akses state Pembelian + aksi sederhana (tambah / ubah dokumen).
 export function usePb() {
@@ -44,7 +45,8 @@ export function usePb() {
       prsById: byId('prs'),
       vouchersById: byId('vouchers'),
       // Payment Voucher yang memuat satu Payment Request tertentu.
-      voucherOfPr: (prId) => pb.vouchers.find((v) => v.prIds?.includes(prId)),
+      voucherOfPr: (prId) => pb.vouchers.find((v) => v.prIds?.includes(prId) && pvStatus(v) !== 'ditolak')
+        ?? pb.vouchers.find((v) => v.prIds?.includes(prId)),
       // PR multi-vendor menerbitkan satu PV per vendor.
       vouchersOfPr: (prId) => pb.vouchers.filter((v) => v.prIds?.includes(prId)),
       add: (kind, doc) => setPb((s) => ({ ...s, [kind]: [doc, ...s[kind]] })),

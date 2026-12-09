@@ -1,7 +1,7 @@
 import { personLabel } from './data.js';
-import { canCreate, canVerify, isApproverTurn, isSuperadmin, prBlockedBySoD, samePerson } from './permissions.js';
+import { canApprove, canCreate, canVerify, isApproverTurn, isSuperadmin, prBlockedBySoD, samePerson } from './permissions.js';
 import { awaitsExpenseVerification } from './expenses.js';
-import { pvPaid } from './utils.js';
+import { pvCanPay, pvStatus } from './utils.js';
 import { lastRejectedPr } from './PaymentRejected.jsx';
 
 export function expenseTasks(rows, pb, role) {
@@ -41,12 +41,19 @@ export function expenseTasks(rows, pb, role) {
     const related = linked(pr);
     if (pr.status === 'diajukan' && isApproverTurn(role, pr, 'pr') && !prBlockedBySoD(role, pr))
       payment(pr, related, 'Persetujuan Payment Request', 'Tinjau PR', { name: 'pr', id: pr.id }, last(pr, ['setuju']) || pr.submittedAt);
-    if (pr.status === 'disetujui' && canCreate(role, 'pv'))
-      payment(pr, related, 'Terbitkan Payment Voucher', 'Terbitkan PV', { name: 'pr', id: pr.id }, pr.approvedAt);
+    if (['disetujui', 'diproses'].includes(pr.status) && canCreate(role, 'pv')
+      && (pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId]).some((id) => id && !pb.vouchers.some((v) => v.prIds?.includes(pr.id) && v.vendorId === id && pvStatus(v) !== 'ditolak')))
+      payment(pr, related, 'Buat & ajukan Payment Voucher', 'Buat PV', { name: 'pr', id: pr.id }, pr.approvedAt);
   });
-  if (canCreate(role, 'pv')) pb.vouchers.filter((v) => !pvPaid(v)).forEach((v) => {
+  pb.vouchers.forEach((v) => {
     const ids = new Set(pb.prs.filter((p) => v.prIds?.includes(p.id)).flatMap((p) => p.invoiceIds ?? []));
-    payment(v, active.filter(({ exp }) => ids.has(exp.id)), 'Catat pembayaran biaya', 'Catat pembayaran', { name: 'voucher', id: v.id }, v.date);
+    const related = active.filter(({ exp }) => ids.has(exp.id));
+    if (pvStatus(v) === 'diajukan' && canApprove(role, 'pv') && isApproverTurn(role, v, 'pv') && !samePerson(role, v.createdBy))
+      payment(v, related, 'Persetujuan Payment Voucher', 'Tinjau PV', { name: 'voucher', id: v.id }, v.submittedAt);
+    if (pvStatus(v) === 'disetujui' && canCreate(role, 'pv'))
+      payment(v, related, 'Terbitkan Payment Voucher', 'Terbitkan PV', { name: 'voucher', id: v.id }, v.approvedAt);
+    if (pvCanPay(v) && canCreate(role, 'pv'))
+      payment(v, related, 'Catat pembayaran biaya', 'Catat pembayaran', { name: 'voucher', id: v.id }, v.issuedAt);
   });
   return tasks.sort((a, b) => a.since.localeCompare(b.since) || a.number.localeCompare(b.number));
 }

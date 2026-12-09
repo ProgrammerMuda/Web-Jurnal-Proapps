@@ -36,8 +36,8 @@ import PrDetail from './PrDetail.jsx';
 import VoucherDetail from './VoucherDetail.jsx';
 import { formatHash, parseHash } from './routes.js';
 import { readiness } from './selectors.js';
-import { approvalState, canCreate, logEntry, nowStamp, receiptKind, receiptName } from './permissions.js';
-import { formatDate, invTotals, isExpense, poTotal, reorderBlock, routeLabel, rupiah, sum, remainingQty } from './utils.js';
+import { approvalState, canCreate, isApproverTurn, logEntry, nowStamp, receiptKind, receiptName, samePerson } from './permissions.js';
+import { formatDate, invTotals, isExpense, poTotal, pvCanPay, pvStatus, reorderBlock, routeLabel, rupiah, sum, remainingQty } from './utils.js';
 import { toast, usePb } from './usePb.js';
 import { legacyLog } from './ApprovalLog.jsx';
 import { ConfirmHost } from './confirm.jsx';
@@ -305,7 +305,24 @@ export default function Pembelian() {
       {d?.type === 'retention-release' && <RetentionReleaseModal opened onClose={close} po={pb.posById[d.poId]} pb={pb} onSaved={(id) => go({ name: 'invoice', id })} />}
       {d?.type === 'dp-invoice' && <DpInvoiceModal opened onClose={close} po={pb.posById[d.poId]} pb={pb} onSaved={(id) => go({ name: 'invoice', id })} />}
       {d?.type === 'pv' && prDoc && <VoucherModal opened onClose={close} pr={prDoc} pb={pb} onSaved={(id) => go({ name: 'voucher', id })} />}
-      {d?.type === 'pay' && pb.vouchersById[d.voucherId] && <PayModal opened onClose={close} voucher={pb.vouchersById[d.voucherId]} pb={pb} />}
+      {d?.type === 'pv-reject' && pb.vouchersById[d.voucherId] && (
+        <ReasonModal
+          opened
+          onClose={close}
+          title={`Tolak ${pb.vouchersById[d.voucherId].number}`}
+          label="Alasan penolakan PV"
+          confirmLabel="Tolak PV"
+          onConfirm={(note) => {
+            pb.update('vouchers', d.voucherId, (voucher) => {
+              if (pvStatus(voucher) !== 'diajukan' || !isApproverTurn(pb.role, voucher, 'pv') || samePerson(pb.role, voucher.createdBy)) return voucher;
+              return { ...voucher, status: 'ditolak', rejectNote: note, rejectedAt: nowStamp(), log: [...(voucher.log ?? []), logEntry(pb.role, 'tolak', { step: approvalState(voucher, 'pv').next, note })] };
+            });
+            toast('PV ditolak. Finance dapat membuat ulang dari Payment Request.', 'Ditolak');
+            close();
+          }}
+        />
+      )}
+      {d?.type === 'pay' && pb.vouchersById[d.voucherId] && pvCanPay(pb.vouchersById[d.voucherId]) && <PayModal opened onClose={close} voucher={pb.vouchersById[d.voucherId]} pb={pb} />}
       {d?.type === 'pr-reject' && prDoc && (
         <PrRejectModal
           pr={prDoc}

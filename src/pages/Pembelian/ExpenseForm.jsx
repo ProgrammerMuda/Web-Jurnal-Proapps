@@ -183,7 +183,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
 
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-          <CardHead icon={Receipt} desc="Siapa yang menagih dan kapan harus dibayar">Tagihan</CardHead>
+          <CardHead icon={Receipt} desc="Penerima, tanggal tagihan, dan status pembayaran">Tagihan</CardHead>
         </Box>
         <Stack gap="md" p="lg">
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
@@ -205,21 +205,21 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
           </SimpleGrid>
 
           <Box>
-            <Text fz="sm" fw={500} mb={6}>Cara bayar</Text>
+            <Text fz="sm" fw={500} mb={6}>Status pembayaran</Text>
             <SegmentedControl
               radius="md"
               size="sm"
               value={f.paid ? 'paid' : 'bill'}
               onChange={(v) => set({ paid: v === 'paid' })}
               data={[
-                { value: 'bill', label: 'Ditagih, dibayar nanti' },
+                { value: 'bill', label: 'Belum dibayar' },
                 { value: 'paid', label: 'Sudah dibayar perusahaan' },
               ]}
             />
             <Text fz="xs" c="slate.6" mt={6}>
               {f.paid
-                ? 'Mis. autodebet atau dibayar langsung dari rekening. Setelah disetujui, biaya ini langsung lunas tanpa Payment Request.'
-                : 'Setelah disetujui, biaya ini masuk Hutang Usaha dan dibayar lewat Payment Request.'}
+                ? 'Mis. autodebet atau dibayar langsung dari rekening. Setelah diverifikasi, biaya ini langsung lunas tanpa Payment Request.'
+                : 'Setelah diverifikasi, biaya ini masuk Hutang Usaha dan dapat diajukan lewat Payment Request.'}
             </Text>
           </Box>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">

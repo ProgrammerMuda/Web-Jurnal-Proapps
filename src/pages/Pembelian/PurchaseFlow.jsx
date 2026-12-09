@@ -196,7 +196,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
     </Group>
   );
   const prRow = (p) => docRow('pr', p.id, p.number, <StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} />);
-  const pvRow = (v) => docRow('voucher', v.id, v.number, <StatusPill map={PV_STATUS} status={pvStatus(v)} size="xs" />);
+  const pvRow = (v) => docRow('voucher', v.id, v.number, <StatusPill map={PV_STATUS} status={pvStatus(v)} size="xs" approval={{ doc: v, kind: 'pv' }} />);
   // Faktur yang dibatalkan tetap ditampilkan (dokumen nyata), di bawah yang masih berlaku dan
   // diberi tanda, supaya tidak terbaca sebagai dua tagihan aktif.
   const invRows = (list) => [...list].sort((x, y) => !!x.cancelled - !!y.cancelled).map((i) => docRow('invoice', i.id, i.number,
@@ -316,7 +316,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
               {dps.length ? dps.map(prRow) : <Empty>Belum diajukan</Empty>}
             </SubRow>
             <SubRow label="Payment Voucher">
-              {dpVouchers.length ? dpVouchers.map(pvRow) : <Empty>Belum terbit</Empty>}
+              {dpVouchers.length ? dpVouchers.map(pvRow) : <Empty>Belum dibuat</Empty>}
             </SubRow>
           </SubGroup>
         ))}
@@ -333,7 +333,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
               {pays.length ? pays.map(prRow) : <Empty>Belum diajukan</Empty>}
             </SubRow>
             <SubRow label="Payment Voucher">
-              {payVouchers.length ? payVouchers.map(pvRow) : <Empty>Belum terbit</Empty>}
+              {payVouchers.length ? payVouchers.map(pvRow) : <Empty>Belum dibuat</Empty>}
             </SubRow>
           </SubGroup>)}
 
@@ -354,7 +354,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
             {retPrs.length ? retPrs.map(prRow) : <Empty>Belum diajukan</Empty>}
           </SubRow>
           <SubRow label="Payment Voucher">
-            {retVouchers.length ? retVouchers.map(pvRow) : <Empty>Belum terbit</Empty>}
+            {retVouchers.length ? retVouchers.map(pvRow) : <Empty>Belum dibuat</Empty>}
           </SubRow>
         </SubGroup>)}
       </Stack>

@@ -64,6 +64,7 @@ import {
   poStopBlock,
   PR_ACTIVE,
   prCancelledPo,
+  pvStatus,
   poPending,
   applyPriceChange,
   priceChangeOf,
@@ -82,7 +83,7 @@ import { toast } from './usePb.js';
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
 
-// Tombol aksi Payment Request sesuai peran: Approver setujui/tolak, Finance bayar.
+// Tombol aksi Payment Request sesuai peran: approver memutuskan, Finance membuat PV.
 export function PrActions({ pr, pb, openDialog }) {
   const role = pb.role;
   if (PR_ACTIVE.includes(pr.status) && prCancelledPo(pr, pb.calc)) return <Text fz="xs" c="slate.6">Pesanan dibatalkan</Text>;
@@ -99,7 +100,7 @@ export function PrActions({ pr, pb, openDialog }) {
           leftSection={<Check size={12} />}
           onClick={() => askConfirm({
             title: `Setujui ${pr.number}?`,
-            message: approvalMessage(ap, { final: 'Ini approval terakhir: Payment Request disetujui penuh dan siap diterbitkan Payment Voucher.' }),
+            message: approvalMessage(ap, { final: 'Ini approval terakhir. Finance dapat membuat dan mengajukan Payment Voucher untuk persetujuan.' }),
             confirmLabel: 'Ya, setujui',
             onConfirm: () => {
               pb.update('prs', pr.id, (d) => {
@@ -117,11 +118,13 @@ export function PrActions({ pr, pb, openDialog }) {
       <RoleChip role={ap.next ?? 'cfo'} />
     );
   }
-  if (pr.status === 'disetujui') {
+  const vendorIds = pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId];
+  const needsPv = vendorIds.some((id) => id && !pb.vouchers.some((v) => v.prIds?.includes(pr.id) && v.vendorId === id && pvStatus(v) !== 'ditolak'));
+  if (['disetujui', 'diproses'].includes(pr.status) && needsPv) {
     return canCreate(role, 'pv') ? (
-      <Button size="compact-xs" radius="md" leftSection={<CurrencyCircleDollar size={12} />} onClick={() => openDialog({ type: 'pv', prId: pr.id })}>Terbitkan PV</Button>
+      <Button size="compact-xs" radius="md" leftSection={<CurrencyCircleDollar size={12} />} onClick={() => openDialog({ type: 'pv', prId: pr.id })}>{pr.status === 'diproses' ? 'Buat ulang PV' : 'Buat & ajukan PV'}</Button>
     ) : (
-      <RoleChip role="kasir" />
+      <RoleChip role="finance" />
     );
   }
   return null;

@@ -44,7 +44,7 @@ import {
   receiptConfirmed,
   receiptStatus,
   receiptPending,
-  pvPaid,
+  pvCanPay,
   pvStatus,
   PV_STATUS,
   rupiah,
@@ -309,9 +309,10 @@ export default function ListTab({ tab, pb, go, openDialog }) {
           const pvs = pb.vouchersOfPr(p.id);
           const pv = pvs[0];
           const vids = vendorsOf(p);
+          const needsPv = vids.some((id) => id && !pvs.some((v) => v.vendorId === id && pvStatus(v) !== 'ditolak'));
           // PR atas pesanan yang dibatalkan tidak boleh diproses lagi (lihat prCancelledPo).
           const stopped = PR_ACTIVE.includes(p.status) && !!prCancelledPo(p, pb.calc);
-          const unpaid = stopped ? [] : pvs.filter((x) => !pvPaid(x));
+          const unpaid = stopped ? [] : pvs.filter(pvCanPay);
           return (
           <Table.Tr key={p.id}>
             <Table.Td>
@@ -338,7 +339,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
                     <Box key={x.id}>
                       <Group gap={6} wrap="nowrap">
                         <DocNumber onClick={() => go({ name: 'voucher', id: x.id })}>{x.number}</DocNumber>
-                        <StatusPill map={PV_STATUS} status={pvStatus(x)} size="xs" />
+                        <StatusPill map={PV_STATUS} status={pvStatus(x)} size="xs" approval={{ doc: x, kind: 'pv' }} />
                       </Group>
                       <Sub>{vendor(x.vendorId)} · {rupiah(x.amount)}</Sub>
                     </Box>
@@ -347,10 +348,10 @@ export default function ListTab({ tab, pb, go, openDialog }) {
               ) : pv ? (
                 <>
                   <DocNumber onClick={() => go({ name: 'voucher', id: pv.id })}>{pv.number}</DocNumber>
-                  <Sub>{formatDate(pv.date)}</Sub>
+                  <Sub>{pvStatus(pv) === 'terbit' ? `Terbit ${formatDate(pv.issuedAt?.slice(0, 10) ?? pv.date)}` : pvStatus(pv) === 'ditolak' ? 'Ditolak · buat ulang dari PR' : `Diajukan ${formatDate(pv.date)}`}</Sub>
                 </>
               ) : (
-                <Text fz="xs" c="slate.5">Belum terbit</Text>
+                <Text fz="xs" c="slate.5">Belum dibuat</Text>
               )}
             </Table.Td>
             <Table.Td><Money>{rupiah(p.amount)}</Money></Table.Td>
@@ -359,7 +360,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
                 { label: 'Lihat Rincian', icon: Eye, onClick: () => go({ name: 'pr', id: p.id }) },
                 !stopped && p.status === 'diajukan' && isApproverTurn(role, p, 'pr') && !prBlockedBySoD(role, p) && { label: `Setujui (${approvalState(p, 'pr').done.length + 1}/${approvalState(p, 'pr').total})`, icon: Check, onClick: () => askConfirm({ title: `Setujui ${p.number}?`, message: approvalMessage(approvalState(p, 'pr')), confirmLabel: 'Ya, setujui', onConfirm: () => { pb.update('prs', p.id, (d) => { const { doc, complete } = signApproval(d, 'pr', role); return complete ? { ...doc, status: 'disetujui', approvedAt: TODAY } : doc; }); toast('Approval dicatat.'); } }) },
                 !stopped && p.status === 'diajukan' && isApproverTurn(role, p, 'pr') && !prBlockedBySoD(role, p) && { label: 'Tolak', icon: X, color: 'red', onClick: () => openDialog({ type: 'pr-reject', prId: p.id }) },
-                !stopped && p.status === 'disetujui' && canCreate(role, 'pv') && { label: 'Terbitkan Payment Voucher', icon: CurrencyCircleDollar, onClick: () => openDialog({ type: 'pv', prId: p.id }) },
+                !stopped && ['disetujui', 'diproses'].includes(p.status) && needsPv && canCreate(role, 'pv') && { label: 'Buat & ajukan PV', icon: CurrencyCircleDollar, onClick: () => openDialog({ type: 'pv', prId: p.id }) },
                 ...(canCreate(role, 'pv') ? unpaid.map((x) => ({ label: pvs.length > 1 ? `Catat pembayaran ${x.number} (${vendor(x.vendorId)})` : 'Catat pembayaran', icon: CurrencyCircleDollar, onClick: () => openDialog({ type: 'pay', voucherId: x.id }) })) : []),
                 ...pvs.map((x) => ({ label: pvs.length > 1 ? `Lihat ${x.number}` : 'Lihat Payment Voucher', icon: CurrencyCircleDollar, onClick: () => go({ name: 'voucher', id: x.id }) })),
               ]} />

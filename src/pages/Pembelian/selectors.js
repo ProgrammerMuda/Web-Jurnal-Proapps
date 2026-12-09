@@ -1,6 +1,6 @@
 // Turunan data untuk menu "Buat baru" (dokumen siap dilanjutkan) dan halaman Ringkasan.
 import { personLabel, TODAY } from './data.js';
-import { blockedBySoD, approvalState, canApprove, isApproverTurn, canCreate, canVerify, prBlockedBySoD, receiptDoc, receiptKind, receiptName } from './permissions.js';
+import { blockedBySoD, approvalState, canApprove, isApproverTurn, canCreate, canVerify, prBlockedBySoD, receiptDoc, receiptKind, receiptName, samePerson } from './permissions.js';
 import {
   canReturn,
   poAllBarang,
@@ -16,7 +16,9 @@ import {
   receiptsOf,
   remainingQty,
   poHasReceipt,
-  pvPaid,
+  pvCanPay,
+  pvStatus,
+  prCancelledPo,
   uninvoicedLines,
   uninvoicedPoLines,
   poRetention,
@@ -113,7 +115,8 @@ export const SLA = {
   prDp: 5, // PO dengan uang muka -> PR diajukan
   dpReceived: 1, // barang/jasa SUDAH diterima tapi uang mukanya belum beres -> faktur pelunasan tertahan
   prApprove: 5, // PR diajukan -> disetujui
-  pv: 2, // PR disetujui -> Payment Voucher terbit
+  pv: 2, // PR disetujui -> PV dibuat dan diajukan
+  pvApprove: 5, // PV diajukan -> disetujui Chief Finance dan Building Manager
   expenseVerify: 3, // biaya diajukan -> diverifikasi Building Manager
   pay: 3, // PV terbit -> uang ditransfer
   returned: 7, // permintaan dikembalikan -> diperbaiki peminta
@@ -233,18 +236,38 @@ export function actionsFor(role, pb) {
         add(hotTask({ id: `ar-${p.id}`, title: `Approval Payment Request ${p.kind === 'dp' ? 'DP' : 'pelunasan'} (${approvalState(p, 'pr').done.length + 1}/${approvalState(p, 'pr').total})`, sub: p.number, cta: 'Tinjau', to: { name: 'pr', id: p.id }, since: p.submittedAt ?? p.date, limit: SLA.prApprove }, p.kind === 'dp' ? prPo(p) : null)),
       );
   }
+  if (canApprove(role, 'pv')) {
+    pb.vouchers
+      .filter((v) => pvStatus(v) === 'diajukan' && isApproverTurn(role, v, 'pv') && !samePerson(role, v.createdBy)
+        && !(v.prIds ?? []).some((id) => pb.prsById[id] && prCancelledPo(pb.prsById[id], pb.calc)))
+      .forEach((v) => add(hotTask({
+        id: `av-${v.id}`,
+        title: `Approval Payment Voucher (${approvalState(v, 'pv').done.length + 1}/${approvalState(v, 'pv').total})`,
+        sub: v.number,
+        cta: 'Tinjau',
+        to: { name: 'voucher', id: v.id },
+        since: v.submittedAt ?? v.date,
+        limit: SLA.pvApprove,
+      })));
+  }
   if (canCreate(role, 'pv')) {
-    // Dua tahap sesudah approval: terbitkan PV, lalu catat pembayarannya.
+    // PV dibuat, disetujui berjenjang, diterbitkan, lalu pembayarannya dicatat.
     // Jurnal kas keluar ikut terposting saat pembayaran dicatat, jadi tidak jadi tugas sendiri.
     pb.prs
-      .filter((p) => p.status === 'disetujui')
+      .filter((p) => ['disetujui', 'diproses'].includes(p.status) && !prCancelledPo(p, pb.calc)
+        && (p.vendorIds?.length ? p.vendorIds : [p.vendorId]).some((id) => id && !pb.vouchers.some((v) => v.prIds?.includes(p.id) && v.vendorId === id && pvStatus(v) !== 'ditolak')))
       .forEach((p) =>
-        add(hotTask({ id: `fp-${p.id}`, title: 'Terbitkan Payment Voucher', sub: `${p.number}`, cta: 'Terbitkan', to: { name: 'pr', id: p.id }, since: p.approvedAt ?? p.date, limit: SLA.pv, due: p.dueDate }, p.kind === 'dp' ? prPo(p) : null)),
+        add(hotTask({ id: `fp-${p.id}`, title: 'Buat & ajukan Payment Voucher', sub: `${p.number}`, cta: 'Buat PV', to: { name: 'pr', id: p.id }, since: p.approvedAt ?? p.date, limit: SLA.pv, due: p.dueDate }, p.kind === 'dp' ? prPo(p) : null)),
       );
     pb.vouchers
-      .filter((v) => !pvPaid(v))
+      .filter((v) => pvStatus(v) === 'disetujui' && !(v.prIds ?? []).some((id) => pb.prsById[id] && prCancelledPo(pb.prsById[id], pb.calc)))
       .forEach((v) =>
-        add(hotTask({ id: `pv-${v.id}`, title: 'Catat pembayaran', sub: `${v.number}`, cta: 'Bayar', to: { name: 'voucher', id: v.id }, since: v.date, limit: SLA.pay }, (() => { const p = pb.prsById[(v.prIds ?? [])[0]]; return p?.kind === 'dp' ? prPo(p) : null; })())),
+        add(hotTask({ id: `iv-${v.id}`, title: 'Terbitkan Payment Voucher', sub: v.number, cta: 'Terbitkan', to: { name: 'voucher', id: v.id }, since: v.approvedAt ?? v.date, limit: SLA.pv }, (() => { const p = pb.prsById[(v.prIds ?? [])[0]]; return p?.kind === 'dp' ? prPo(p) : null; })())),
+      );
+    pb.vouchers
+      .filter((v) => pvCanPay(v))
+      .forEach((v) =>
+        add(hotTask({ id: `pv-${v.id}`, title: 'Catat pembayaran', sub: `${v.number}`, cta: 'Bayar', to: { name: 'voucher', id: v.id }, since: v.issuedAt ?? v.date, limit: SLA.pay }, (() => { const p = pb.prsById[(v.prIds ?? [])[0]]; return p?.kind === 'dp' ? prPo(p) : null; })())),
       );
   }
   // Verifikasi permintaan: hanya memeriksa kelayakan, belum menyentuh jalur pengadaan.
@@ -417,7 +440,7 @@ const ACTION_MENU = {
   s: 'orders', d: 'orders', dw: 'orders', rl: 'orders', rb: 'orders',
   r: 'receipts', ba: 'receipts', rt: 'receipts',
   f: 'bills', fo: 'bills', b: 'bills',
-  ar: 'payments', fp: 'payments', pv: 'payments',
+  ar: 'payments', fp: 'payments', av: 'payments', iv: 'payments', pv: 'payments',
   xv: 'expenses', xk: 'expenses', xc: 'expenses', xp: 'expenses',
 };
 // Jumlah tugas peran ini per menu Pembelian: { fppbj: 2, receipts: 1, ... }.

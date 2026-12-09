@@ -5,9 +5,12 @@
 // geometrinya masih disalin per dokumen, satu cacat jarak baris ikut tersalin ke tiga
 // berkas sekaligus — itu yang ingin dicegah file ini.
 import { COMPANY, companyInitials } from '@/lib/company.js';
-import { framedRect, line, PAGE, rect, roundRect, signaturePath, text, textWidth, wrap } from '@/lib/pdf.js';
+import { framedRect, image, line, PAGE, rect, registerImage, roundRect, signaturePath, text, wrap } from '@/lib/pdf.js';
+import { qrMatrix } from '@/lib/qr.js';
 import { formatDate } from './utils.js';
 import { TODAY } from './data.js';
+
+if (COMPANY.logo) registerImage('Logo', COMPANY.logo);
 
 export const M = 48; // margin kiri/kanan
 export const RIGHT = PAGE.w - M;
@@ -37,44 +40,44 @@ export const C = {
 // jadi ",00" hanya menambah panjang kolom tanpa menambah informasi.
 export const rp = (n) => `Rp ${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
 
-// --- kepala surat --------------------------------------------------------------------
-// title boleh satu string atau beberapa baris. Mengembalikan { c, y } dengan y = garis
-// alas tepat di bawah garis tebal pemisah kepala.
-export function docHeader({ title, number, status, subtitle }) {
-  const judul = Array.isArray(title) ? title : [title];
+// --- kepala surat ---------------------------------------------------------------------
+// Identitas perusahaan di atas, lalu nama dokumen dan nomornya turun di bawahnya, rata kiri.
+// Status sengaja tidak dicetak: kertas yang ditandatangani tidak ikut berubah saat status
+// di aplikasi berubah, jadi lencana status di PDF cepat basi. title boleh string atau array
+// (array digabung jadi satu judul). Mengembalikan { c, y } dengan y = alas garis pemisah.
+export function docHeader({ title, number, subtitle }) {
+  const judul = wrap((Array.isArray(title) ? title : [title]).join(' '), W, 16);
   let c = '';
+  const tinggi = 40;
 
-  // Kotak logo dengan inisial perusahaan.
-  const sisi = 36;
-  c += roundRect(M, TOP - sisi, sisi, sisi, 8, C.primary);
-  c += text(companyInitials(), M + sisi / 2, TOP - 23, {
-    size: 13,
-    bold: true,
-    align: 'center',
-    color: C.onPrimary,
-  });
-
-  const kiri = M + sisi + 12;
-  c += text(COMPANY.name, kiri, TOP - 12, { size: 12.5, bold: true, color: C.ink });
-  c += text(COMPANY.address, kiri, TOP - 25, { size: 8, color: C.label });
-  c += text(subtitle, kiri, TOP - 36, { size: 8, color: C.label });
-
-  judul.forEach((baris, i) => {
-    c += text(baris, RIGHT, TOP - 12 - i * 18, { size: 17, bold: true, align: 'right', color: C.primary });
-  });
-  let y = TOP - 12 - (judul.length - 1) * 18;
-  c += text(number, RIGHT, y - 21, { size: 11, bold: true, align: 'right', color: C.ink });
-  y -= 21;
-
-  if (status) {
-    const lebar = textWidth(status.label, 7.5) + 20;
-    c += roundRect(RIGHT - lebar, y - 26, lebar, 16, 4, status.bg);
-    c += text(status.label, RIGHT - 10, y - 21, { size: 7.5, bold: true, align: 'right', color: status.ink });
-    y -= 26;
+  if (COMPANY.logo) {
+    // Logo di kiri, identitas perusahaan rata kanan di seberangnya, seperti kop surat.
+    c += image('Logo', M, TOP - tinggi, tinggi).c;
+    c += text(COMPANY.name, RIGHT, TOP - 10, { size: 11, bold: true, align: 'right', color: C.primary });
+    c += text(COMPANY.address, RIGHT, TOP - 23, { size: 8, align: 'right', color: C.label });
+    c += text(subtitle, RIGHT, TOP - 34, { size: 8, align: 'right', color: C.label });
+  } else {
+    // Tanpa logo: kotak inisial, nama dan alamat di sebelahnya.
+    const sisi = 36;
+    c += roundRect(M, TOP - sisi, sisi, sisi, 8, C.primary);
+    c += text(companyInitials(), M + sisi / 2, TOP - 23, { size: 13, bold: true, align: 'center', color: C.onPrimary });
+    const kiri = M + sisi + 12;
+    c += text(COMPANY.name, kiri, TOP - 12, { size: 12.5, bold: true, color: C.ink });
+    c += text(COMPANY.address, kiri, TOP - 25, { size: 8, color: C.label });
+    c += text(subtitle, kiri, TOP - 36, { size: 8, color: C.label });
   }
 
-  // Garis tebal pemisah: alasnya mengikuti blok mana pun yang paling panjang.
-  const alas = Math.min(y - 14, TOP - sisi - 16);
+  // Garis tipis menutup blok perusahaan; nama dokumen + nomor turun di bawahnya.
+  let y = TOP - tinggi - 14;
+  c += line(M, RIGHT, y, C.border);
+  y -= 26;
+  judul.forEach((baris, i) => {
+    c += text(baris, M, y - i * 20, { size: 16, bold: true, color: C.primary });
+  });
+  y -= (judul.length - 1) * 20 + 17;
+  c += text(number, M, y, { size: 10.5, bold: true, color: C.ink });
+
+  const alas = y - 14;
   c += rect(M, alas, W, 1.6, C.primary);
   return { c, y: alas };
 }
@@ -166,21 +169,90 @@ export function tableHead(cols, y) {
   return { c, y: y - 26 };
 }
 
+// --- tanda tangan elektronik (QR) ---------------------------------------------------------
+// Setiap verifikasi / persetujuan yang dibubuhkan di web dicetak sebagai QR di kolom tanda
+// tangannya. Isi QR teks biasa — terbaca kamera mana pun tanpa jaringan: dokumen, tindakan,
+// nama, jabatan, tanggal dan jam. stamp = { verb, by: 'Nama · Jabatan', at: 'YYYY-MM-DDTHH:MM' }.
+const waktu = (at) => {
+  if (!at) return '';
+  const jam = at.length > 10 ? at.slice(11, 16) : '';
+  return jam ? `${formatDate(at.slice(0, 10))}, ${jam} WIB` : formatDate(at.slice(0, 10));
+};
+
+export const stampPayload = (stamp, docNumber) => {
+  const [nama, jabatan] = String(stamp.by ?? '').split(' · ');
+  return [
+    'TANDA TANGAN ELEKTRONIK',
+    `Perusahaan: ${COMPANY.name}`,
+    `Dokumen: ${docNumber}`,
+    `Tindakan: ${stamp.verb}`,
+    `Oleh: ${nama || '-'}`,
+    jabatan ? `Jabatan: ${jabatan}` : null,
+    `Waktu: ${waktu(stamp.at) || '-'}${stamp.at && stamp.at.length <= 10 ? ' (jam tidak tercatat)' : ''}`,
+    'Dibubuhkan lewat Jurnal Accounting',
+  ].filter(Boolean).join('\n');
+};
+
+// QR sebagai kotak-kotak vektor; modul gelap sebaris digabung jadi satu persegi panjang.
+export function qrBlock(payload, x, y, size) {
+  const m = qrMatrix(payload);
+  const n = m.length;
+  const u = size / n;
+  let c = '';
+  for (let r = 0; r < n; r++) {
+    for (let col = 0; col < n; ) {
+      if (!m[r][col]) { col++; continue; }
+      let end = col;
+      while (end < n && m[r][end]) end++;
+      c += rect(x + col * u, y + size - (r + 1) * u, (end - col) * u, u + 0.05, C.ink);
+      col = end;
+    }
+  }
+  return c;
+}
+
+// Stempel dari log dokumen: entri terakhir dengan tindakan (dan langkah) tersebut.
+export function logStamp(log, action, verb, step) {
+  const e = [...(log ?? [])].reverse().find((x) => x.action === action && (!step || (x.step ?? x.role) === step));
+  return e ? { verb, by: e.by, at: e.at } : null;
+}
+// Stempel dari tanda tangan approval berjenjang (doc.approvals[peran]).
+export const approvalStamp = (doc, role, verb = 'Disetujui') => {
+  const a = doc?.approvals?.[role];
+  return a && a.by && a.by !== '—' ? { verb, by: a.by, at: a.at } : null;
+};
+// Kolom tanda tangan dari stempel; nama & jabatan diambil dari stempelnya bila ada.
+export const stampColumn = (label, stamp, fallback = {}) => {
+  const [nama, jabatan] = String(stamp?.by ?? '').split(' · ');
+  return { label, stamp, name: stamp ? nama : fallback.name ?? '', role: stamp ? jabatan ?? fallback.role : fallback.role ?? '' };
+};
+
 // --- tanda tangan & kaki halaman ---------------------------------------------------------
-// Dipaku di bawah halaman supaya posisinya sama di tiap dokumen.
-export function signatures(kolom, { y = 196 } = {}) {
+// Dipaku di bawah halaman supaya posisinya sama di tiap dokumen. Kolom ber-stamp mendapat QR
+// tanda tangan elektronik; kolom tanpa stamp tetap baris kosong untuk ditandatangani tangan.
+export function signatures(kolom, { y = 196, doc = '' } = {}) {
   const gap = 20;
   const w = (W - gap * (kolom.length - 1)) / kolom.length;
   let c = '';
   kolom.forEach((k, i) => {
     const x = M + i * (w + gap);
     c += text(k.label, x, y, { size: 7.5, bold: true, color: C.label });
-    // Tanda tangan digital (bila ada) duduk tepat di atas garis.
-    if (k.sign) c += signaturePath(k.sign, x, y - 52, w - 10, 40);
+    if (k.stamp) {
+      const sisi = 42;
+      c += qrBlock(stampPayload(k.stamp, doc), x, y - 51, sisi);
+      const tx = x + sisi + 7;
+      c += text(k.stamp.verb, tx, y - 19, { size: 7, bold: true, color: C.okInk });
+      c += text('secara elektronik', tx, y - 28, { size: 7, color: C.label });
+      c += text(formatDate(k.stamp.at?.slice(0, 10)), tx, y - 40, { size: 7.5, bold: true, color: C.ink });
+      if (k.stamp.at?.length > 10) c += text(`${k.stamp.at.slice(11, 16)} WIB`, tx, y - 49, { size: 7.5, color: C.ink });
+    } else if (k.sign) {
+      // Tanda tangan digital (bila ada) duduk tepat di atas garis.
+      c += signaturePath(k.sign, x, y - 52, w - 10, 40);
+    }
     c += line(x, x + w - 10, y - 54, 0.65);
     c += text(k.name || '', x, y - 68, { size: 9.5, bold: true, color: C.ink });
     c += text(k.role || '', x, y - 80, { size: 8, color: C.label });
-    c += text('Tgl: ____________', x, y - 92, { size: 8, color: C.label });
+    c += text(k.stamp ? `Tgl: ${waktu(k.stamp.at)}` : 'Tgl: ____________', x, y - 92, { size: 8, color: C.label });
   });
   return c;
 }

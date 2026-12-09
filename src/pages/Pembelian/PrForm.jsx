@@ -377,6 +377,10 @@ export default function PrForm({ pb, initialInvoiceIds = [], initialPoId = null,
       sourceAccount,
       source: SOURCE_ACCOUNTS.find((x) => x.account === sourceAccount)?.label,
       transferJournalId: selectedTransfer?.id ?? null,
+      sourceBalanceAtSubmission: ledgerBalance,
+      transferSourceBalanceAtSubmission: selectedTransfer
+        ? balances[selectedTransfer.lines?.find((line) => line.code !== sourceAccount && Number(line.credit) > 0)?.code] ?? null
+        : null,
       status: 'diajukan',
       // Dicatat untuk pemisahan tugas: pembuat PR tidak boleh menyetujui PR-nya sendiri.
       createdBy: personLabel(pb.role),

@@ -95,6 +95,8 @@ import {
   dueDaysOf,
   retentionDocName,
   pvPaid,
+  pvCanPay,
+  pvStatus,
 } from './utils.js';
 import { toast } from './usePb.js';
 import { useData } from '@/lib/store.jsx';
@@ -1320,14 +1322,15 @@ function PayeeStrip({ vendor, subtotalLabel, subtotal }) {
   );
 }
 
-// --- Terbitkan Payment Voucher dari PR yang sudah disetujui ------------------------------------
-// PV adalah perintah bayar: terbit lebih dulu, baru uangnya keluar. Memisahkan keduanya membuat
-// "siapa memerintahkan" dan "siapa mentransfer" jadi dua jejak yang berbeda.
+// --- Buat dan ajukan PV dari PR yang sudah disetujui --------------------------------------------
+// Finance membuat perintah bayar, Chief Finance dan Building Manager menyetujui, lalu Finance
+// menerbitkannya. Kas baru keluar setelah pembayaran PV terbit dicatat.
 export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
   // Satu PR boleh mencakup faktur dari beberapa vendor, tapi satu transfer hanya bisa ke satu
   // rekening — jadi PV diterbitkan per vendor, masing-masing sebesar bagian vendor itu.
   const vendorIds = pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId];
-  const vendors = vendorIds.map((id) => pb.vendorsById[id]).filter(Boolean);
+  const activeVendorIds = new Set(pb.vouchers.filter((v) => v.prIds?.includes(pr.id) && pvStatus(v) !== 'ditolak').map((v) => v.vendorId));
+  const vendors = vendorIds.filter((id) => !activeVendorIds.has(id)).map((id) => pb.vendorsById[id]).filter(Boolean);
   const bagian = (vid) => (vendorIds.length === 1
     ? pr.amount
     : (pr.invoiceIds ?? [])
@@ -1341,14 +1344,15 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
   const [note, setNote] = useState('');
   const [sub, setSub] = useState(false);
   const err = {
-    date: (!date && 'Tanggal PV wajib diisi') || (date > TODAY && 'Tidak boleh setelah hari ini'),
+    date: (!date && 'Tanggal pengajuan wajib diisi') || (date > TODAY && 'Tidak boleh setelah hari ini'),
+    vendors: !vendors.length && 'Semua penerima sudah memiliki PV aktif',
     source: !source && 'Pilih rekening sumber untuk Payment Request lama ini',
     bank: vendors.some((v) => !bankOf(v)?.number) && `Rekening ${vendors.filter((v) => !bankOf(v)?.number).map((v) => v.name).join(', ')} belum diisi di data kontak`,
   };
   const invalid = Object.values(err).some(Boolean);
   const submit = () => {
     setSub(true);
-    if (invalid) return;
+    if (invalid || !['disetujui', 'diproses'].includes(pr.status)) return;
     let list = pb.vouchers;
     const dibuat = [];
     vendors.forEach((v) => {
@@ -1363,8 +1367,10 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
         source,
         sourceAccount: prSource?.account ?? SOURCE_ACCOUNTS.find((x) => x.label === source)?.account,
         note,
-        status: 'draf',
-        issuedBy: personLabel(pb.role),
+        status: 'diajukan',
+        createdBy: personLabel(pb.role),
+        submittedAt: date,
+        log: [logEntry(pb.role, 'ajukan')],
         // Diisi saat pembayaran dicatat, bukan sekarang.
         payRef: '',
         proofs: [],
@@ -1373,12 +1379,12 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       pb.add('vouchers', doc);
       dibuat.push(doc);
     });
-    pb.update('prs', pr.id, (d) => ({ ...d, status: 'diproses', voucherId: dibuat[0].id, voucherIds: dibuat.map((x) => x.id) }));
+    pb.update('prs', pr.id, (d) => ({ ...d, status: 'diproses', voucherId: dibuat[0].id, voucherIds: [...new Set([...(d.voucherIds ?? []), ...dibuat.map((x) => x.id)])] }));
     toast(dibuat.length > 1
-      ? `${dibuat.length} Payment Voucher terbit, satu per penerima. Menampilkan ${dibuat[0].number}.`
-      : 'Payment Voucher terbit. Tinggal dicatat pembayarannya.');
+      ? `${dibuat.length} Payment Voucher diajukan untuk approval, satu per penerima. Menampilkan ${dibuat[0].number}.`
+      : 'Payment Voucher diajukan. Menunggu Chief Finance, lalu Building Manager.');
     onClose();
-    // Langsung ke detail PV yang baru terbit; bila beberapa vendor, ke PV pertama
+    // Langsung ke detail PV yang baru diajukan; bila beberapa vendor, ke PV pertama
     // (PV lainnya tertaut dari detail PR dan daftar PV).
     onSaved?.(dibuat[0].id);
   };
@@ -1388,12 +1394,12 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       onClose={onClose}
       size={620}
       icon={CurrencyCircleDollar}
-      title={vendors.length > 1 ? `Terbitkan ${vendors.length} Payment Voucher` : 'Terbitkan Payment Voucher'}
+      title={vendors.length > 1 ? `Buat ${vendors.length} Payment Voucher` : 'Buat Payment Voucher'}
       subtitle={vendors.length > 1 ? `${pr.number} · ${vendors.length} penerima` : `${pr.number} · ${vendors[0]?.name ?? 'Penerima belum ditemukan'}`}
       footer={
         <>
           <Cancel onClick={onClose} />
-          <Button radius="md" disabled={invalid} onClick={submit}>Terbitkan {vendors.length > 1 ? `${vendors.length} PV` : 'PV'}</Button>
+          <Button radius="md" disabled={invalid} onClick={submit}>Buat & ajukan {vendors.length > 1 ? `${vendors.length} PV` : 'PV'}</Button>
         </>
       }
     >
@@ -1432,12 +1438,12 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
       )}
 
       <Box maw={280}>
-        <DateField label="Tanggal PV" withAsterisk size="sm" radius="md" max={TODAY} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
+        <DateField label="Tanggal pengajuan PV" withAsterisk size="sm" radius="md" max={TODAY} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
       </Box>
       {!prSource && (
         <Select
           label="Rekening sumber PR lama"
-          description="Pilih rekening agar PV lama dapat diterbitkan dan dijurnal ke akun yang benar."
+          description="Pilih rekening agar PV lama dapat diajukan dan dijurnal ke akun yang benar."
           withAsterisk
           size="sm"
           radius="md"
@@ -1453,7 +1459,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
 
       {err.bank && <Callout tone="stop">{err.bank}</Callout>}
       <Callout>
-        PV ini adalah perintah bayar. Saldo kas baru berkurang setelah pembayaran dicatat di PV.
+        PV menunggu approval Chief Finance dan Building Manager sebelum dapat diterbitkan. Saldo kas baru berkurang setelah pembayaran dicatat.
       </Callout>
     </FormModal>
   );
@@ -1706,7 +1712,8 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
   const vendor = pb.vendorsById[v.vendorId];
   const bank = bankOf(vendor);
   const [proofs, setProofs] = useState(() => proofFiles(v));
-  const [date, setDate] = useState(v.date || TODAY);
+  const earliestPayDate = v.issuedAt?.slice(0, 10) ?? v.date;
+  const [date, setDate] = useState(earliestPayDate || TODAY);
   const [ref, setRef] = useState(v.payRef ?? '');
   const [adminFee, setAdminFee] = useState(Math.max(0, Math.round(Number(v.adminFee) || 0)));
   const [note, setNote] = useState('');
@@ -1714,15 +1721,15 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
   const err = {
     date: (!date && 'Tanggal bayar wajib diisi')
       || (date > TODAY && 'Tidak boleh setelah hari ini')
-      || (date < v.date && `Tidak boleh sebelum tanggal PV ${formatDate(v.date)}`),
+      || (date < earliestPayDate && `Tidak boleh sebelum tanggal PV terbit ${formatDate(earliestPayDate)}`),
     ref: !ref.trim() && 'No. referensi transfer wajib diisi',
     proofs: !proofs.length && 'Bukti transfer wajib diunggah',
   };
   const invalid = Object.values(err).some(Boolean);
   const pay = () => {
     setSub(true);
-    if (invalid) return;
-    pb.update('vouchers', v.id, (d) => ({
+    if (invalid || !pvCanPay(v)) return;
+    pb.update('vouchers', v.id, (d) => pvCanPay(d) ? ({
       ...d,
       status: 'dibayar',
       paidAt: date,
@@ -1735,12 +1742,15 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
       // memisahkannya hanya menyisakan pekerjaan yang gampang terlupa.
       journalPostedAt: date,
       journalBy: personLabel(pb.role),
-    }));
+    }) : d);
     // PR multi-vendor baru lunas setelah SEMUA PV-nya dibayar; selama masih ada PV lain yang
     // belum ditransfer, PR-nya tetap "diproses".
-    const sisaPv = pr ? pb.vouchers.filter((x) => x.prIds?.includes(pr.id) && x.id !== v.id && !pvPaid(x)) : [];
-    if (pr && sisaPv.length === 0) pb.update('prs', pr.id, (d) => ({ ...d, status: 'dibayar', paidAt: date }));
-    toast(sisaPv.length
+    const sisaPv = pr ? pb.vouchers.filter((x) => x.prIds?.includes(pr.id) && x.id !== v.id && pvStatus(x) !== 'ditolak' && !pvPaid(x)) : [];
+    const missingVendorIds = pr ? (pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId]).filter((id) => id && id !== v.vendorId && !pb.vouchers.some((x) => x.prIds?.includes(pr.id) && x.vendorId === id && pvStatus(x) !== 'ditolak')) : [];
+    if (pr && sisaPv.length === 0 && missingVendorIds.length === 0) pb.update('prs', pr.id, (d) => ({ ...d, status: 'dibayar', paidAt: date }));
+    toast(missingVendorIds.length
+      ? `Pembayaran dicatat. ${pr.number} masih menunggu PV untuk ${missingVendorIds.length} penerima.`
+      : sisaPv.length
       ? `Pembayaran dicatat. ${pr.number} masih menunggu ${sisaPv.map((x) => x.number).join(', ')}.`
       : 'Pembayaran dicatat dan jurnal kas keluar diposting.');
     onClose();
@@ -1818,7 +1828,7 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
       </Box>
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <DateField label="Tanggal bayar" withAsterisk size="sm" radius="md" max={TODAY} min={v.date} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
+        <DateField label="Tanggal bayar" withAsterisk size="sm" radius="md" max={TODAY} min={earliestPayDate} value={date} error={sub && err.date} onChange={(e) => { setSub(true); setDate(e.currentTarget.value); }} />
         <TextInput label="No. referensi transfer" withAsterisk placeholder="Contoh: TRF-20261104-0098" size="sm" radius="md" value={ref} error={sub && err.ref} onChange={(e) => { setSub(true); setRef(e.currentTarget.value); }} />
       </SimpleGrid>
 

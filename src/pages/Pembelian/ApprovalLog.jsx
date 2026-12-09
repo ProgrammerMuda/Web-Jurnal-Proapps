@@ -19,6 +19,7 @@ const ACTION = {
   verifikasi: { label: 'Diverifikasi', color: 'green', icon: Check },
   kembalikan: { label: 'Dikembalikan', color: 'red', icon: ArrowCounterClockwise },
   setuju: { label: 'Disetujui', color: 'green', icon: Check },
+  terbit: { label: 'Diterbitkan', color: 'primary', icon: PaperPlaneTilt },
   tolak: { label: 'Ditolak', color: 'red', icon: X },
   batal: { label: 'Dibatalkan', color: 'gray', icon: X },
 };
