@@ -21,6 +21,7 @@ import LaporanHutang from './LaporanHutang.jsx';
 import ListTab from './Lists.jsx';
 import ListStats from './ListStats.jsx';
 import Overview from './Overview.jsx';
+import MenuActions from './MenuActions.jsx';
 import PoDetail from './PoDetail.jsx';
 import ReorderModal from './ReorderModal.jsx';
 import ReceiptDetail from './ReceiptDetail.jsx';
@@ -72,6 +73,9 @@ const pageIntros = {
 
 export default function Pembelian() {
   const pb = usePb();
+  // Data tersimpan dari sebelum aturan ini ada: pesanan CBD yang sudah diterima dan uang
+  // mukanya lunas langsung ditutup, tanpa menunggu dokumen lain berubah.
+  useEffect(() => { pb.settle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const on = () => setHash(window.location.hash);
@@ -486,6 +490,7 @@ export default function Pembelian() {
             description={intro.description}
             actions={
               <>
+                {tab !== 'overview' && <MenuActions key={`act-${tab}`} menu={tab} pb={pb} go={go} openDialog={setDialog} />}
                 {refresh}
                 {tab === 'overview' ? buatBaru : tabAction[tab] ? createButton(tabAction[tab]) : null}
               </>

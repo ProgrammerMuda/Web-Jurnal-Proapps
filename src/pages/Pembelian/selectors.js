@@ -443,6 +443,8 @@ const ACTION_MENU = {
   ar: 'payments', fp: 'payments', av: 'payments', iv: 'payments', pv: 'payments',
   xv: 'expenses', xk: 'expenses', xc: 'expenses', xp: 'expenses',
 };
+// Tugas "Perlu tindakan" peran ini yang dikerjakan di satu menu (urutannya sama dengan Ringkasan).
+export const actionsForMenu = (role, pb, menu) => actionsFor(role, pb).filter((a) => ACTION_MENU[a.id.split('-')[0]] === menu);
 // Jumlah tugas peran ini per menu Pembelian: { fppbj: 2, receipts: 1, ... }.
 export function actionCountsByMenu(role, pb) {
   const out = {};

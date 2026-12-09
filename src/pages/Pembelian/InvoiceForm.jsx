@@ -28,6 +28,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { useState } from 'react';
+import TagField, { tagsOf } from './TagField.jsx';
 import { useData } from '@/lib/store.jsx';
 import { purchaseAssetsForInvoice } from '@/pages/Aset/purchaseAssets.js';
 import {
@@ -501,6 +502,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
   const [pphInput, setPphInput] = useState(null);
   const [inv, setInv] = useState('');
   const [tax, setTax] = useState('');
+  const [tags, setTags] = useState([]);
 
   const manual = mode === 'manual';
   const fromPo = mode === 'po';
@@ -698,6 +700,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         lines: [{ kind: 'dp', desc: dpLine.desc, unit: 'ls', qty: 1, price: dpAmount, ppnRate: dpLine.ppnRate }],
         pphPct: pph || 0,
         files: [inv, tax].filter(Boolean),
+        tags,
         createdBy: personLabel(pb.role),
       };
       pb.add('invoices', doc);
@@ -721,6 +724,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         : { ...(l.receiptId ? { receiptId: l.receiptId } : {}), poId: l.poId, itemId: l.itemId, qty: l.qty, price: l.price, ppnRate: l.ppnRate, ...(l.priceAdj ? { priceAdj: l.priceAdj } : {}) })),
       pphPct: pph || 0,
       files: [inv, tax],
+      tags,
       createdBy: personLabel(pb.role),
     };
     pb.add('invoices', doc);
@@ -1079,6 +1083,9 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6 }}>
                 <FileField label={isDp ? 'Faktur pajak (opsional)' : 'Faktur pajak'} withAsterisk={!isDp} value={tax} error={isDp ? undefined : errors.files} onChange={setTax} />
+              </Grid.Col>
+              <Grid.Col span={12}>
+                <TagField value={tags} onChange={setTags} suggestions={tagsOf(pb.invoices)} />
               </Grid.Col>
             </Grid>
           )}

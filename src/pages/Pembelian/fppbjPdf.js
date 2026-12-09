@@ -8,32 +8,25 @@
 import { buildPdf, line, roundRect, saveBlob, text, wrap } from '@/lib/pdf.js';
 import {
   C,
+  approvalStamp,
   docHeader,
+  logStamp,
   M,
   metaStrip,
   pageFooter,
   panels,
   RIGHT,
   signatures,
+  stampColumn,
   tableHead,
   W,
 } from './docPdf.js';
-import { personName, personTitle } from './data.js';
-import { formatDate, FPPBJ_STATUS, iomFiles, requesterOf, routeLabel } from './utils.js';
+import { personLabel, personName, personTitle } from './data.js';
+import { formatDate, iomFiles, requesterOf, routeLabel } from './utils.js';
 
 const COL = { no: M, desc: M + 26, kind: 330, qty: 410, unit: 424 };
 
-// Warna lencana mengikuti arti statusnya, bukan sekadar hiasan: yang berhenti merah,
-// yang tuntas hijau, yang masih berjalan kuning.
-const statusTone = (status) =>
-  ['dibatalkan', 'dikembalikan'].includes(status)
-    ? { bg: C.stopBg, ink: C.stopInk }
-    : status === 'selesai'
-      ? { bg: C.okBg, ink: C.okInk }
-      : { bg: C.warnBg, ink: C.warnInk };
-
-export function fppbjPdfBlob(f, { pos = [] } = {}) {
-  const status = FPPBJ_STATUS[f.status]?.label ?? f.status;
+export function fppbjPdfBlob(f) {
   const berkas = iomFiles(f.iom);
   const peminta = requesterOf(f);
   // Peminta disimpan sebagai "Nama · Jabatan".
@@ -46,7 +39,6 @@ export function fppbjPdfBlob(f, { pos = [] } = {}) {
     title: ['FORMULIR PERMINTAAN', 'PEMBELIAN BARANG / JASA'],
     number: f.number,
     subtitle: 'Dokumen internal',
-    status: { label: status, ...statusTone(f.status) },
   });
   c += kepala.c;
   let y = kepala.y - 18;
@@ -85,18 +77,14 @@ export function fppbjPdfBlob(f, { pos = [] } = {}) {
         title: pemintaNama || '-',
         rows: [
           ['Jabatan', pemintaJabatan],
-          ['Departemen', f.dept],
           ['Lampiran memo', berkas.join(', ')],
         ],
       },
       {
         label: 'KEPERLUAN',
         title: f.purpose || '-',
-        rows: [
-          ['Alasan jalur', f.single?.on ? f.single.reason : ''],
-          ['PO terkait', pos.map((p) => p.number).join(', ')],
-          ['Catatan', f.note],
-        ],
+        // Cukup keperluan dan catatannya; jalur dan PO terkait ada di aplikasi.
+        rows: [['Catatan', f.note?.trim() || '-']],
       },
     ],
     y,
@@ -178,20 +166,24 @@ export function fppbjPdfBlob(f, { pos = [] } = {}) {
   // --- tanda tangan & kaki halaman ---
   // Nama penyetuju dan verifikator hanya dicetak kalau tahapnya memang sudah dilewati.
   // Baris itu untuk diisi tangan; mencetak nama yang belum menyetujui itu menyesatkan.
+  // Pengajuan dan verifikasi yang dibubuhkan di web tercetak sebagai QR tanda tangan elektronik.
   const terverifikasi = ['diverifikasi', 'dalam_pengadaan', 'selesai'].includes(f.status);
-  c += signatures([
-    { label: 'DIAJUKAN OLEH', name: pemintaNama ?? '', role: pemintaJabatan ?? '' },
-    {
-      label: 'DISETUJUI OLEH',
-      name: '',
-      role: f.dept ? `Kepala Departemen ${f.dept}` : 'Atasan peminta',
-    },
-    {
-      label: 'DIVERIFIKASI OLEH',
-      name: terverifikasi ? personName('accounting') : '',
-      role: personTitle('accounting'),
-    },
-  ]);
+  const diajukan = f.status !== 'draf' ? logStamp(f.log, 'ajukan', 'Diajukan') : null;
+  const verifikasi = terverifikasi
+    ? logStamp(f.log, 'verifikasi', 'Diverifikasi') ??
+      (f.verifiedAt ? { verb: 'Diverifikasi', by: f.verifiedBy ?? personLabel('accounting'), at: f.verifiedAt } : null)
+    : null;
+  c += signatures(
+    [
+      stampColumn('DIAJUKAN OLEH', diajukan, { name: pemintaNama ?? '', role: pemintaJabatan ?? '' }),
+      stampColumn('DIVERIFIKASI OLEH', verifikasi, { name: terverifikasi ? personName('accounting') : '', role: personTitle('accounting') }),
+      // Approval pengadaan berjenjang: Chief Finance lalu Building Manager.
+      ...['cfo', 'bm'].map((r) =>
+        stampColumn('DISETUJUI OLEH', f.procurement?.status === 'ditolak' ? null : approvalStamp(f.procurement, r), { name: '', role: personTitle(r) }),
+      ),
+    ],
+    { doc: f.number },
+  );
   c += pageFooter(f.number);
   return buildPdf(c, { title: `FPPBJ ${f.number}` });
 }

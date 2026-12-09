@@ -16,6 +16,8 @@ import {
   signatures,
   tableHead,
   W,
+  approvalStamp,
+  stampColumn,
 } from './docPdf.js';
 import { personName, personTitle } from './data.js';
 import {
@@ -78,7 +80,6 @@ export function poPdfBlob(po, { vendor, fppbj, warehouse } = {}) {
     title: label === 'SPK' ? 'SURAT PERINTAH KERJA' : 'PURCHASE ORDER',
     number: po.number,
     subtitle: `NPWP ${COMPANY.npwp} - Telp ${COMPANY.phone}`,
-    status: null,
   });
   c += kepala.c;
   let y = kepala.y - 18;
@@ -263,13 +264,20 @@ export function poPdfBlob(po, { vendor, fppbj, warehouse } = {}) {
   // Blok tanda tangan turun mengikuti isi bila halamannya longgar, dan berhenti di
   // SIGN_MIN supaya tidak menindih kaki halaman.
   const signY = Math.max(SIGN_MIN, Math.min(196, Math.min(ly, bawahRingkasan) - 22));
+  // Persetujuan pesanan = approval pengadaan (pemilihan vendor & harga) di permintaannya,
+  // berjenjang Chief Finance lalu Building Manager. Yang sudah dibubuhkan di web tercetak
+  // sebagai QR tanda tangan elektronik; bila belum ada sama sekali, tetap satu baris manual.
+  const proc = fppbj?.procurement;
+  const setuju = ['cfo', 'bm'].map((r) => approvalStamp(proc, r));
+  const kolomSetuju = setuju.some(Boolean)
+    ? ['cfo', 'bm'].map((r, i) => stampColumn('DISETUJUI OLEH', setuju[i], { name: '', role: personTitle(r) }))
+    : [{ label: 'DISETUJUI OLEH', name: '', role: approverFor(poTotal(po)) }];
   c += signatures(
     [
       { label: 'DIBUAT OLEH', name: personName('accounting'), role: personTitle('accounting') },
-      { label: 'DISETUJUI OLEH', name: '', role: approverFor(poTotal(po)) },
-      { label: 'DITERIMA VENDOR', name: vendor?.pic ?? '', role: vendor?.name ?? '' },
+      ...kolomSetuju,
     ],
-    { y: signY },
+    { y: signY, doc: po.number },
   );
   c += pageFooter(po.number);
   return buildPdf(c, { title: `${label} ${po.number}` });

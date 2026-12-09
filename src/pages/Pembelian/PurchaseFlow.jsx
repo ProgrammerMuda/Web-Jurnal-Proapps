@@ -226,6 +226,9 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
   const split = pos.length ? termMechanics(pos[0].term).split : 'none';
   const sebelum = jasa ? 'sebelum pekerjaan dimulai' : 'sebelum barang datang';
   const goodsTerms = pos.some((p) => p.deliveryPlan?.length > 1);
+  // Dibayar penuh di muka (CBD): faktur penutupnya dibuat otomatis dengan sisa bayar nol,
+  // jadi tidak ada langkah pembayaran pelunasan (lihat autoSettle.js).
+  const prepaid = dpPct >= 100 && dp.state !== 'dibatalkan';
   const tagihan = split === 'periods' ? 'per periode' : split === 'terms' || goodsTerms ? 'termin' : showDp ? 'pelunasan' : null;
 
   // Retensi: langkah terakhir, selama masa pemeliharaan berjalan pesanan belum tuntas.
@@ -244,7 +247,7 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
     showDp && { key: 'dp', done: dp.state === 'lunas' || dp.state === 'dibatalkan' },
     { key: 'receipt', done: receipts.length > 0 },
     { key: 'invoice', done: billInvoices.length > 0 },
-    { key: 'pay', done: pays.length > 0 && pays.every((p) => p.status === 'dibayar') },
+    !(prepaid && !pays.length) && { key: 'pay', done: pays.length > 0 && pays.every((p) => p.status === 'dibayar') },
     retensi && { key: 'ret', done: retensi.balance <= 0 && retPrs.length > 0 && retPrs.every((p) => p.status === 'dibayar') },
   ].filter(Boolean);
   // Satu langkah saja yang menyala: yang pertama belum selesai. Langkah lain yang belum
@@ -324,10 +327,10 @@ export default function PurchaseFlow({ pb, go, current, description = 'Dokumen y
         {step('receipt', { title: 'Penerimaan barang / jasa' },
           receipts.length ? <Stack gap={2}>{receipts.map((r) => docRow('receipt', r.id, r.number))}</Stack> : <Empty>Belum ada</Empty>)}
 
-        {step('invoice', { title: tagihan ? `Faktur ${tagihan}` : 'Faktur' },
-          billInvoices.length ? <Stack gap={4}>{invRows(billInvoices)}</Stack> : <Empty>Belum dibuat</Empty>)}
+        {step('invoice', { title: prepaid ? 'Faktur penutup (otomatis)' : tagihan ? `Faktur ${tagihan}` : 'Faktur' },
+          billInvoices.length ? <Stack gap={4}>{invRows(billInvoices)}</Stack> : <Empty>{prepaid ? 'Dibuat sistem setelah barang diterima dan uang muka lunas' : 'Belum dibuat'}</Empty>)}
 
-        {step('pay', { title: tagihan ? `Pembayaran ${tagihan}` : 'Pembayaran' },
+        {steps.some((x) => x.key === 'pay') && step('pay', { title: tagihan ? `Pembayaran ${tagihan}` : 'Pembayaran' },
           <SubGroup>
             <SubRow label="Payment Request">
               {pays.length ? pays.map(prRow) : <Empty>Belum diajukan</Empty>}

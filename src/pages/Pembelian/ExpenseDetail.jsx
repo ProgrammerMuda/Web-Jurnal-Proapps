@@ -3,7 +3,7 @@
 // orang hanya melihat satu langkah yang memang gilirannya.
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
-import { ArrowCounterClockwise, Calculator, Check, DotsThreeVertical, Info, Money, PencilSimple, Receipt, ShieldCheck, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Calculator, Check, DotsThreeVertical, DownloadSimple, Info, Money, PencilSimple, Receipt, ShieldCheck, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import AttachmentList from './Attachments.jsx';
 import ApprovalLog from './ApprovalLog.jsx';
@@ -21,6 +21,7 @@ import {
   lineGross,
 } from './expenses.js';
 import JournalCard from './JournalCard.jsx';
+import { downloadExpense } from './expensePdf.js';
 import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { invoiceJournal } from './journal.js';
 import { PrActions } from './PoDetail.jsx';
@@ -284,6 +285,14 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
             </Box>
           </Group>
           <Group gap="xs">
+            <Button
+              radius="md"
+              variant="default"
+              leftSection={<DownloadSimple size={16} />}
+              onClick={() => { downloadExpense(exp, { vendor, t: { ...shown, total: shown.net } }); toast('Biaya diunduh sebagai PDF.'); }}
+            >
+              Unduh PDF
+            </Button>
             {waiting && <Group gap={6}><Text fz="xs" c="slate.7">Menunggu</Text><RoleChip role={waiting} /></Group>}
             {primary}
             {menu.length > 0 && (

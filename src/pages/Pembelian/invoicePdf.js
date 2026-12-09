@@ -25,11 +25,9 @@ import { personName, personTitle, TODAY } from './data.js';
 import {
   bankLine,
   formatDate,
-  INV_STATUS,
   invDpp,
   invLineDesc,
   invPpn,
-  invStatus,
   poDocLabel,
   PR_STATUS,
   ppnLabel,
@@ -43,19 +41,10 @@ import {
 const COL = { no: M, desc: M + 26, qty: 352, unit: 362, price: 468, amount: RIGHT };
 const KANAN = 330; // tepi kiri kolom ringkasan biaya
 
-// Warna lencana mengikuti arti statusnya: lunas hijau, lewat tempo merah, sisanya kuning.
-const statusTone = (status) =>
-  status === 'lunas'
-    ? { bg: C.okBg, ink: C.okInk }
-    : ['tempo', 'dibatalkan'].includes(status)
-      ? { bg: C.stopBg, ink: C.stopInk }
-      : { bg: C.warnBg, ink: C.warnInk };
-
 const hariLewat = (iso) => Math.floor((Date.parse(TODAY) - Date.parse(iso)) / 864e5);
 
 export function invoicePdfBlob(inv, { vendor, po, posById = {}, receiptsById = {}, prs = [], totals } = {}) {
   const t = totals;
-  const status = invStatus(inv, t);
   const lewat = t.balance > 0 && inv.dueDate < TODAY ? hariLewat(inv.dueDate) : 0;
   const itemOf = (l) => (posById[l.poId ?? inv.poId] ?? po)?.items.find((i) => i.id === l.itemId);
   const noPenerimaan = [...new Set(inv.lines.map((l) => receiptsById[l.receiptId]?.number).filter(Boolean))];
@@ -66,7 +55,6 @@ export function invoicePdfBlob(inv, { vendor, po, posById = {}, receiptsById = {
     title: 'FAKTUR PEMBELIAN',
     number: inv.number,
     subtitle: `NPWP ${COMPANY.npwp} - Telp ${COMPANY.phone}`,
-    status: { label: INV_STATUS[status]?.label ?? status, ...statusTone(status) },
   });
   c += kepala.c;
   let y = kepala.y - 18;

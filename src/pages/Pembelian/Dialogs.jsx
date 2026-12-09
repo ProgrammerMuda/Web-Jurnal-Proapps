@@ -307,7 +307,6 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     termType: termCatalog.length === 0 && 'Belum ada syarat pembayaran yang bisa dipilih',
     periods: needs('period') && !(f.periods >= 1) && 'Jumlah periode minimal 1',
     prices: fppbj.items.some((i) => !(lines[i.id].price > 0)) && 'Isi harga untuk semua item',
-    specs: fppbj.items.some((i) => !lines[i.id].spec.trim()) && 'Isi spesifikasi yang ditawarkan untuk semua item',
     disc:
       f.discMode === 'rp' &&
       Number(f.discValue) > 0 &&
@@ -412,7 +411,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
         {/* Item lebar di kiri; harga dan pajak ringkas di kanan; spesifikasi satu baris penuh di bawahnya. */}
         <Box style={tableFrame}>
           {(() => {
-            const cols = 'minmax(0, 1fr) 150px 140px';
+            const cols = 'minmax(0, 1fr) 150px 140px 130px';
             const headCell = { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' };
             return (
               <Box miw={single ? 600 : 740}>
@@ -420,6 +419,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                   <Text style={headCell}>Item</Text>
                   <Text style={headCell}>Harga satuan <span style={{ color: 'var(--mantine-color-red-6)' }}>*</span></Text>
                   <Text style={headCell}>Pajak</Text>
+                  <Text style={{ ...headCell, textAlign: 'right' }}>Jumlah</Text>
                 </Box>
                 {fppbj.items.map((i, idx) => (
                   <Box key={i.id} px="sm" py="sm" style={{ borderTop: idx ? '1px solid var(--mantine-color-gray-2)' : undefined }}>
@@ -438,16 +438,25 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                         value={lines[i.id].taxes[0] === 'ppn_incl' ? 'ppn' : lines[i.id].taxes[0] ?? 'none'}
                         onChange={(v) => setLine(i.id, { taxes: v === 'none' ? [] : [v] })}
                       />
+                      {/* Harga satuan x qty yang diminta, sebelum pajak, ongkir, dan diskon. */}
+                      <Box ta="right">
+                        <Text fz="sm" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah((lines[i.id].price || 0) * i.qty)}</Text>
+                        <Text fz={11} c="slate.6" style={{ whiteSpace: 'nowrap' }}>{i.qty} {i.unit}</Text>
+                      </Box>
                     </Box>
-                    <Text mt={8} mb={4} fz={11} fw={600} c="slate.7">Spesifikasi ditawarkan <span style={{ color: 'var(--mantine-color-red-6)' }}>*</span></Text>
-                    <TextInput size="xs" radius="md" aria-label={`Spesifikasi ${i.desc}`} placeholder="Contoh: Putih, 500 lembar per rim" value={lines[i.id].spec} error={sub && !lines[i.id].spec.trim()} onChange={(e) => setLine(i.id, { spec: e.currentTarget.value })} />
+                    <Text mt={8} mb={4} fz={11} fw={600} c="slate.7">Spesifikasi ditawarkan <Text span fz={11} fw={400} c="slate.6">(opsional)</Text></Text>
+                    <TextInput size="xs" radius="md" aria-label={`Spesifikasi ${i.desc}`} placeholder="Contoh: Putih, 500 lembar per rim" value={lines[i.id].spec} onChange={(e) => setLine(i.id, { spec: e.currentTarget.value })} />
                   </Box>
                 ))}
+                <Box px="sm" py={8} bg="slate.0" style={{ display: 'grid', gridTemplateColumns: cols, columnGap: 'var(--mantine-spacing-sm)', borderTop: '1px solid var(--mantine-color-gray-3)' }}>
+                  <Text fz="xs" fw={600} c="slate.7" style={{ gridColumn: '1 / 4' }}>Subtotal barang/jasa</Text>
+                  <Text fz="sm" fw={700} c="slate.9" ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah(quoteGross)}</Text>
+                </Box>
               </Box>
             );
           })()}
         </Box>
-        {sub && (errors.prices || errors.specs) && <Text fz="xs" c="red.7">{errors.prices || errors.specs}</Text>}
+        {sub && errors.prices && <Text fz="xs" c="red.7">{errors.prices}</Text>}
 
         {/* Ongkir dan diskon sering ada di surat penawaran, tapi tidak selalu — keduanya
             opsional. Dibiarkan 0 berarti harga barangnya sudah final. */}

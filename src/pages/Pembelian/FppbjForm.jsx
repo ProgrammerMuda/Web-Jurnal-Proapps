@@ -17,12 +17,12 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import { useState } from 'react';
-import { Briefcase, Buildings, CalendarBlank, ClipboardText, Info, Package, Plus, Trash } from '@/components/Icon.jsx';
+import { Briefcase, CalendarBlank, ClipboardText, Info, Package, Plus, Trash } from '@/components/Icon.jsx';
 import DateField from '@/components/DateField.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { BackLink, FormModal, PageIntro, Section } from './components.jsx';
 import { DropField } from './Dialogs.jsx';
-import { departments, personLabel, productCatalog, TODAY, units } from './data.js';
+import { personLabel, productCatalog, TODAY, units } from './data.js';
 import { useData } from '@/lib/store.jsx';
 import { defaultWarehouseId, warehouseOptions } from '@/pages/Gudang/data.js';
 import { formatDate, iomFiles, nextNumber, uid } from './utils.js';
@@ -51,7 +51,6 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
       ? {
           date: editing.date,
           neededBy: editing.neededBy,
-          dept: editing.dept,
           purpose: editing.purpose,
           note: editing.note,
           iomNo: editing.iom.no,
@@ -62,7 +61,6 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
       : {
           date: TODAY,
           neededBy: '',
-          dept: '',
           purpose: '',
           note: '',
           iomNo: '',
@@ -94,13 +92,12 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
     date: (!f.date && 'Tanggal permintaan wajib diisi') || (f.date > TODAY && 'Tidak boleh setelah hari ini') || (f.iomDate && f.date < f.iomDate && 'Tidak boleh sebelum tanggal memo'),
     iomDate: !!f.iomDate && !!f.date && f.iomDate > f.date && 'Tidak boleh setelah tanggal permintaan',
     purpose: !f.purpose.trim() && 'Keperluan wajib diisi',
-    dept: !f.dept && 'Departemen wajib dipilih',
     neededBy: (!f.neededBy && 'Tanggal dibutuhkan wajib diisi') || (f.date && f.neededBy < f.date && 'Tidak boleh sebelum tanggal permintaan'),
     items:
       (!items.length || items.some((i) => !i.desc.trim() || !(i.qty > 0))) &&
       'Setiap item butuh deskripsi dan qty',
   };
-  const labels = { date: 'Tanggal permintaan', neededBy: 'Dibutuhkan pada', dept: 'Departemen', purpose: 'Keperluan', iomDate: 'Tanggal memo', items: 'Barang atau jasa' };
+  const labels = { date: 'Tanggal permintaan', neededBy: 'Dibutuhkan pada', purpose: 'Keperluan', iomDate: 'Tanggal memo', items: 'Barang atau jasa' };
   const missing = Object.keys(errors).filter((k) => errors[k]).map((k) => labels[k]);
   const invalid = missing.length > 0;
 
@@ -117,7 +114,6 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
         ...d,
         date: f.date,
         neededBy: f.neededBy,
-        dept: f.dept,
         purpose: f.purpose,
         note: f.note,
         warehouseId: f.warehouseId,
@@ -137,7 +133,6 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
       number: nextNumber('FPPBJ', pb.fppbj),
       date: f.date,
       neededBy: f.neededBy,
-      dept: f.dept,
       warehouseId: f.warehouseId,
       purpose: f.purpose,
       iom: { no: f.iomNo, date: f.iomDate, files: f.iomFile },
@@ -173,9 +168,8 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <DateField label="Tanggal permintaan" withAsterisk size="sm" radius="md" min={f.iomDate || undefined} max={TODAY} value={f.date} error={errors.date} onChange={(e) => { const date = e.currentTarget.value; set(f.neededBy && date > f.neededBy ? { date, neededBy: '' } : { date }); }} />
                 <DateField label="Dibutuhkan pada" withAsterisk size="sm" radius="md" min={f.date} value={f.neededBy} error={f.neededBy && errors.neededBy} onChange={(e) => set({ neededBy: e.currentTarget.value })} />
-                <Select label="Departemen" withAsterisk size="sm" radius="md" data={departments} value={f.dept || null} error={sub && errors.dept} placeholder="Pilih departemen" onChange={(v) => set({ dept: v })} />
-                <Select label="Lokasi kirim" description="Gudang tujuan barang" size="sm" radius="md" searchable clearable data={gudangOptions} value={f.warehouseId} placeholder="Pilih gudang" onChange={(v) => set({ warehouseId: v })} />
                 <TextInput label="Keperluan" withAsterisk size="sm" radius="md" placeholder="Contoh: Pengadaan ATK bulanan" value={f.purpose} error={sub && errors.purpose} onChange={(e) => set({ purpose: e.currentTarget.value })} />
+                <Select label="Lokasi kirim" description="Gudang tujuan barang" size="sm" radius="md" searchable clearable data={gudangOptions} value={f.warehouseId} placeholder="Pilih gudang" onChange={(v) => set({ warehouseId: v })} />
                 <Textarea label="Catatan" size="sm" radius="md" minRows={4} rows={4} placeholder="Contoh: Mohon diprioritaskan karena stok hampir habis" value={f.note} onChange={(e) => set({ note: e.currentTarget.value })} style={{ gridColumn: '1 / -1' }} />
               </SimpleGrid>
             </Section>
@@ -293,15 +287,14 @@ export default function FppbjForm({ pb, editing, onBack, onSaved }) {
           <Text fz={20} fw={700} lh={1.3} mt={4}>{f.purpose}</Text>
           {/* Tiga fakta sejajar dalam satu baris, dipisah garis tipis; di ponsel bertumpuk. */}
           <SimpleGrid
-            cols={{ base: 1, xs: 3 }}
+            cols={{ base: 1, xs: 2 }}
             spacing={0}
             verticalSpacing="sm"
             mt="lg"
             pt="md"
             style={{ borderTop: '1px solid rgba(255,255,255,0.18)' }}
           >
-            <ReviewMeta icon={Buildings} label="Departemen" first>{f.dept}</ReviewMeta>
-            <ReviewMeta icon={CalendarBlank} label="Tanggal permintaan">{formatDate(f.date)}</ReviewMeta>
+            <ReviewMeta icon={CalendarBlank} label="Tanggal permintaan" first>{formatDate(f.date)}</ReviewMeta>
             <ReviewMeta icon={CalendarBlank} label="Dibutuhkan pada">{formatDate(f.neededBy)}</ReviewMeta>
           </SimpleGrid>
           {f.note.trim() && (
