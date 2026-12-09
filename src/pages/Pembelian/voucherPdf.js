@@ -1,6 +1,7 @@
 import { buildPdf, framedRect, image, line, rect, roundRect, saveBlob, text, textWidth, wrap } from '@/lib/pdf.js';
 import { COMPANY, companyInitials } from '@/lib/company.js';
-import { C, rp } from './docPdf.js';
+import { approvalStamp, C, qrBlock, rp, stampColumn, stampPayload } from './docPdf.js';
+import { personTitle } from './data.js';
 import { bankOf, formatDate, pvPaid } from './utils.js';
 import { paymentPdfRows } from './paymentPdfRows.js';
 
@@ -90,6 +91,37 @@ function footer(number, page, count) {
     + text(`${number} - Halaman ${page} dari ${count}`, RIGHT, 27, { size: 7.5, align: 'right', color: C.muted });
 }
 
+function signatureSection(voucher, y) {
+  const issuedAt = voucher.issuedAt ?? voucher.date;
+  const issued = voucher.issuedBy && issuedAt
+    ? { verb: 'Diterbitkan', by: voucher.issuedBy, at: issuedAt }
+    : null;
+  const columns = [
+    stampColumn('DITERBITKAN', issued, { name: 'Belum tercatat', role: personTitle('finance') }),
+    stampColumn('DISETUJUI 1', approvalStamp(voucher, 'cfo'), { name: 'Belum tercatat', role: personTitle('cfo') }),
+    stampColumn('DISETUJUI 2', approvalStamp(voucher, 'bm'), { name: 'Belum tercatat', role: personTitle('bm') }),
+  ];
+  const gap = 20;
+  const width = (W - gap * 2) / columns.length;
+  let content = text('Tanda tangan dokumen', M, y, { size: 11, bold: true, color: C.ink });
+  const signY = y - 26;
+  columns.forEach((column, index) => {
+    const x = M + index * (width + gap);
+    content += text(column.label, x, signY, { size: 8, bold: true, color: C.label });
+    if (column.stamp) {
+      content += qrBlock(stampPayload(column.stamp, voucher.number), x, signY - 51, 42);
+      content += text(column.stamp.verb, x + 50, signY - 19, { size: 7.5, bold: true, color: C.okInk });
+      content += text('secara elektronik', x + 50, signY - 29, { size: 7.5, color: C.label });
+    }
+    content += line(x, x + width - 10, signY - 54, C.rule);
+    content += text(linesWithin(column.name || '-', width - 10, 9.5)[0], x, signY - 69, { size: 9.5, bold: true, color: C.ink });
+    content += text(linesWithin(column.role || '-', width - 10, 8)[0], x, signY - 82, { size: 8, color: C.label });
+    const at = column.stamp?.at;
+    content += text(at ? formatDate(at.slice(0, 10)) : 'Tanggal belum tercatat', x, signY - 95, { size: 8, color: C.label });
+  });
+  return content;
+}
+
 export function voucherPdfBlob(voucher, { prsById = {}, invoicesById = {}, vendorsById = {}, posById = {}, sourceLabel } = {}) {
   const prs = (voucher.prIds ?? []).map((id) => prsById[id]).filter(Boolean);
   const rows = prs.flatMap((pr) => paymentPdfRows(pr, invoicesById, vendorsById, { vendorId: voucher.vendorId, posById }));
@@ -167,19 +199,7 @@ export function voucherPdfBlob(voucher, { prsById = {}, invoicesById = {}, vendo
     content += text(linesWithin(value, rightW - 32, 9)[0], rightX + 16, rowY - 13, { size: 9, bold: true, color: C.ink });
   });
 
-  content += text('Pencatatan dokumen', M, top - 184, { size: 11, bold: true, color: C.ink });
-  const issuedY = top - 211;
-  const status = [
-    ['DITERBITKAN OLEH', voucher.issuedBy || 'Belum dicatat', voucher.issuedAt ?? voucher.date],
-    ['DIBAYAR OLEH', paid ? voucher.paidBy || 'Petugas belum dicatat' : 'Belum dibayar', paid ? voucher.paidAt : null],
-  ];
-  status.forEach(([label, name, date], index) => {
-    const x = M + index * (W / 2);
-    content += text(label, x, issuedY, { size: 8, bold: true, color: C.label });
-    content += line(x, x + W / 2 - 26, issuedY - 42, C.rule);
-    content += text(linesWithin(name, W / 2 - 28, 10)[0], x, issuedY - 58, { size: 10, bold: true, color: C.ink });
-    content += text(date ? formatDate(date.slice(0, 10)) : 'Tanggal belum dicatat', x, issuedY - 73, { size: 8, color: C.label });
-  });
+  content += signatureSection(voucher, top - 184);
 
   pages.push(content);
   return buildPdf(pages.map((page, index) => page + footer(voucher.number, index + 1, pages.length)), { title: `Payment Voucher ${voucher.number}`, page: PAGE });
