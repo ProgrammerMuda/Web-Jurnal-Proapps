@@ -4,7 +4,7 @@
 // kotak pemeriksaan silang; halaman lampiran berisi rincian per akun, sumber angka, dan hal yang
 // perlu ditindaklanjuti. Tampilan Ringkas mengekspor tabel ringkasnya. Excel dan CSV mengikuti
 // tampilan yang dipilih. Kop dan kaki sama dengan laporan keuangan lain (reportPdf.js).
-import { buildPdf, line, PAGE, rect, roundRect, saveBlob, text, wrap } from '@/lib/pdf.js';
+import { buildPdf, line, PAGE, rect, roundRect, saveBlob, text, textWidth, wrap } from '@/lib/pdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
 import { downloadCsv } from '@/pages/Kontak/utils.js';
 import { formatDate } from '@/pages/Penjualan/utils.js';
@@ -12,7 +12,7 @@ import { TODAY } from '@/pages/Penjualan/data.js';
 import { rangeText } from './PeriodFilter.jsx';
 import { BOTTOM, LANDSCAPE, MARGIN, R, reportFooter, reportHead } from './reportPdf.js';
 import { reportHeadRows } from './reportXlsx.js';
-import { num0 } from './StatementParts.jsx';
+import { num, num0 } from './StatementParts.jsx';
 import { refText, SALDO_AWAL, summaryRows } from './equity.js';
 
 const TITLE = 'Laporan Perubahan Ekuitas';
@@ -20,6 +20,9 @@ const BLUE = '#1B4399';
 const TINT = '#D9E5FB';
 const PALE = '#EEF4FF';
 const WHITE = '#ffffff';
+
+// Angka sel PDF: muat di lebar kolom; huruf diperkecil bila angkanya terlalu panjang.
+const fitText = (s, x, y, width, opt) => text(s, x, y, { ...opt, size: Math.min(opt.size, (width - 10) / Math.max(textWidth(s, 1), 0.001)) });
 
 const rowSub = (r) => (r.kind === 'laba' ? 'Dari Laporan Laba Rugi' : r.empty ? 'Tidak ada transaksi' : `Jurnal ${refText(r.refs)}`);
 
@@ -91,8 +94,8 @@ function matrixPages(w, { blocks, cols, period }) {
     top();
   });
   const nums = (vals, total, bold) => {
-    cols.forEach((c, i) => { const v = vals[c.key] ?? 0; w.add(text(num0(v), xs[i + 2] - 7, w.y, { size: 8.5, bold, color: numColor(v), align: 'right' })); });
-    w.add(text(num0(total), xs[xs.length - 1] - 7, w.y, { size: 8.5, bold: true, color: numColor(total), align: 'right' }));
+    cols.forEach((c, i) => { const v = vals[c.key] ?? 0; w.add(fitText(num(v), xs[i + 2] - 7, w.y, cw, { size: 8.5, bold, color: numColor(v), align: 'right' })); });
+    w.add(fitText(num(total), xs[xs.length - 1] - 7, w.y, cw, { size: 8.5, bold: true, color: numColor(total), align: 'right' }));
   };
   blocks.forEach((b, bi) => {
     const blk = b.block;
@@ -141,7 +144,7 @@ function checksBox(w, block, period) {
   items.forEach(([label, c]) => {
     w.add(roundRect(MARGIN + 13, yy + 1, 5, 5, 2.5, c.ok ? '#16a34a' : '#dc2626'));
     w.add(text(label, MARGIN + 24, yy, { size: 8, color: R.ink }));
-    const v = c.ok ? `Rp ${num0(c.expected)}` : `selisih Rp ${num0(Math.abs(c.actual - c.expected))}`;
+    const v = c.ok ? `Rp ${num(c.expected)}` : `selisih Rp ${num(Math.abs(c.actual - c.expected))}`;
     w.add(text(v, w.RIGHT - 12, yy, { size: 8, bold: true, color: c.ok ? R.ink : R.negative, align: 'right' }));
     yy -= 14;
   });
@@ -162,13 +165,13 @@ function appendixPage(w, { blocks, acc, range }) {
   acc.rows.forEach((r) => {
     w.add(text(r.code ?? '*', xs[0] + 7, w.y, { size: 8.5, color: R.label }));
     w.add(text(r.name, xs[1] + 7, w.y, { size: 8.5, color: R.ink }));
-    [r.opening, r.debit, r.credit, r.closing].forEach((v, i) => w.add(text(num0(v), xs[i + 3] - 7, w.y, { size: 8.5, color: numColor(v), bold: i === 3, align: 'right' })));
+    [r.opening, r.debit, r.credit, r.closing].forEach((v, i) => w.add(fitText(num(v), xs[i + 3] - 7, w.y, xs[i + 3] - xs[i + 2], { size: 8.5, color: numColor(v), bold: i === 3, align: 'right' })));
     w.y -= 17;
     w.add(line(MARGIN, w.RIGHT, w.y + 11, R.border));
   });
   w.add(rect(MARGIN, w.y - 6, w.W, 19, TINT));
   w.add(text('Total ekuitas', xs[1] + 7, w.y, { size: 8.5, bold: true, color: R.primary }));
-  [acc.total.opening, acc.total.debit, acc.total.credit, acc.total.closing].forEach((v, i) => w.add(text(num0(v), xs[i + 3] - 7, w.y, { size: 8.5, bold: true, color: numColor(v), align: 'right' })));
+  [acc.total.opening, acc.total.debit, acc.total.credit, acc.total.closing].forEach((v, i) => w.add(fitText(num(v), xs[i + 3] - 7, w.y, xs[i + 3] - xs[i + 2], { size: 8.5, bold: true, color: numColor(v), align: 'right' })));
   w.y -= 22;
   w.add(text('* Bukan akun buku besar: pendapatan dikurangi beban yang belum ditutup ke Laba Ditahan. Mutasinya ditulis bersih.', MARGIN, w.y, { size: 7, color: R.label }));
   w.y -= 26;
@@ -193,8 +196,8 @@ function appendixPage(w, { blocks, acc, range }) {
   const cur = blocks[blocks.length - 1].block;
   const todo = [];
   const sa = cur.closing[SALDO_AWAL] ?? 0;
-  if (Math.round(sa) !== 0) todo.push(`Ekuitas Saldo Awal (3-10000) masih Rp ${num0(sa)}. Pindahkan ke modal disetor atau saldo laba lewat jurnal reklasifikasi.`);
-  if (Math.round(cur.openingAdj) !== 0) todo.push(`Jurnal saldo awal di dalam periode ini (Rp ${num0(cur.openingAdj)}): pastikan memang penyesuaian saldo awal, bukan setoran modal berupa aset.`);
+  if (Math.round(sa) !== 0) todo.push(`Ekuitas Saldo Awal (3-10000) masih Rp ${num(sa)}. Pindahkan ke modal disetor atau saldo laba lewat jurnal reklasifikasi.`);
+  if (Math.round(cur.openingAdj) !== 0) todo.push(`Jurnal saldo awal di dalam periode ini (Rp ${num(cur.openingAdj)}): pastikan memang penyesuaian saldo awal, bukan setoran modal berupa aset.`);
   if (todo.length) {
     const lines = todo.flatMap((t) => wrap(`• ${t}`, w.W - 24, 8));
     const h = lines.length * 11 + 28;
@@ -208,7 +211,8 @@ function appendixPage(w, { blocks, acc, range }) {
   }
 }
 
-function summaryPdf(w, { summaryCols, period }) {
+function summaryPdf(w, { summaryCols, period, multi }) {
+  const amt = multi ? num0 : num;
   const n = summaryCols.length;
   const lead = 190;
   const cw = Math.min(130, (w.W - lead) / n);
@@ -228,7 +232,7 @@ function summaryPdf(w, { summaryCols, period }) {
   rows[0].forEach((r, i) => {
     if (r.strong) w.add(rect(MARGIN, w.y - 6, right - MARGIN, 19, r.grand ? TINT : PALE));
     w.add(text(r.label, MARGIN + (r.strong ? 7 : 16), w.y, { size: 8.5, bold: r.strong, color: r.strong ? R.primary : R.ink }));
-    rows.forEach((col, k) => w.add(text(num0(col[i].v), xs[k + 2] - 7, w.y, { size: 8.5, bold: r.strong, color: numColor(col[i].v), align: 'right' })));
+    rows.forEach((col, k) => w.add(fitText(amt(col[i].v), xs[k + 2] - 7, w.y, cw, { size: 8.5, bold: r.strong, color: numColor(col[i].v), align: 'right' })));
     w.y -= 20;
   });
   w.y -= 8;

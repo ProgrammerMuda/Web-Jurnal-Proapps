@@ -16,18 +16,19 @@ import { useData } from '@/lib/store.jsx';
 import { Callout } from '@/pages/Pembelian/components.jsx';
 import { formatDate } from '@/pages/Penjualan/utils.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
-import { AccountLink, moneyShort, MutationTable, num0, Stat } from './StatementParts.jsx';
+import { AccountLink, moneyShort, MutationTable, num, num0, Stat } from './StatementParts.jsx';
 import { buildLedger } from './ledger.js';
 import { equityAccounts, equityBlock, equityColumns, refText, SALDO_AWAL, summaryRows } from './equity.js';
 import { exportEquityCsv, exportEquityPdf, exportEquityXlsx } from './equityExport.js';
 
 const cellNum = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'right' };
-// Rupiah bulat untuk teks: Rp 784.484.628, minus dalam kurung.
-const rp = (v) => (Math.round(v) < 0 ? `(Rp ${num0(-v)})` : `Rp ${num0(v)}`);
+// Rupiah untuk teks: Rp 784.484.628,00, minus dalam kurung (sama dengan laporan lain).
+const rp = (v) => (Math.round(v) < 0 ? `(Rp ${num(-v)})` : `Rp ${num(v)}`);
 const tone = (v) => (Math.round(v ?? 0) < 0 ? 'red.8' : 'slate.9');
 
-function Num({ v, fw = 500 }) {
-  return <Table.Td style={cellNum}><Text span fz="sm" fw={fw} c={tone(v)}>{num0(v)}</Text></Table.Td>;
+// Angka dengan ,00 seperti laporan lain; mode per bulan/per tahun memakai angka bulat (`fmt` = num0).
+function Num({ v, fw = 500, fmt = num }) {
+  return <Table.Td style={cellNum}><Text span fz="sm" fw={fw} c={tone(v)}>{fmt(v)}</Text></Table.Td>;
 }
 
 // Baris matriks: satu angka per komponen, lalu total.
@@ -106,7 +107,7 @@ function MatrixTable({ blocks, cols, onPick }) {
   );
 }
 
-function SummaryTable({ columns }) {
+function SummaryTable({ columns, multi }) {
   const rows = columns.map((c) => summaryRows(c.block));
   return (
     <Table horizontalSpacing="md" verticalSpacing="sm" miw={280 + columns.length * 150} className="bs-table">
@@ -120,7 +121,7 @@ function SummaryTable({ columns }) {
         {rows[0].map((r, i) => (
           <Table.Tr key={r.key} className={r.grand ? 'bs-total bs-grand' : r.strong ? 'bs-group' : undefined}>
             <Table.Td pl={r.strong ? undefined : 'xl'}><Text fz="sm" fw={r.strong ? 700 : 400} c="slate.9">{r.label}</Text></Table.Td>
-            {rows.map((col, k) => <Num key={columns[k].key} v={col[i].v} fw={r.strong ? 700 : 500} />)}
+            {rows.map((col, k) => <Num key={columns[k].key} v={col[i].v} fw={r.strong ? 700 : 500} fmt={multi ? num0 : num} />)}
           </Table.Tr>
         ))}
       </Table.Tbody>
@@ -245,7 +246,7 @@ export default function PerubahanEkuitas({ onBack }) {
   const pick = (r) => { setTarget(r); setModalOpen(true); };
 
   const exportAs = (format) => {
-    const spec = { company: COMPANY.name, period: periodLine, blocks, cols, acc, range, summaryCols, view, filename: `perubahan-ekuitas-${range[1]}.${format}` };
+    const spec = { company: COMPANY.name, period: periodLine, blocks, cols, acc, range, summaryCols, multi: !!perMonth, view, filename: `perubahan-ekuitas-${range[1]}.${format}` };
     if (format === 'pdf') exportEquityPdf(spec);
     else if (format === 'xlsx') exportEquityXlsx(spec);
     else exportEquityCsv(spec);
@@ -318,7 +319,7 @@ export default function PerubahanEkuitas({ onBack }) {
         )}
         <Box className="bs-sheet">
           {view === 'lengkap' && <MatrixTable blocks={blocks} cols={cols} onPick={pick} />}
-          {view === 'ringkas' && <SummaryTable columns={summaryCols} />}
+          {view === 'ringkas' && <SummaryTable columns={summaryCols} multi={!!perMonth} />}
           {view === 'akun' && <AccountsTable acc={acc} range={range} />}
         </Box>
         <Checks block={block} />
