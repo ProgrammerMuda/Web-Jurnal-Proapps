@@ -58,15 +58,16 @@ export function refText(entries) {
 }
 
 // Jenis perubahan per jurnal ekuitas:
-//   opening  : menyentuh Ekuitas Saldo Awal (jurnal saldo awal / migrasi), per modul;
-//   internal : semua barisnya akun ekuitas (pemindahan antarkomponen, mis. pembentukan cadangan);
+//   internal : semua barisnya akun ekuitas (pemindahan antarkomponen): reklasifikasi Ekuitas Saldo
+//              Awal, pembentukan cadangan, atau pemindahan lain;
+//   opening  : menyentuh Ekuitas Saldo Awal bersama akun lain (jurnal saldo awal / migrasi), per modul;
 //   closing  : hanya laba rugi + Laba Ditahan (jurnal penutup): tidak mengubah komponen apa pun;
 //   owner    : selebihnya: kredit = setoran modal, debit = prive / dividen.
 function kindOf(e) {
   const eq = e.lines.filter((l) => isEquity(l.code));
   if (!eq.length) return null;
-  if (e.opening || eq.some((l) => l.code === SALDO_AWAL)) return 'opening';
   if (e.lines.every((l) => isEquity(l.code))) return 'internal';
+  if (e.opening || eq.some((l) => l.code === SALDO_AWAL)) return 'opening';
   if (e.lines.every((l) => isEquity(l.code) ? l.code === LABA_DITAHAN : isPL(l.code))) return 'closing';
   return 'owner';
 }
@@ -80,7 +81,7 @@ export function equityBlock(ledger, from, to) {
   const owner = { in: { vals: {}, refs: [] }, out: { vals: {}, refs: [] } };
   // Laba rugi yang ditutup jurnal penutup: Laba Rugi menghitungnya (jadi nol), laporan ini tidak.
   let closedPL = 0;
-  const internal = { vals: {}, refs: [], cadangan: false };
+  const internal = { reklas: { vals: {}, refs: [] }, cadangan: { vals: {}, refs: [] }, lain: { vals: {}, refs: [] } };
 
   for (const e of ledger) {
     if (!e.date || e.date < from || e.date > to) continue;
@@ -99,9 +100,10 @@ export function equityBlock(ledger, from, to) {
       row.refs.push(e);
       openingRows.set(label, row);
     } else if (kind === 'internal') {
-      eqLines.forEach((l) => add(internal.vals, compOf(l.code), l.credit - l.debit));
-      internal.refs.push(e);
-      if (eqLines.some((l) => l.code === CADANGAN)) internal.cadangan = true;
+      const bucket = eqLines.some((l) => l.code === SALDO_AWAL) ? internal.reklas
+        : eqLines.some((l) => l.code === CADANGAN) ? internal.cadangan : internal.lain;
+      eqLines.forEach((l) => add(bucket.vals, compOf(l.code), l.credit - l.debit));
+      bucket.refs.push(e);
     } else {
       const net = {};
       eqLines.forEach((l) => add(net, compOf(l.code), l.credit - l.debit));
@@ -113,10 +115,12 @@ export function equityBlock(ledger, from, to) {
 
   const rows = [
     ...[...openingRows.entries()].map(([label, r]) => ({ key: `open-${label}`, kind: 'opening', label, ...r })),
+    ...(internal.reklas.refs.length ? [{ key: 'reklas', kind: 'internal', label: 'Reklasifikasi saldo awal', ...internal.reklas }] : []),
     { key: 'laba', kind: 'laba', label: Math.round(profit[LABA] ?? 0) < 0 ? 'Rugi periode berjalan' : 'Laba periode berjalan', vals: profit, refs: [] },
     { key: 'setoran', kind: 'owner', label: 'Setoran modal', ...owner.in },
     { key: 'prive', kind: 'owner', label: 'Prive / dividen', ...owner.out },
-    { key: 'cadangan', kind: 'internal', label: internal.cadangan || !internal.refs.length ? 'Pembentukan cadangan' : 'Pemindahan antarkomponen ekuitas', ...internal },
+    { key: 'cadangan', kind: 'internal', label: 'Pembentukan cadangan', ...internal.cadangan },
+    ...(internal.lain.refs.length ? [{ key: 'lain', kind: 'internal', label: 'Pemindahan antarkomponen ekuitas', ...internal.lain }] : []),
   ].map((r) => ({ ...r, total: sumVals(r.vals), empty: !Object.values(r.vals).some((v) => Math.round(v) !== 0) }));
 
   const closing = { ...opening };

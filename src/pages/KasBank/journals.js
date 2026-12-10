@@ -66,4 +66,106 @@ export const journalsSeed = [
       { code: '3-10000', debit: 0, credit: 877000000, memo: 'Ekuitas saldo awal' },
     ],
   },
+  // Contoh QA untuk mengisi aktivitas operasi, investasi, dan pendanaan pada Arus Kas lokal.
+  // Nomor khusus QA tidak mengambil urutan nomor jurnal yang dibuat pengguna.
+  {
+    id: 'qa-aruskas-beban-2026-11',
+    kind: 'umum',
+    number: 'JU-QA/2026/11/0001',
+    date: '2026-11-01',
+    memo: 'Contoh QA Arus Kas · pembayaran sewa perangkat lunak',
+    createdAt: '2026-11-01T09:00:00',
+    lines: [
+      { code: '6-60001', debit: 3600000, credit: 0, memo: 'Biaya sewa perangkat lunak' },
+      { code: '1-10004', debit: 0, credit: 3600000, memo: 'Dibayar dari rekening BCA' },
+    ],
+  },
+  {
+    id: 'qa-aruskas-aset-2026-11',
+    kind: 'umum',
+    number: 'JU-QA/2026/11/0002',
+    date: '2026-11-02',
+    memo: 'Contoh QA Arus Kas · pembelian peralatan kantor',
+    createdAt: '2026-11-02T10:00:00',
+    lines: [
+      { code: '1-20004', debit: 12500000, credit: 0, memo: 'Inventaris dan peralatan kantor' },
+      { code: '1-10003', debit: 0, credit: 12500000, memo: 'Dibayar dari Bank Mandiri' },
+    ],
+  },
+  {
+    id: 'qa-aruskas-pendanaan-masuk-2026-11',
+    kind: 'umum',
+    number: 'JU-QA/2026/11/0003',
+    date: '2026-11-03',
+    memo: 'Contoh QA Arus Kas · penerimaan pembiayaan akuisisi',
+    createdAt: '2026-11-03T11:00:00',
+    lines: [
+      { code: '1-10003', debit: 25000000, credit: 0, memo: 'Dana masuk ke Bank Mandiri' },
+      { code: '2-60002', debit: 0, credit: 25000000, memo: 'Hutang akuisisi' },
+    ],
+  },
+  {
+    id: 'qa-aruskas-pendanaan-keluar-2026-11',
+    kind: 'umum',
+    number: 'JU-QA/2026/11/0004',
+    date: '2026-11-04',
+    memo: 'Contoh QA Arus Kas · cicilan pembiayaan akuisisi',
+    createdAt: '2026-11-04T09:00:00',
+    lines: [
+      { code: '2-60002', debit: 5000000, credit: 0, memo: 'Pengurangan hutang akuisisi' },
+      { code: '1-10003', debit: 0, credit: 5000000, memo: 'Dibayar dari Bank Mandiri' },
+    ],
+  },
+  // Contoh QA untuk Laporan Perubahan Ekuitas: reklasifikasi saldo awal migrasi, setoran modal,
+  // pembentukan cadangan, dan dividen. Urutannya mengikuti UU PT: cadangan dan dividen diputuskan
+  // RUPS dan hanya dari saldo laba positif (saldo laba per Mei 2026 ± Rp 86 jt).
+  {
+    id: 'qa-ekuitas-reklas-2026-01',
+    kind: 'umum',
+    number: 'JU-QA/2026/01/0001',
+    date: '2026-01-31',
+    memo: 'Contoh QA Ekuitas · reklasifikasi Ekuitas Saldo Awal hasil migrasi',
+    createdAt: '2026-01-31T16:00:00',
+    lines: [
+      { code: '3-10000', debit: 888652500, credit: 0, memo: 'Kosongkan Ekuitas Saldo Awal' },
+      { code: '3-10003', debit: 0, credit: 800000000, memo: 'Modal disetor menurut akta' },
+      { code: '3-10002', debit: 0, credit: 88652500, memo: 'Saldo laba sebelum migrasi' },
+    ],
+  },
+  {
+    id: 'qa-ekuitas-setoran-2026-03',
+    kind: 'umum',
+    number: 'JU-QA/2026/03/0001',
+    date: '2026-03-02',
+    memo: 'Contoh QA Ekuitas · setoran modal tambahan pemegang saham',
+    createdAt: '2026-03-02T10:00:00',
+    lines: [
+      { code: '1-10003', debit: 150000000, credit: 0, memo: 'Dana masuk ke Bank Mandiri' },
+      { code: '3-10003', debit: 0, credit: 150000000, memo: 'Penambahan modal disetor' },
+    ],
+  },
+  {
+    id: 'qa-ekuitas-cadangan-2026-05',
+    kind: 'umum',
+    number: 'JU-QA/2026/05/0001',
+    date: '2026-05-20',
+    memo: 'Contoh QA Ekuitas · pembentukan cadangan wajib (keputusan RUPS 20 Mei 2026)',
+    createdAt: '2026-05-20T14:00:00',
+    lines: [
+      { code: '3-10002', debit: 10000000, credit: 0, memo: 'Dari saldo laba' },
+      { code: '3-10001', debit: 0, credit: 10000000, memo: 'Dana cadangan' },
+    ],
+  },
+  {
+    id: 'qa-ekuitas-dividen-2026-06',
+    kind: 'umum',
+    number: 'JU-QA/2026/06/0001',
+    date: '2026-06-15',
+    memo: 'Contoh QA Ekuitas · dividen tunai (keputusan RUPS 20 Mei 2026)',
+    createdAt: '2026-06-15T10:00:00',
+    lines: [
+      { code: '3-10002', debit: 25000000, credit: 0, memo: 'Dividen dari saldo laba' },
+      { code: '1-10003', debit: 0, credit: 25000000, memo: 'Dibayar dari Bank Mandiri' },
+    ],
+  },
 ];

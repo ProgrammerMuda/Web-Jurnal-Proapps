@@ -1,5 +1,5 @@
 // Bagan akun (COA) — disalin dari jurnal.proapps.id/general-journal pada 4 Nov 2026.
-// 194 akun: induk (parent: null) dan sub-akun (parent: kode induk). Urutan mengikuti aslinya.
+// 194 akun (+1 tambahan prototype: 3-10003 Modal Disetor): induk (parent: null) dan sub-akun (parent: kode induk). Urutan mengikuti aslinya.
 // normal: posisi saldo; locked: dikunci periode tutup buku; allUsers: false = akses terbatas.
 
 export const accountCategories = [
@@ -1304,6 +1304,20 @@ export const accounts = [
   {
     code: '3-10002',
     name: 'Laba Ditahan',
+    category: 'Ekuitas',
+    normal: 'kredit',
+    locked: false,
+    allUsers: true,
+    bankCash: false,
+    contra: false,
+    tax: null,
+    balance: 0,
+    parent: null,
+  },
+  // Tambahan prototype (belum ada di COA produksi): setoran modal pemilik / pemegang saham.
+  {
+    code: '3-10003',
+    name: 'Modal Disetor',
     category: 'Ekuitas',
     normal: 'kredit',
     locked: false,

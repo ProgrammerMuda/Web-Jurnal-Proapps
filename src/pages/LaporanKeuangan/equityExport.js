@@ -58,7 +58,8 @@ const numColor = (v) => (Math.round(v ?? 0) < 0 ? R.negative : R.ink);
 // Kepala tabel matriks: "Saldo laba" di atas dua kolomnya, kode akun di bawah nama kolom.
 function matrixHead(w, xs, cols, lead) {
   const grouped = cols.map((c, i) => (c.group ? i : -1)).filter((i) => i >= 0);
-  const h = 44;
+  // Pita kepala 50pt: baris "Saldo laba", lalu nama kolom (1–2 baris) dan kode akun di dasar pita.
+  const h = 50;
   w.add(rect(MARGIN, w.y - h + 12, w.W, h, BLUE));
   if (grouped.length) {
     const x0 = xs[grouped[0] + 1];
@@ -66,16 +67,15 @@ function matrixHead(w, xs, cols, lead) {
     w.add(text('Saldo laba', (x0 + x1) / 2, w.y, { size: 8, bold: true, color: WHITE, align: 'center' }));
     w.add(line(x0 + 6, x1 - 6, w.y - 5, '#8fa8d8'));
   }
-  w.add(text(lead, MARGIN + 7, w.y - 20, { size: 8, bold: true, color: WHITE }));
+  w.add(text(lead, MARGIN + 7, w.y - 22, { size: 8, bold: true, color: WHITE }));
   cols.forEach((c, i) => {
     const right = xs[i + 2] - 7;
     const name = wrap(c.label, xs[i + 2] - xs[i + 1] - 10, 8).slice(0, 2);
-    const y0 = name.length > 1 ? w.y - 12 : w.y - 18;
+    const y0 = name.length > 1 ? w.y - 15 : w.y - 20;
     name.forEach((n, k) => w.add(text(n, right, y0 - k * 9, { size: 8, bold: true, color: WHITE, align: 'right' })));
-    w.add(text(c.code, right, y0 - name.length * 9 - 2, { size: 6.5, color: '#c7d4f0', align: 'right' }));
+    w.add(text(c.code, right, w.y - 33, { size: 6.5, color: '#c7d4f0', align: 'right' }));
   });
-  const last = xs[xs.length - 1] - 7;
-  w.add(text('Total ekuitas', last, w.y - 20, { size: 8, bold: true, color: WHITE, align: 'right' }));
+  w.add(text('Total ekuitas', xs[xs.length - 1] - 7, w.y - 22, { size: 8, bold: true, color: WHITE, align: 'right' }));
   w.y -= h + 4;
 }
 
