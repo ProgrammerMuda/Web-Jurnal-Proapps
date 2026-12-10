@@ -14,7 +14,16 @@ export function paymentPdfRows(pr, invoicesById, vendorsById, { vendorId, posByI
     if (vendorId && ((pr.invoiceIds ?? []).length || pr.vendorId !== vendorId)) return [];
     const vendor = vendorsById[pr.vendorId];
     const bank = bankOf(vendor);
-    return [{ contact: vendor?.name ?? 'Penerima tidak ditemukan', bank: bank?.number || 'Belum dicatat', bankName: bank?.bank, cost: '-', invoice: '-', amount: pr.amount }];
+    const order = posById[pr.poId];
+    return [{
+      contact: vendor?.name ?? 'Penerima tidak ditemukan',
+      bank: bank?.number || 'Belum dicatat', bankName: bank?.bank,
+      cost: pr.kind === 'dp' ? `Uang muka ${order?.number ?? 'pesanan'}` : 'Uraian belum dicatat',
+      invoice: 'Belum ada faktur',
+      documentId: null,
+      documentType: null,
+      amount: pr.amount,
+    }];
   }
 
   return documents.map((document) => {
@@ -32,6 +41,8 @@ export function paymentPdfRows(pr, invoicesById, vendorsById, { vendorId, posByI
       bankName: bank?.bank,
       cost: descriptions.join(', ') || (document.type === 'retensi' ? 'Pelepasan retensi' : 'Uraian belum dicatat'),
       invoice: document.number,
+      documentId: document.id,
+      documentType: expense ? 'expense' : 'invoice',
       amount: pr.alloc?.[document.id] ?? ((pr.invoiceIds ?? []).length === 1 ? pr.amount : 0),
     };
   });

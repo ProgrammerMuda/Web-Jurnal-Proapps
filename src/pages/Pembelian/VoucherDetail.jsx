@@ -16,6 +16,7 @@ import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { toast } from './usePb.js';
 import { downloadVoucher } from './voucherPdf.js';
+import { paymentPdfRows } from './paymentPdfRows.js';
 
 export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }) {
   const data = useData();
@@ -32,6 +33,10 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
   const sourceAccount = source?.account ?? v.sourceAccount;
   const sourceBalance = sourceAccount ? balances[sourceAccount] ?? 0 : null;
   const prs = (v.prIds ?? []).map((id) => pb.prsById[id]).filter(Boolean);
+  const paymentRows = prs.flatMap((pr) => paymentPdfRows(pr, pb.invoicesById, pb.vendorsById, {
+    vendorId: v.vendorId,
+    posById: pb.posById,
+  }).map((row) => ({ ...row, pr })));
   const variedSchedule = prs.length > 1 && new Set(prs.map((p) => p.scheduledPayDate || '')).size > 1;
   const scheduledPayDate = v.scheduledPayDate || (!variedSchedule ? prs[0]?.scheduledPayDate : null);
   // PV atas pesanan yang dibatalkan tidak boleh dibayar (lihat prCancelledPo).
@@ -189,6 +194,27 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
                       {variedSchedule && <Table.Td fz="sm" style={{ whiteSpace: 'nowrap' }}>{p.scheduledPayDate ? formatDate(p.scheduledPayDate) : 'Belum dicatat'}</Table.Td>}
                       <Table.Td><StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} /></Table.Td>
                       <Table.Td ta="right" fz="sm" fw={700}>{rupiah(p.amount)}</Table.Td>
+                    </Table.Tr>
+                  ))}
+                </DataTable>
+              )}
+            </Section>
+
+            <Section divided flush icon={Receipt} title="Rincian pembayaran" description="Biaya atau item dan faktur yang dibayar oleh PV ini" right={count(paymentRows.length, 'tagihan')}>
+              {paymentRows.length === 0 ? (
+                <Text fz="xs" c="slate.6" p="lg">Belum ada rincian tagihan dari Payment Request terkait.</Text>
+              ) : (
+                <DataTable bare minWidth={680} head={[{ label: 'Payment Request' }, { label: 'Biaya / item' }, { label: 'Faktur / dokumen' }, { label: 'Nominal', align: 'right' }]}>
+                  {paymentRows.map((row, index) => (
+                    <Table.Tr key={`${row.pr.id}-${row.documentId ?? index}`}>
+                      <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: row.pr.id })}>{row.pr.number}</DocNumber></Table.Td>
+                      <Table.Td fz="sm" style={{ minWidth: 190, overflowWrap: 'anywhere' }}>{row.cost}</Table.Td>
+                      <Table.Td>
+                        {row.documentId ? (
+                          <DocNumber onClick={() => go({ name: row.documentType, id: row.documentId })}>{row.invoice}</DocNumber>
+                        ) : <Text fz="sm" c="slate.6">{row.invoice}</Text>}
+                      </Table.Td>
+                      <Table.Td ta="right" fz="sm" fw={700} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{rupiah(row.amount)}</Table.Td>
                     </Table.Tr>
                   ))}
                 </DataTable>

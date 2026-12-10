@@ -1541,11 +1541,33 @@ const qaRetensiInvoices = [retensiQaInvoice, retensiQaInvoiceFinal, retensiQaInv
 posSeed.push(...qaRetensiPos);
 receiptsSeed.push(...qaRetensiReceipts);
 invoicesSeed.push(...qaRetensiInvoices);
+
+// Tiga PR contoh untuk memeriksa rincian Biaya + Faktur di PR dan PV. Tagihan PLN
+// dibagi menjadi tiga alokasi; totalnya tetap Rp18.650.000, sehingga tidak ada
+// pembayaran yang melebihi sisa dokumen sumber. Faktur vendor dibayar penuh.
+const qaMixedPrs = [
+  { id: 'pr-qa-biaya-faktur-1', number: 'PR/2026/11/0021', invoiceIds: ['exp-0001', 'fkt-0030'], vendorIds: ['v-pln', 'v-mitra'], alloc: { 'exp-0001': 6_000_000, 'fkt-0030': 1_998_000 }, amount: 7_998_000, scheduledPayDate: '2026-11-10' },
+  { id: 'pr-qa-biaya-faktur-2', number: 'PR/2026/11/0022', invoiceIds: ['exp-0001', 'fkt-0031'], vendorIds: ['v-pln', 'v-mitra'], alloc: { 'exp-0001': 6_000_000, 'fkt-0031': 4_717_500 }, amount: 10_717_500, scheduledPayDate: '2026-11-11' },
+  { id: 'pr-qa-biaya-faktur-3', number: 'PR/2026/11/0023', invoiceIds: ['exp-0001', 'fkt-0032'], vendorIds: ['v-pln', 'v-karya'], alloc: { 'exp-0001': 6_650_000, 'fkt-0032': 3_052_500 }, amount: 9_702_500, scheduledPayDate: '2026-11-12' },
+].map((pr, index) => ({
+  ...pr,
+  kind: 'pelunasan',
+  vendorId: pr.vendorIds[0],
+  date: '2026-11-04',
+  sourceAccount: '1-10001',
+  source: 'Kas kecil',
+  status: 'diajukan',
+  createdBy: 'Maya Sari · Staff Accounting',
+  ref: `QA-BIAYA-FAKTUR-${index + 1}`,
+  note: 'Contoh uji QA: satu Payment Request berisi alokasi biaya dan faktur vendor.',
+  log: [expLog('ajukan', 'accounting', 'Maya Sari · Staff Accounting', `2026-11-04T10:${String(index + 10).padStart(2, '0')}`)],
+}));
+prsSeed.push(...qaMixedPrs);
 export const seedAdditions = {
   fppbj: [...fppbjSeed.filter((f) => gudangDocs.some((d) => d.po.fppbjId === f.id)), promotedPompaFppbj],
   pos: [...gudangDocs.map((d) => d.po), promotedPompaPo, ...qaRetensiPos],
   receipts: [...gudangReceipts, ...qaRetensiReceipts],
   invoices: [...gudangInvoices, ...expensesSeed, ...qaRetensiInvoices],
-  prs: gudangPrs,
+  prs: [...gudangPrs, ...qaMixedPrs],
   vouchers: vouchersSeed.filter((v) => v.prIds.some((id) => gudangPrIds.has(id))),
 };

@@ -2,7 +2,7 @@ import { buildPdf, framedRect, image, line, rect, roundRect, saveBlob, text, tex
 import { COMPANY, companyInitials } from '@/lib/company.js';
 import { approvalStamp, C, qrBlock, rp, stampColumn, stampPayload } from './docPdf.js';
 import { personTitle } from './data.js';
-import { bankOf, formatDate, pvPaid } from './utils.js';
+import { formatDate, pvPaid } from './utils.js';
 import { paymentPdfRows } from './paymentPdfRows.js';
 
 const PAGE = { w: 841.89, h: 595.28 };
@@ -35,13 +35,13 @@ function pageHead(voucher, prs, continuation) {
     content += image('Logo', M, top - 40, 40).c;
     content += text(COMPANY.name, RIGHT, top - 10, { size: 11, bold: true, align: 'right', color: C.primary });
     content += text(COMPANY.address, RIGHT, top - 23, { size: 8, align: 'right', color: C.label });
-    content += text('Bukti pembayaran vendor', RIGHT, top - 34, { size: 8, align: 'right', color: C.label });
+    content += text('Bukti pembayaran', RIGHT, top - 34, { size: 8, align: 'right', color: C.label });
   } else {
     content += roundRect(M, top - 36, 36, 36, 6, C.primary);
     content += text(companyInitials(), M + 18, top - 23, { size: 12, bold: true, align: 'center', color: C.onPrimary });
     content += text(COMPANY.name, M + 49, top - 11, { size: 12, bold: true, color: C.ink });
     content += text(COMPANY.address, M + 49, top - 24, { size: 8, color: C.label });
-    content += text('Bukti pembayaran vendor', M + 49, top - 35, { size: 8, color: C.label });
+    content += text('Bukti pembayaran', M + 49, top - 35, { size: 8, color: C.label });
   }
   content += line(M, RIGHT, top - 54, C.border);
   content += text('PAYMENT VOUCHER', M, top - 80, { size: 16, bold: true, color: C.primary });
@@ -53,7 +53,10 @@ function pageHead(voucher, prs, continuation) {
     const scheduled = voucher.scheduledPayDate || (schedules.length === 1 ? schedules[0] : null);
     const cells = [
       ['TANGGAL PV', formatDate(voucher.issuedAt?.slice(0, 10) ?? voucher.date)],
-      ['JADWAL BAYAR', scheduled ? formatDate(scheduled) : schedules.length > 1 ? 'Lihat PR terkait' : 'Belum dicatat'],
+      // Setelah dibayar, jadwal tidak relevan lagi: tampilkan tanggal bayarnya.
+      pvPaid(voucher) && voucher.paidAt
+        ? ['TANGGAL DIBAYAR', formatDate(voucher.paidAt)]
+        : ['JADWAL BAYAR', scheduled ? formatDate(scheduled) : schedules.length > 1 ? 'Lihat PR terkait' : 'Belum dicatat'],
       ['PAYMENT REQUEST', prs.length === 1 ? prs[0].number : `${prs.length} PR terkait`],
       ['STATUS', pvPaid(voucher) ? 'Dibayar' : 'Belum dibayar'],
     ];
@@ -67,7 +70,7 @@ function pageHead(voucher, prs, continuation) {
     });
     y -= 77;
   } else if (continuation === 'summary') {
-    content += text('Ringkasan pembayaran', M, y, { size: 10, bold: true, color: C.label });
+    content += text('Ringkasan transfer', M, y, { size: 10, bold: true, color: C.label });
     y -= 25;
   }
   return { content, y };
@@ -125,8 +128,6 @@ function signatureSection(voucher, y) {
 export function voucherPdfBlob(voucher, { prsById = {}, invoicesById = {}, vendorsById = {}, posById = {}, sourceLabel } = {}) {
   const prs = (voucher.prIds ?? []).map((id) => prsById[id]).filter(Boolean);
   const rows = prs.flatMap((pr) => paymentPdfRows(pr, invoicesById, vendorsById, { vendorId: voucher.vendorId, posById }));
-  const vendor = vendorsById[voucher.vendorId];
-  const bank = bankOf(vendor);
   const pages = [];
   let content = '';
   let y = 0;
@@ -172,34 +173,67 @@ export function voucherPdfBlob(voucher, { prsById = {}, invoicesById = {}, vendo
   newPage('summary');
   const fee = Math.max(0, Number(voucher.adminFee) || 0);
   const paid = pvPaid(voucher);
-  const leftW = 302;
-  const gap = 16;
-  const rightX = M + leftW + gap;
-  const rightW = W - leftW - gap;
   const top = y;
-  content += roundRect(M, top - 152, leftW, 152, 6, C.primary);
-  content += text('TOTAL UNTUK PENERIMA', M + 18, top - 24, { size: 8, bold: true, color: '#cbdcf6' });
-  content += text(rp(voucher.amount), M + 18, top - 60, { size: 20, bold: true, color: C.onPrimary });
-  content += rect(M + 18, top - 78, leftW - 36, 0.7, '#5274a8');
-  content += text('Biaya admin bank', M + 18, top - 100, { size: 8, color: '#cbdcf6' });
-  content += text(rp(fee), M + leftW - 18, top - 100, { size: 9, align: 'right', color: C.onPrimary });
-  content += text(paid ? 'TOTAL KELUAR DARI REKENING' : 'TOTAL SAAT DIBAYAR', M + 18, top - 120, { size: 8, bold: true, color: '#cbdcf6' });
-  content += text(rp(voucher.amount + fee), M + leftW - 18, top - 139, { size: 13, bold: true, align: 'right', color: C.onPrimary });
-
-  content += framedRect(rightX, top - 152, rightW, 152, { r: 6, border: C.border, fill: C.panelSoft });
-  const detail = [
-    ['Dibayarkan dari', sourceLabel || voucher.source || 'Belum dicatat'],
-    ['Dibayarkan kepada', vendor?.name || 'Penerima tidak ditemukan'],
-    ['Rekening tujuan', [bank?.bank, bank?.number].filter(Boolean).join(' · ') || 'Belum dicatat'],
-    ['No. referensi transfer', voucher.payRef || 'Belum dicatat'],
-  ];
-  detail.forEach(([label, value], index) => {
-    const rowY = top - 18 - index * 34;
-    content += text(label, rightX + 16, rowY, { size: 8, color: C.label });
-    content += text(linesWithin(value, rightW - 32, 9)[0], rightX + 16, rowY - 13, { size: 9, bold: true, color: C.ink });
+  const summaryHeight = 186;
+  const totalWidth = 276;
+  const detailX = M + totalWidth + 14;
+  const detailWidth = W - totalWidth - 14;
+  const totalLabel = paid ? 'TOTAL KELUAR DARI REKENING' : 'RENCANA KELUAR DARI REKENING';
+  content += roundRect(M, top - summaryHeight, totalWidth, summaryHeight, 6, C.primary);
+  content += text(totalLabel, M + 18, top - 24, { size: 8, bold: true, color: '#cbdcf6' });
+  content += text(rp(voucher.amount + fee), M + 18, top - 60, { size: 20, bold: true, color: C.onPrimary });
+  // Ada biaya admin: pecah total supaya jumlah yang diterima penerima tetap terbaca.
+  const sx = M + totalWidth - 18;
+  let by;
+  if (fee > 0) {
+    content += text('Ditransfer ke penerima', M + 18, top - 84, { size: 8.5, color: '#cbdcf6' });
+    content += text(rp(voucher.amount), sx, top - 84, { size: 9, bold: true, align: 'right', color: C.onPrimary });
+    content += text('Biaya admin bank', M + 18, top - 100, { size: 8.5, color: '#cbdcf6' });
+    content += text(rp(fee), sx, top - 100, { size: 9, bold: true, align: 'right', color: C.onPrimary });
+    by = top - 112;
+  } else {
+    content += text('Tanpa biaya admin bank', M + 18, top - 76, { size: 8, color: '#cbdcf6' });
+    by = top - 88;
+  }
+  content += rect(M + 18, by, totalWidth - 36, 0.7, '#5274a8');
+  content += text('Dibayarkan dari', M + 18, by - 20, { size: 8, color: '#cbdcf6' });
+  linesWithin(sourceLabel || voucher.source || 'Belum dicatat', totalWidth - 36, 10).slice(0, 2).forEach((part, index) => {
+    content += text(part, M + 18, by - 38 - index * 12, { size: 10, bold: true, color: C.onPrimary });
   });
 
-  content += signatureSection(voucher, top - 184);
+  content += framedRect(detailX, top - summaryHeight, detailWidth, summaryHeight, { r: 6, border: C.border, fill: C.panel });
+  const detailLeft = detailX + 16;
+  const detailRight = detailX + detailWidth / 2 + 8;
+  content += text('INFORMASI TRANSFER', detailLeft, top - 24, { size: 10, bold: true, color: C.ink });
+  // Kotak kanan: siapa, kapan, bukti apa, dan apakah sudah dibukukan. Biaya admin ada di kotak biru.
+  const person = (value) => String(value || '').split(/\s+·\s+/);
+  const cell = (x, cy, label, value, sub, width) => {
+    content += text(label, x, cy, { size: 8, color: C.label });
+    content += text(linesWithin(value, width, 10)[0], x, cy - 15, { size: 10, bold: true, color: value.startsWith('Belum') ? C.muted : C.ink });
+    if (sub) content += text(linesWithin(sub, width, 8)[0], x, cy - 27, { size: 8, color: C.label });
+  };
+  const half = detailWidth / 2 - 24;
+  const full = detailWidth - 32;
+  const [paidName, paidRole] = person(paid && voucher.paidBy);
+  const proofs = voucher.proofs ?? [];
+  const firstProof = typeof proofs[0] === 'string' ? proofs[0] : proofs[0]?.name;
+  const [journalName, journalRole] = person(voucher.journalBy);
+  cell(detailLeft, top - 46, 'Tanggal dibayar', paid && voucher.paidAt ? formatDate(voucher.paidAt) : 'Belum dibayar', '', half);
+  cell(detailRight, top - 46, 'Dibayar oleh', paidName || 'Belum dicatat', paidRole, half);
+  content += rect(detailLeft, top - 84, full, 0.7, C.border);
+  cell(detailLeft, top - 100, 'No. referensi transfer', voucher.payRef || 'Belum dicatat', '', half);
+  cell(detailRight, top - 100, 'Bukti transfer', proofs.length ? `${proofs.length} file terlampir` : 'Belum dilampirkan', firstProof ?? '', half);
+  content += rect(detailLeft, top - 138, full, 0.7, C.border);
+  cell(detailLeft, top - 152, 'Jurnal kas keluar', voucher.journalPostedAt ? `Diposting ${formatDate(voucher.journalPostedAt)}` : 'Belum diposting',
+    voucher.journalPostedAt && journalName ? `oleh ${journalName}${journalRole ? ` - ${journalRole}` : ''}` : '', half);
+  // Catatan berbagi baris dengan jurnal supaya tinggi kotak tetap; maksimal dua baris.
+  content += text('Catatan', detailRight, top - 152, { size: 8, color: C.label });
+  const noteLines = voucher.note ? linesWithin(voucher.note, half, 9) : ['-'];
+  noteLines.slice(0, 2).forEach((part, index) => {
+    const last = index === 1 && noteLines.length > 2;
+    content += text(last ? `${part.slice(0, -3)}...` : part, detailRight, top - 166 - index * 12, { size: 9, color: voucher.note ? C.ink : C.muted });
+  });
+  content += signatureSection(voucher, top - summaryHeight - 34);
 
   pages.push(content);
   return buildPdf(pages.map((page, index) => page + footer(voucher.number, index + 1, pages.length)), { title: `Payment Voucher ${voucher.number}`, page: PAGE });
