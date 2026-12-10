@@ -45,6 +45,14 @@ export function shortLabel([from, to]) {
   if (fy === ty) return `${fd} ${MONTHS[fm - 1]} – ${td} ${MONTHS[tm - 1]} ${ty}`;
   return `${formatDate(from)} – ${formatDate(to)}`;
 }
+// Periode dari tautan laporan lain: #laporan/<key>?from=YYYY-MM-DD&to=YYYY-MM-DD. Null bila tidak ada
+// atau tidak sah; dipakai sebagai `initial` usePeriodFilter.
+export function hashRange() {
+  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '');
+  return ok(q.get('from')) && ok(q.get('to')) ? [q.get('from'), q.get('to')] : null;
+}
+
 export const rangeText = ([from, to]) => `${formatDate(from)} s.d. ${formatDate(to)}`;
 
 const [ty, tm] = parts(TODAY);

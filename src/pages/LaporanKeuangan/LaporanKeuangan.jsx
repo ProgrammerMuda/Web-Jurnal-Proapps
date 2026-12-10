@@ -38,6 +38,7 @@ import LabaRugi from './LabaRugi.jsx';
 import LabaRugiAnggaran from './LabaRugiAnggaran.jsx';
 import Neraca from './Neraca.jsx';
 import NeracaSaldo from './NeracaSaldo.jsx';
+import PerubahanEkuitas from './PerubahanEkuitas.jsx';
 
 // Laporan yang sudah punya halaman: dibuka lewat #laporan/<key>.
 const READY = {
@@ -48,6 +49,7 @@ const READY = {
   'laba-rugi': LabaRugi,
   'laba-rugi-anggaran': LabaRugiAnggaran,
   'neraca-saldo': NeracaSaldo,
+  'perubahan-ekuitas': PerubahanEkuitas,
 };
 
 const tabIcons = {

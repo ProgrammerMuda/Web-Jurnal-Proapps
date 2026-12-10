@@ -28,7 +28,7 @@ import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, rupiahShort } from '@/pages/Penjualan/utils.js';
 import { buildLedger, incomeStatement } from './ledger.js';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
-import { PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
+import { hashRange, PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
 import { AccountLink, accountHref, anyNonZero, LeadCell, num, num0, NumHeads, numColCount, pct, Ratio, RowCells, Stat, moneyShort, withVals } from './StatementParts.jsx';
 
 // --- Susunan laporan ----------------------------------------------------------------------------
@@ -141,7 +141,7 @@ export default function LabaRugi({ onBack }) {
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter();
+  const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter(hashRange() ?? undefined);
   const multi = !!months;
 
   const pl = useMemo(() => incomeStatement(ledger, range[0], range[1]), [ledger, range[0], range[1]]); // eslint-disable-line react-hooks/exhaustive-deps
