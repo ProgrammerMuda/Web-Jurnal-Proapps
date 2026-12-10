@@ -11,10 +11,10 @@ import { PageIntro } from './components.jsx';
 import { TODAY } from './data.js';
 import { orderStatus } from './orders.js';
 import { isExpired, quoteStatus } from './quotes.js';
-import { BUCKETS, openSales } from './receivables.js';
+import { futureNote, openSales, receivableSummary, salesAgingRows } from './receivables.js';
 import { creditPart, returnStatus } from './returns.js';
 import { formatHash } from './routes.js';
-import { actionsOf, days, isLate, sum, unsent } from './selectors.js';
+import { actionsOf, isLate, sum, unsent } from './selectors.js';
 import { activePayments, addDays, computeTotals, formatDate, rupiah, rupiahShort, statusOf } from './utils.js';
 
 const go = (v) => {
@@ -123,11 +123,10 @@ export default function Overview() {
     { key: 'open', label: 'Faktur belum lunas', hint: 'menunggu pembayaran', tab: 'invoices', count: open.length },
   ];
 
-  // --- Umur piutang ---
-  const buckets = BUCKETS.map((b) => ({ ...b, value: 0 }));
-  open.forEach(({ s, balance }) => {
-    buckets.find((b) => b.test(days(s.dueDate))).value += balance;
-  });
+  // --- Umur piutang --- (hitungan bersama dengan Piutang Usaha dan laporan Umur Piutang)
+  const umur = receivableSummary(salesAgingRows(sales));
+  const buckets = umur.buckets;
+  const umurNote = futureNote(openSales(sales));
 
   // --- Piutang per pelanggan ---
   const perPelanggan = Object.values(
@@ -293,9 +292,10 @@ export default function Overview() {
                 right={<Button variant="default" size="compact-xs" radius="xl" onClick={() => go({ name: 'tab', tab: 'receivables' })} style={{ flexShrink: 0 }}>Rincian</Button>}
               />
               <Progress.Root size={8} radius="xl" my="sm" bg="gray.1">
-                {buckets.map((b) => b.value > 0 && <Progress.Section key={b.key} value={(b.value / piutang) * 100} color={b.color} />)}
+                {buckets.map((b) => b.value > 0 && <Progress.Section key={b.key} value={(b.value / (umur.total || 1)) * 100} color={b.color} />)}
               </Progress.Root>
               <Legend items={buckets.map((b) => ({ ...b, value: rupiah(b.value), muted: !b.value }))} />
+              {umurNote && <Text fz="xs" c="slate.6" mt="xs">{umurNote}</Text>}
             </Card>
 
             <Card withBorder radius="lg" padding="lg" bg="white">

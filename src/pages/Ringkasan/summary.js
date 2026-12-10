@@ -1,3 +1,4 @@
+import { receivableSummary, salesAgingRows } from '@/pages/Penjualan/receivables.js';
 // B4: angka Ringkasan dihitung dari data yang sama dengan halaman Faktur Penjualan,
 // bukan dari daftar dummy tersendiri. Sebelumnya dua halaman itu punya sumbernya
 // masing-masing, jadi "95 faktur / piutang Rp131 jt" di sini tidak pernah cocok dengan
@@ -41,19 +42,6 @@ const monthLabel = (key) => {
   return `${MONTHS[m - 1]} ${String(y).slice(2)}`;
 };
 
-// Umur piutang dihitung dari jatuh tempo ke tanggal aplikasi.
-const daysLate = (dueDate) =>
-  Math.floor((new Date(`${TODAY}T00:00:00Z`) - new Date(`${dueDate}T00:00:00Z`)) / 86400000);
-
-// Lima kelompok, sama dengan Piutang Usaha dan Ringkasan Penjualan (Penjualan/receivables.js).
-const AGING_BUCKETS = [
-  { label: 'Belum jatuh tempo', max: 0, color: 'primary.3' },
-  { label: 'Terlambat 1–30 hari', max: 30, color: 'yellow.5' },
-  { label: 'Terlambat 31–60 hari', max: 60, color: 'orange.6' },
-  { label: 'Terlambat 61–90 hari', max: 90, color: 'red.5' },
-  { label: 'Terlambat > 90 hari', max: Infinity, color: 'red.8' },
-];
-
 export function buildSummary(sales, contactsById) {
   // Dasar yang sama dengan kartu statistik di halaman Faktur: draf belum menagih,
   // faktur batal berhenti menagih.
@@ -87,15 +75,8 @@ export function buildSummary(sales, contactsById) {
   const maxJuta = puncak > 0 ? Math.ceil(puncak / 1e6 / 4) * 4 : 4;
 
   // --- umur piutang --------------------------------------------------------------
-  const agingRows = AGING_BUCKETS.map((b, i) => {
-    const bawah = i === 0 ? -Infinity : AGING_BUCKETS[i - 1].max;
-    const anggota = belumLunas.filter((s) => {
-      const hari = daysLate(s.dueDate);
-      return i === 0 ? hari <= 0 : hari > bawah && hari <= b.max;
-    });
-    const amount = sum(anggota, (s) => t(s).balance);
-    return { label: b.label, color: b.color, invoices: anggota.length, amount, pct: pct(amount, piutang) };
-  });
+  const age = receivableSummary(salesAgingRows(sales));
+  const agingRows = age.buckets.map((b) => ({ label: b.label, color: b.color, invoices: b.count, amount: b.value, pct: pct(b.value, age.total) }));
 
   // --- penagihan: per pelanggan, terbesar lebih dulu ------------------------------
   const perPelanggan = new Map();
@@ -202,8 +183,8 @@ export function buildSummary(sales, contactsById) {
     priority,
     recentInvoices,
     aging: {
-      total: rupiah(piutang),
-      invoices: belumLunas.length,
+      total: rupiah(age.total),
+      invoices: age.count,
       rows: agingRows,
     },
     cashAccounts,

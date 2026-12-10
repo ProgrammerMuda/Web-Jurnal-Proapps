@@ -29,7 +29,7 @@ import { Callout } from '@/pages/Pembelian/components.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { addDays, formatDate, rupiah, rupiahShort } from '@/pages/Penjualan/utils.js';
 import { describe } from './BukuBesar.jsx';
-import { accountsByCode, balanceSheet, buildLedger, cashFlow, OVERDRAFT_CAT } from './ledger.js';
+import { accountsByCode, balanceSheet, buildLedger, cashFlow, isCashAccount, OVERDRAFT_CAT } from './ledger.js';
 import { PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
 import { AccountLink, anyNonZero, MODULE_COLOR, moneyShort, num, num0, NumHeads, numColCount, RowCells, Stat, withVals } from './StatementParts.jsx';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx } from './statementExport.js';
@@ -70,6 +70,28 @@ function reconRows(cols, multi) {
   });
   rows.push(v({ type: 'grand', label: 'Kas bersih dari aktivitas operasi' }, (c) => c.indirect.operasi));
   return rows;
+}
+
+// Excel memuat jurnal pembentuk di bawah setiap pos. Pada perbandingan, nilai jurnal hanya
+// mengisi kolom periodenya; pada tampilan per bulan, nilai juga mengisi kolom Total.
+function xlsxJournalLines(item, cols, multi) {
+  const periods = multi ? cols.slice(0, -1) : cols;
+  return periods.flatMap((cf, periodIndex) => {
+    const matching = cf.sections.flatMap((s) => s.items).find((it) => it.key === item.key);
+    return (matching?.rows ?? []).map(({ entry, amount }) => {
+      const values = Array(multi ? cols.length : cols.length === 2 ? 4 : 1).fill(null);
+      values[periodIndex] = amount;
+      if (multi) values[values.length - 1] = amount;
+      const memo = [...new Set(entry.lines.filter((line) => !isCashAccount(line.code)).map((line) => line.memo).filter(Boolean))].join('; ');
+      const description = describe(entry);
+      return {
+        type: 'detail',
+        date: formatDate(entry.date),
+        label: `#${entry.no} · ${description}${memo && !description.includes(memo) ? ` · ${memo}` : ''}`,
+        detailVals: values,
+      };
+    });
+  });
 }
 
 function JournalLine({ entry: e, amount, cols }) {
@@ -229,8 +251,15 @@ export default function ArusKas({ onBack }) {
     const toLine = (r) => (r.type === 'item' ? { type: 'account', code: '', label: r.label, sub: '', a: r.a, b: r.b, vals: r.vals }
       : r.type === 'empty' ? null
         : { type: r.type, label: r.label, a: r.a, b: r.b, vals: r.vals });
+    const summaryLines = rows.map(toLine).filter(Boolean);
+    const statementLines = format === 'xlsx'
+      ? rows.flatMap((r) => {
+        const line = toLine(r);
+        return line ? [line, ...(r.type === 'item' ? xlsxJournalLines(r, cols, multi) : [])] : [];
+      })
+      : summaryLines;
     const lines = [
-      ...rows.map(toLine).filter(Boolean),
+      ...statementLines,
       { type: 'section', label: 'Rekonsiliasi laba bersih ke kas bersih dari aktivitas operasi' },
       ...recon.map((r) => ({ ...toLine(r), type: r.type === 'grand' ? 'result' : 'account' })),
     ];
@@ -239,10 +268,13 @@ export default function ArusKas({ onBack }) {
       title: 'Arus Kas',
       company: COMPANY.name,
       period: periodLine,
-      headers: ['Keterangan', '', ...(multi ? [...months.map((m) => m.label), 'Total'] : [labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])])],
+      headers: format === 'xlsx'
+        ? ['Tanggal / pos', 'Keterangan / jurnal', ...(multi ? [...months.map((m) => m.label), 'Total'] : [labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])])]
+        : ['Keterangan', '', ...(multi ? [...months.map((m) => m.label), 'Total'] : [labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])])],
       compare,
       monthly: multi,
       lines,
+      xlsxWidths: [16, 76, ...(multi ? [...months.map(() => 18), 20] : compare ? [20, 20, 20, 10] : [20])],
       footnote: `Metode langsung (PSAK 2), dari ${cf.count} jurnal kas. Angka dalam kurung = kas keluar. Diekspor ${formatDate(TODAY)}.`,
       num: multi ? num0 : num,
     };

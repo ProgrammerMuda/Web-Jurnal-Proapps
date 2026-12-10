@@ -7,21 +7,10 @@ import { TODAY } from './data.js';
 import { PIUTANG_UMUM } from './journal.js';
 import { orderStatus, orderValueSplit } from './orders.js';
 import { customerCredit } from './returns.js';
-import { addDays, computeTotals, statusOf } from './utils.js';
+import { addDays, computeTotals, rupiahShort, statusOf } from './utils.js';
 
-// Hari keterlambatan: positif = lewat jatuh tempo, nol/negatif = belum.
-export const daysLate = (dueDate, asOf = TODAY) =>
-  Math.round((new Date(`${asOf}T00:00:00Z`) - new Date(`${dueDate}T00:00:00Z`)) / 86400000);
-
-// Lima kelompok umur, dipakai semua halaman (keputusan rancangan #1).
-export const BUCKETS = [
-  { key: 'current', label: 'Belum jatuh tempo', short: 'Belum JT', color: 'green.6', test: (d) => d <= 0 },
-  { key: 'd30', label: '1–30 hari', short: '1–30', color: 'yellow.6', test: (d) => d <= 30 },
-  { key: 'd60', label: '31–60 hari', short: '31–60', color: 'orange.6', test: (d) => d <= 60 },
-  { key: 'd90', label: '61–90 hari', short: '61–90', color: 'red.5', test: (d) => d <= 90 },
-  { key: 'old', label: '> 90 hari', short: '> 90', color: 'red.8', test: () => true },
-];
-export const bucketOf = (late) => BUCKETS.find((b) => b.test(late));
+import { BUCKETS, bucketOf, daysLate } from '@/lib/aging.js';
+export { BUCKETS, bucketOf, daysLate };
 
 // Faktur yang masih menagih: sudah terbit, tidak batal, dan sisanya di atas nol (keputusan #3).
 // Faktur yang diretur sebagai kredit tetap ikut bila sisanya belum tertutup.
@@ -54,8 +43,15 @@ export const AGE_FILTERS = [
   { value: 'all', label: 'Semua umur', match: () => true },
   { value: 'overdue', label: 'Lewat jatuh tempo', match: (r) => r.late > 0 },
   { value: 'soon', label: 'Jatuh tempo ≤ 7 hari', match: (r) => r.late <= 0 && r.sale.dueDate <= addDays(TODAY, 7) },
-  ...BUCKETS.map((b) => ({ value: b.key, label: b.label, match: (r) => r.bucket === b.key })),
+  // Faktur bertanggal setelah hari ini belum masuk umur (sama dengan laporan Umur Piutang).
+  ...BUCKETS.map((b) => ({ value: b.key, label: b.label, match: (r) => r.bucket === b.key && !r.future })),
 ];
+
+// Catatan kartu umur: faktur bertanggal ke depan dihitung di total piutang, tetapi belum punya umur.
+export const futureNote = (rows) => {
+  const f = rows.filter((r) => r.future);
+  return f.length ? `${f.length} faktur bertanggal setelah hari ini (${rupiahShort(sumBy(f, (r) => r.balance))}) belum masuk umur.` : null;
+};
 
 // Ringkasan angka kartu: total, lewat jatuh tempo, jatuh tempo 7 hari, dan umur per kelompok.
 export function receivableSummary(rows) {
@@ -124,9 +120,11 @@ export const RECEIVABLE_ACCOUNTS = [...new Set([...accountFamily('1-10100'), PIU
 // pembayaran, retur, dan pembatalan bertanggal <= asOf yang dihitung.
 const dayOf = (iso) => (iso ? iso.slice(0, 10) : null);
 export function balanceAsOf(sale, asOf = TODAY) {
-  if (sale.draft || sale.date > asOf) return 0;
-  const batal = dayOf(sale.cancelledAt);
-  if (batal && batal <= asOf) return 0;
+  return saleAsOf(sale, asOf)?.balance ?? 0;
+}
+
+function saleAsOf(sale, asOf) {
+  if (sale.draft || sale.date > asOf || (sale.cancelledAt && dayOf(sale.cancelledAt) <= asOf)) return null;
   const { total } = computeTotals(sale);
   const dibayar = sumBy(
     (sale.payments ?? []).filter((p) => p.date <= asOf && !(dayOf(p.cancelledAt) && dayOf(p.cancelledAt) <= asOf)),
@@ -136,7 +134,16 @@ export function balanceAsOf(sale, asOf = TODAY) {
     (sale.returns ?? []).filter((r) => r.date <= asOf),
     (r) => r.deducted ?? (r.settlement === 'deduct' ? r.amount : 0),
   );
-  return total - dibayar - dipotong;
+  return { total: total - dipotong, paid: dibayar, balance: total - dibayar - dipotong };
+}
+
+export function salesAgingRows(sales, asOf = TODAY) {
+  return sales.flatMap((sale) => {
+    const amounts = saleAsOf(sale, asOf);
+    if (!amounts?.balance) return [];
+    const late = daysLate(sale.dueDate, asOf);
+    return [{ sale, id: sale.id, customerId: sale.customerId, ...amounts, late, bucket: bucketOf(late).key }];
+  });
 }
 
 // Cek ke buku besar per tanggal. Total per faktur (hari ini, termasuk transaksi bertanggal ke

@@ -7,16 +7,10 @@ export const categories = [
   { value: 'anggaran', label: 'Anggaran & Analisis', icon: 'anggaran' },
 ];
 
+// Urutan kartu mengikuti urutan baku laporan keuangan (PSAK 201): Neraca, Laba Rugi, Perubahan
+// Ekuitas, Arus Kas; lalu Neraca Saldo dan laporan pendukung (umur piutang/hutang), buku & jurnal,
+// kemudian anggaran & analisis. Laporan baru disisipkan di kelompoknya, bukan di awal daftar.
 export const reports = [
-  {
-    key: 'buku-besar',
-    title: 'Buku Besar',
-    subtitle: 'General Ledger',
-    description:
-      'Telusuri mutasi debit, kredit, dan pergerakan saldo berjalan setiap akun secara komprehensif dalam satu periode pembukuan.',
-    category: 'buku',
-    icon: 'book',
-  },
   {
     key: 'neraca',
     title: 'Neraca',
@@ -36,13 +30,13 @@ export const reports = [
     icon: 'chart',
   },
   {
-    key: 'neraca-saldo',
-    title: 'Neraca Saldo',
-    subtitle: 'Trial Balance',
+    key: 'perubahan-ekuitas',
+    title: 'Perubahan Ekuitas',
+    subtitle: 'Statement of Changes in Equity',
     description:
-      'Memastikan keseimbangan total debit dan kredit dari seluruh akun sebelum proses penutupan buku dan laporan akhir.',
+      'Menganalisis pergerakan modal pemilik, tambahan modal disetor, penarikan prive, serta akumulasi laba ditahan selama periode berjalan.',
     category: 'keuangan',
-    icon: 'table',
+    icon: 'transfer',
   },
   {
     key: 'arus-kas',
@@ -54,6 +48,42 @@ export const reports = [
     icon: 'money',
   },
   {
+    key: 'neraca-saldo',
+    title: 'Neraca Saldo',
+    subtitle: 'Trial Balance',
+    description:
+      'Memastikan keseimbangan total debit dan kredit dari seluruh akun sebelum proses penutupan buku dan laporan akhir.',
+    category: 'keuangan',
+    icon: 'table',
+  },
+  {
+    key: 'umur-piutang',
+    title: 'Umur Piutang',
+    subtitle: 'Accounts Receivable Aging',
+    description:
+      'Sisa piutang per pelanggan dan faktur pada tanggal laporan, dikelompokkan menurut lama lewat jatuh tempo.',
+    category: 'keuangan',
+    icon: 'receivable',
+  },
+  {
+    key: 'umur-hutang',
+    title: 'Umur Hutang',
+    subtitle: 'Accounts Payable Aging',
+    description:
+      'Sisa hutang per vendor dan faktur pada tanggal laporan, dikelompokkan menurut lama lewat jatuh tempo.',
+    category: 'keuangan',
+    icon: 'payable',
+  },
+  {
+    key: 'buku-besar',
+    title: 'Buku Besar',
+    subtitle: 'General Ledger',
+    description:
+      'Telusuri mutasi debit, kredit, dan pergerakan saldo berjalan setiap akun secara komprehensif dalam satu periode pembukuan.',
+    category: 'buku',
+    icon: 'book',
+  },
+  {
     key: 'jurnal-umum',
     title: 'Jurnal Umum',
     subtitle: 'Journal Entry Log',
@@ -61,15 +91,6 @@ export const reports = [
       'Daftar kronologis dari seluruh pencatatan transaksi jurnal debit-kredit dengan referensi transaksi dan memo penjelasan.',
     category: 'buku',
     icon: 'trend',
-  },
-  {
-    key: 'perubahan-ekuitas',
-    title: 'Perubahan Ekuitas',
-    subtitle: 'Statement of Changes in Equity',
-    description:
-      'Menganalisis pergerakan modal pemilik, tambahan modal disetor, penarikan prive, serta akumulasi laba ditahan selama periode berjalan.',
-    category: 'keuangan',
-    icon: 'transfer',
   },
   {
     key: 'ringkasan-bisnis',

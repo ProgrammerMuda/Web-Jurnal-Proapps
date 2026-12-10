@@ -14,6 +14,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowsLeftRight,
+  HandCoins,
+  Receipt,
   Book,
   Books,
   ChartBar,
@@ -41,7 +43,11 @@ import NeracaSaldo from './NeracaSaldo.jsx';
 import PerubahanEkuitas from './PerubahanEkuitas.jsx';
 
 // Laporan yang sudah punya halaman: dibuka lewat #laporan/<key>.
+import { UmurPiutang, UmurHutang } from './AgingReport.jsx';
+
 const READY = {
+  'umur-piutang': UmurPiutang,
+  'umur-hutang': UmurHutang,
   'arus-kas': ArusKas,
   'buku-besar': BukuBesar,
   'jurnal-umum': JurnalUmum,
@@ -68,6 +74,8 @@ const reportIcons = {
   transfer: ArrowsLeftRight,
   pie: ChartPieSlice,
   budget: CurrencyCircleDollar,
+  receivable: HandCoins,
+  payable: Receipt,
 };
 
 function PageIntro() {
@@ -124,7 +132,7 @@ function ReportCard({ report, onOpen }) {
   );
 }
 
-export default function LaporanKeuangan() {
+export default function LaporanKeuangan({ onNavigate }) {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const on = () => setHash(window.location.hash);
@@ -138,7 +146,7 @@ export default function LaporanKeuangan() {
     window.scrollTo({ top: 0 });
   };
   return Report ? (
-    <Report
+    <Report onNavigate={onNavigate}
       onBack={() => {
         window.location.hash = 'laporan';
       }}

@@ -111,6 +111,16 @@ export function exportStatementXlsx({ filename, title, company, period, headers,
           ...nums(l, s),
         ],
       });
+    } else if (l.type === 'detail') {
+      const s = { color: MUTED, fill: 'F8FAFC', border: { bottom: 'thin' }, borderColor: 'E2E8F0' };
+      rows.push({
+        height: Math.min(72, Math.max(22, Math.ceil(l.label.length / 72) * 17)),
+        cells: [
+          { v: l.date, s },
+          { v: l.label, s: { ...s, color: INK, indent: 2, wrap: true } },
+          ...l.detailVals.map((v) => ({ v: v == null ? null : round2(v), s: { ...s, color: v < 0 ? 'B91C1C' : INK, numFmt: NUM, align: 'right' } })),
+        ],
+      });
     } else if (l.type === 'total') {
       const s = { bold: true, color: NAVY, fill: PALE, border: { top: 'thin', bottom: 'thin' }, borderColor: BLUE };
       rows.push({ height: 20, cells: [{ v: l.label, s }, { s }, ...nums(l, s)] });

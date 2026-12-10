@@ -29,6 +29,8 @@ import { customerReminderNote, JournalModal, SendModal } from './Dialogs.jsx';
 import PaymentModal from './PaymentModal.jsx';
 import {
   AGE_FILTERS,
+  futureNote,
+  salesAgingRows,
   BUCKETS,
   byCustomer,
   creditTotal,
@@ -72,7 +74,7 @@ function CardHead({ title, text, right }) {
 
 // Umur piutang: satu bar bersegmen lalu lima baris kelompok. Total sudah ada di kartu atas,
 // jadi kartu ini hanya menjawab "seberapa lama". Baris yang berisi bisa diklik untuk menyaring.
-function AgingCard({ buckets, total, active, onPick }) {
+function AgingCard({ buckets, total, active, onPick, note }) {
   return (
     <Card withBorder radius="lg" padding="lg" bg="white" h="100%">
       <CardHead
@@ -86,6 +88,8 @@ function AgingCard({ buckets, total, active, onPick }) {
           )
         }
       />
+      <Anchor href="#laporan/umur-piutang" size="sm" mt="xs">Lihat laporan</Anchor>
+      {note && <Text fz="xs" c="slate.6" mt={4}>{note}</Text>}
       <Progress.Root size={8} radius="xl" mt="lg" bg="gray.1">
         {buckets.map((b) => b.value > 0 && <Progress.Section key={b.key} value={(b.value / total) * 100} color={b.color} />)}
       </Progress.Root>
@@ -137,6 +141,7 @@ export default function Piutang({ onNavigate }) {
 
   const rows = useMemo(() => openSales(sales), [sales]);
   const summary = useMemo(() => receivableSummary(rows), [rows]);
+  const ageSummary = useMemo(() => receivableSummary(salesAgingRows(sales)), [sales]);
   const customers = useMemo(() => byCustomer(rows, salesReturns), [rows, salesReturns]);
   const credit = useMemo(
     () => creditTotal(salesReturns, [...new Set(salesReturns.map((r) => r.customerId))]),
@@ -352,8 +357,9 @@ export default function Piutang({ onNavigate }) {
       ) : (
         <>
           <AgingCard
-            buckets={summary.buckets}
-            total={summary.total}
+            buckets={ageSummary.buckets}
+            total={ageSummary.total}
+            note={futureNote(rows)}
             active={age}
             onPick={(key) => setFilter(tab, age === key ? 'all' : key, sortBy)}
           />

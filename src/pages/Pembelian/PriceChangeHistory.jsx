@@ -65,7 +65,9 @@ export default function PriceChangeHistory({ po, changes }) {
               </Group>
 
               {change.reason && <Text fz="xs" c="slate.7" mb="sm">Alasan: {change.reason}</Text>}
-              <CompareTable head={['Item', `Harga lama ${label}`, 'Harga baru', 'Selisih / satuan', ...(hasImpact ? ['Dampak'] : [])]} minWidth={hasImpact ? 760 : 640}>
+              {/* Sama dengan kartu pengajuan: selisih per satuan di bawah harga baru, supaya tabel
+                  muat di kolom detail tanpa digulir ke samping. */}
+              <CompareTable head={['Item', `Harga lama ${label}`, 'Harga baru', ...(hasImpact ? ['Dampak'] : [])]} minWidth={hasImpact ? 560 : 420}>
                 {change.items.map((c) => {
                   const item = po.items.find((i) => i.id === c.itemId);
                   const difference = c.price - c.oldPrice;
@@ -76,20 +78,22 @@ export default function PriceChangeHistory({ po, changes }) {
                         <Text fz="sm" c="slate.9">{item?.desc ?? c.itemId}</Text>
                         {hasImpact && <Text fz="xs" c="slate.6">{c.affectedQty} {item?.unit ?? 'unit'} terkena perubahan</Text>}
                       </Table.Td>
-                      <Table.Td ta="right">{rupiah(c.oldPrice)}</Table.Td>
-                      <Table.Td ta="right" fw={600}>{rupiah(c.price)}</Table.Td>
-                      <Table.Td ta="right" c={color} fw={600}>{signedDelta(difference)}</Table.Td>
-                      {hasImpact && <Table.Td ta="right" c={color} fw={600}>{signedDelta(difference * c.affectedQty)}</Table.Td>}
+                      <Table.Td ta="right" c="slate.7">{rupiah(c.oldPrice)}</Table.Td>
+                      <Table.Td ta="right">
+                        <Text fz="sm" c="slate.9">{rupiah(c.price)}</Text>
+                        {difference !== 0 && <Text fz="xs" c={color}>{difference > 0 ? 'naik' : 'turun'} {rupiah(Math.abs(difference))} / {item?.unit ?? 'unit'}</Text>}
+                      </Table.Td>
+                      {hasImpact && <Table.Td ta="right" c={color}>{signedDelta(difference * c.affectedQty)}</Table.Td>}
                     </Table.Tr>
                   );
                 })}
+                {hasImpact && (
+                  <Table.Tr bg="slate.0">
+                    <Table.Td colSpan={3} fw={600} c="slate.9">Total dampak, sebelum pajak</Table.Td>
+                    <Table.Td ta="right" fw={700} c={impact > 0 ? 'red.7' : impact < 0 ? 'green.8' : 'slate.9'}>{signedDelta(impact)}</Table.Td>
+                  </Table.Tr>
+                )}
               </CompareTable>
-              {hasImpact && (
-                <Group justify="flex-end" gap="sm" mt="xs">
-                  <Text fz="xs" c="slate.7">Total dampak sebelum pajak</Text>
-                  <Text fz="sm" fw={700} c={impact > 0 ? 'red.7' : impact < 0 ? 'green.8' : 'slate.9'}>{signedDelta(impact)}</Text>
-                </Group>
-              )}
 
               <Text fz="xs" fw={700} c="slate.9" mt="md" mb="xs">Persetujuan</Text>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">

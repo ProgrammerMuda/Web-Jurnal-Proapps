@@ -1,3 +1,5 @@
+import { BUCKETS, daysLate } from '@/lib/aging.js';
+import { payableRows } from './payables.js';
 // Turunan data untuk menu "Buat baru" (dokumen siap dilanjutkan) dan halaman Ringkasan.
 import { personLabel, TODAY } from './data.js';
 import { blockedBySoD, approvalState, canApprove, isApproverTurn, canCreate, canVerify, prBlockedBySoD, receiptDoc, receiptKind, receiptName, samePerson } from './permissions.js';
@@ -98,7 +100,7 @@ export function readiness(pb) {
   return r;
 }
 
-export const daysLate = (dueIso) => Math.floor((Date.parse(TODAY) - Date.parse(dueIso)) / 864e5);
+export { daysLate };
 
 // --- Batas wajar tiap langkah (hari) --------------------------------------------------------------
 // Berapa lama sebuah tugas boleh menggantung sebelum dianggap terlambat dan ditandai di dashboard
@@ -144,21 +146,11 @@ export function taskAge(a) {
 const isoPlus = (iso, days) => new Date(Date.parse(iso) + days * 864e5).toISOString().slice(0, 10);
 
 export function aging(pb) {
-  const buckets = [
-    { key: 'cur', label: 'Belum jatuh tempo', value: 0, color: 'green.6' },
-    { key: '30', label: '1–30 hari', value: 0, color: 'yellow.6' },
-    { key: '60', label: '31–60 hari', value: 0, color: 'orange.6' },
-    { key: '90', label: '61–90 hari', value: 0, color: 'red.5' },
-    { key: '91', label: 'Lebih dari 90 hari', value: 0, color: 'red.8' },
-  ];
-  for (const i of pb.invoices) {
-    const bal = invTotals(i, pb.calc).balance;
-    if (bal <= 0) continue;
-    const d = daysLate(i.dueDate);
-    const idx = d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : d <= 90 ? 3 : 4;
-    buckets[idx].value += bal;
-  }
-  return buckets;
+  const rows = payableRows(pb);
+  return BUCKETS.map((b) => {
+    const items = rows.filter((r) => r.bucket === b.key);
+    return { ...b, count: items.length, value: items.reduce((n, r) => n + r.balance, 0) };
+  });
 }
 
 // Daftar "Perlu tindakan" untuk satu peran. Urutan: keputusan, pembayaran, verifikasi, tindak lanjut.

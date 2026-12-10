@@ -1,3 +1,4 @@
+import { BUCKETS } from '@/lib/aging.js';
 // Hutang Usaha: sisa tagihan per faktur, penerima, dan retensi pembelian.
 import { useMemo, useState } from 'react';
 import { Anchor, Badge, Box, Button, Card, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
@@ -9,19 +10,12 @@ import { downloadCsv } from '@/pages/Kontak/utils.js';
 import { DocNumber, ListShell, PageIntro, RowMenu, TabBar } from './components.jsx';
 import { TODAY } from './data.js';
 import { canCreate } from './permissions.js';
-import { daysLate } from './selectors.js';
+import { aging, daysLate } from './selectors.js';
 import { formatDate, invTotals, isDpInvoice, isExpense, poRetention, rupiah, rupiahShort, sum, vendorCredit } from './utils.js';
 
 const tabular = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 // Lima kelompok umur, sama dengan Piutang Usaha.
-const BUCKETS = [
-  { key: 'current', label: 'Belum jatuh tempo', short: 'Belum jatuh tempo', color: 'green.6', test: (d) => d <= 0 },
-  { key: 'd30', label: '1–30 hari', short: '1–30', color: 'yellow.6', test: (d) => d <= 30 },
-  { key: 'd60', label: '31–60 hari', short: '31–60', color: 'orange.6', test: (d) => d <= 60 },
-  { key: 'd90', label: '61–90 hari', short: '61–90', color: 'red.5', test: (d) => d <= 90 },
-  { key: 'old', label: '> 90 hari', short: '> 90', color: 'red.8', test: () => true },
-];
 const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 const AGE_FILTERS = [
   { value: 'all', label: 'Semua umur', match: () => true },
@@ -76,6 +70,7 @@ function AgingCard({ buckets, total, active, onPick }) {
           )
         }
       />
+      <Anchor href="#laporan/umur-hutang" size="sm" mt="xs">Lihat laporan</Anchor>
       <Progress.Root size={8} radius="xl" mt="lg" bg="gray.1">
         {buckets.map((b) => b.value > 0 && <Progress.Section key={b.key} value={(b.value / total) * 100} color={b.color} />)}
       </Progress.Root>
@@ -110,6 +105,7 @@ function AgingCard({ buckets, total, active, onPick }) {
 }
 
 export default function LaporanHutang({ pb, go }) {
+  const ageBuckets = useMemo(() => aging(pb), [pb]);
   const role = pb.role;
   const canPr = canCreate(role, 'pr');
   const vname = (id) => pb.vendorsById[id]?.name ?? '—';
@@ -133,10 +129,6 @@ export default function LaporanHutang({ pb, go }) {
       vendors: new Set(rows.map((r) => r.vendorId)).size,
       late: { value: sum(late, (r) => r.t.balance), count: late.length, oldest: Math.max(0, ...late.map((r) => r.late)) },
       soon: { value: sum(soon, (r) => r.t.balance), count: soon.length },
-      buckets: BUCKETS.map((b) => {
-        const isi = rows.filter((r) => r.bucket === b.key);
-        return { ...b, value: sum(isi, (r) => r.t.balance), count: isi.length };
-      }),
     };
   }, [rows]);
   const retensi = useMemo(
@@ -156,7 +148,7 @@ export default function LaporanHutang({ pb, go }) {
   );
   const retensiTotal = sum(retensi, (x) => x.rt.balance);
   const retensiAktif = retensi.filter(({ rt }) => rt.balance > 0).length;
-  const [tab, setTab] = useState(rows.length ? 'vendors' : retensi.length ? 'retention' : 'vendors');
+  const [tab, setTab] = useState(window.location.hash.endsWith('?tab=retention') ? 'retention' : rows.length ? 'vendors' : retensi.length ? 'retention' : 'vendors');
   const [age, setAge] = useState('all');
   const [vendorId, setVendorId] = useState(null);
   const [query, setQuery] = useState('');
@@ -367,8 +359,8 @@ export default function LaporanHutang({ pb, go }) {
       )}
       {rows.length > 0 && (
         <AgingCard
-          buckets={summary.buckets}
-          total={summary.total || 1}
+          buckets={ageBuckets}
+          total={sum(ageBuckets, (b) => b.value) || 1}
           active={age}
           onPick={(key) => setFilter(tab === 'retention' ? 'invoices' : tab, age === key ? 'all' : key)}
         />
