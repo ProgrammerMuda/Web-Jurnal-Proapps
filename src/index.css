@@ -337,6 +337,64 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* Laporan per bulan: kolom Kode dan Akun (Arus Kas: Keterangan) dibekukan di kiri, kolom bulan
+   digulir ke samping. Di ponsel kolom kode disembunyikan dan aturan bs-cmp di bawah yang dipakai. */
+@media (min-width: 48em) {
+  .bs-multi tr > :first-child,
+  .bs-multi tr > .bs-code + * {
+    position: sticky;
+    z-index: 1;
+    background: var(--mantine-color-white);
+  }
+  .bs-multi tr > :first-child {
+    left: 0;
+  }
+  .bs-multi .bs-code {
+    width: 96px;
+    min-width: 96px;
+    max-width: 96px;
+  }
+  .bs-multi tr > .bs-code + * {
+    left: 96px;
+    width: 280px;
+    min-width: 280px;
+    max-width: 280px;
+  }
+  .bs-multi.bs-onelead tr > :first-child {
+    width: 320px;
+    min-width: 320px;
+    max-width: 320px;
+  }
+  /* Garis di tepi kanan bagian yang dibekukan. */
+  .bs-multi tr > .bs-code + *,
+  .bs-multi tr > td[colspan='2']:first-child,
+  .bs-multi.bs-onelead tr > :first-child {
+    box-shadow: inset -1px 0 0 var(--mantine-color-gray-3);
+  }
+  .bs-multi thead tr > :first-child,
+  .bs-multi thead tr > .bs-code + *,
+  .bs-multi .bs-group > :first-child,
+  .bs-multi .bs-total > :first-child,
+  .bs-multi .bs-group > .bs-code + *,
+  .bs-multi .bs-total > .bs-code + * {
+    background: var(--mantine-color-slate-0);
+  }
+  /* Judul pos selebar tabel: tulisannya ikut menempel di kiri saat digulir. */
+  .bs-multi .bs-section td > * {
+    position: sticky;
+    left: var(--mantine-spacing-md);
+    display: inline-block;
+  }
+}
+@media (min-width: 48em) and (hover: hover) and (pointer: fine) {
+  .bs-multi .bs-line:hover > td {
+    background: var(--mantine-color-slate-0);
+  }
+}
+/* Laporan per bulan: kolom Total diberi latar tipis supaya terpisah dari kolom bulan. */
+.bs-table .bs-mtotal {
+  background: var(--mantine-color-slate-0);
+}
 /* Ponsel: kolom kode disembunyikan dan indentasi diperkecil supaya angka cepat terlihat. */
 @media (max-width: 47.99em) {
   .bs-table {

@@ -29,23 +29,21 @@ import { formatDate, rupiahShort } from '@/pages/Penjualan/utils.js';
 import { buildLedger, incomeStatement } from './ledger.js';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
 import { PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
-import { AccountLink, accountHref, LeadCell, num, NumCells, pct, Ratio, Stat, moneyShort } from './StatementParts.jsx';
+import { AccountLink, accountHref, anyNonZero, LeadCell, num, num0, NumHeads, numColCount, pct, Ratio, RowCells, Stat, moneyShort, withVals } from './StatementParts.jsx';
 
 // --- Susunan laporan ----------------------------------------------------------------------------
-// Gabungkan laporan periode dan pembandingnya per seksi; akun yang hanya ada di salah satu
-// periode tetap tampil dengan nol di sisi lainnya.
-function buildTree(cur, prev) {
-  return cur.sections.map((s, i) => {
-    const ps = prev?.sections[i];
+// Gabungkan laporan per kolom (periode + pembanding, atau tiap bulan + total) per seksi; akun
+// yang hanya ada di sebagian kolom tetap tampil dengan nol di kolom lainnya.
+function buildTree(cols, multi) {
+  return cols[0].sections.map((s, i) => {
     const map = new Map();
-    s.accounts.forEach((a) => map.set(a.code, { key: a.code, code: a.code, name: a.name, category: a.category, a: a.balance, b: prev ? 0 : null }));
-    ps?.accounts.forEach((a) => {
-      const row = map.get(a.code) ?? { key: a.code, code: a.code, name: a.name, category: a.category, a: 0 };
-      row.b = a.balance;
+    cols.forEach((st, k) => st.sections[i].accounts.forEach((a) => {
+      const row = map.get(a.code) ?? { key: a.code, code: a.code, name: a.name, category: a.category, arr: cols.map(() => 0) };
+      row.arr[k] = a.balance;
       map.set(a.code, row);
-    });
-    const rows = [...map.values()].sort((x, y) => x.code.localeCompare(y.code));
-    return { key: s.key, label: s.label, sign: s.sign, rows, a: s.total, b: ps ? ps.total : null };
+    }));
+    const rows = [...map.values()].sort((x, y) => x.code.localeCompare(y.code)).map(({ arr, ...r }) => withVals(r, arr, multi));
+    return withVals({ key: s.key, label: s.label, sign: s.sign, rows }, cols.map((st) => st.sections[i].total), multi);
   });
 }
 
@@ -58,29 +56,30 @@ const RESULTS = {
 
 // Baris tabel sesuai mode, saldo nol, dan pencarian. Seksi selalu tampil (totalnya "-" bila
 // kosong) supaya susunan laporan tidak berubah-ubah; yang disaring hanya baris akun.
-function flatten(tree, totals, prevTotals, { mode, hideZero, q }) {
+function flatten(tree, totalsList, multi, { mode, hideZero, q }) {
   const out = [];
-  const keep = (r) => (!hideZero || Math.round(r.a) !== 0 || Math.round(r.b ?? 0) !== 0)
+  const keep = (r) => (!hideZero || anyNonZero(r))
     && (!q || `${r.code} ${r.name}`.toLowerCase().includes(q));
+  const totalRow = (o, key) => withVals(o, totalsList.map((t) => t[key]), multi);
   tree.forEach((s) => {
     if (mode === 'ringkas') {
-      out.push({ type: 'total', key: s.key, label: s.label, a: s.a, b: s.b });
+      out.push({ type: 'total', key: s.key, label: s.label, a: s.a, b: s.b, vals: s.vals });
     } else {
       out.push({ type: 'section', label: s.label });
       const rows = s.rows.filter(keep);
       rows.forEach((r) => out.push({ type: 'account', row: r, sign: s.sign }));
       if (!rows.length && q && s.rows.length) out.push({ type: 'empty' });
-      out.push({ type: 'total', key: s.key, label: `Total ${s.label.toLowerCase()}`, a: s.a, b: s.b });
+      out.push({ type: 'total', key: s.key, label: `Total ${s.label.toLowerCase()}`, a: s.a, b: s.b, vals: s.vals });
     }
     const res = RESULTS[s.key];
-    if (res) out.push({ type: 'result', label: res.label, a: totals[res.key], b: prevTotals ? prevTotals[res.key] : null });
+    if (res) out.push(totalRow({ type: 'result', label: res.label }, res.key));
   });
-  out.push({ type: 'grand', label: 'Laba bersih setelah pajak', a: totals.labaBersih, b: prevTotals ? prevTotals.labaBersih : null });
+  out.push(totalRow({ type: 'grand', label: 'Laba bersih setelah pajak' }, 'labaBersih'));
   return out;
 }
 
-function StatementRow({ r, compare, phone, range }) {
-  const cols = compare ? 6 : 3;
+function StatementRow({ r, compare, phone, range, months }) {
+  const cols = 2 + numColCount({ months, total: true, compare });
   switch (r.type) {
     case 'section':
       return (
@@ -98,7 +97,7 @@ function StatementRow({ r, compare, phone, range }) {
             <AccountLink code={a.code} range={range}>{a.name}</AccountLink>
             <Text fz={11} c="slate.6">{a.category}</Text>
           </Table.Td>
-          <NumCells a={a.a} b={a.b} compare={compare} />
+          <RowCells r={a} compare={compare} totalLast />
         </Table.Tr>
       );
     }
@@ -108,7 +107,7 @@ function StatementRow({ r, compare, phone, range }) {
       return (
         <Table.Tr className={r.type === 'grand' ? 'bs-total bs-grand' : 'bs-total'}>
           <LeadCell phone={phone}><Text fz="sm" fw={r.type === 'total' ? 600 : 700} c="slate.9">{r.label}</Text></LeadCell>
-          <NumCells a={r.a} b={r.b} compare={compare} fw={r.type === 'total' ? 600 : 700} />
+          <RowCells r={r} compare={compare} fw={r.type === 'total' ? 600 : 700} totalLast />
         </Table.Tr>
       );
     case 'empty':
@@ -142,11 +141,17 @@ export default function LabaRugi({ onBack }) {
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const { range, cmpRange, compare, fieldProps } = usePeriodFilter();
+  const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter();
+  const multi = !!months;
 
   const pl = useMemo(() => incomeStatement(ledger, range[0], range[1]), [ledger, range[0], range[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const prev = useMemo(() => (cmpRange ? incomeStatement(ledger, cmpRange[0], cmpRange[1]) : null), [ledger, cmpRange?.[0], cmpRange?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tree = useMemo(() => buildTree(pl, prev), [pl, prev]);
+  // Per bulan: satu laporan per bulan, lalu laporan seluruh rentang sebagai kolom Total.
+  const monthKey = months?.map((m) => m.range.join()).join('|');
+  const perMonth = useMemo(() => (months ? months.map((m) => incomeStatement(ledger, m.range[0], m.range[1])) : null), [ledger, monthKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = useMemo(() => (perMonth ? [...perMonth, pl] : [pl, ...(prev ? [prev] : [])]), [perMonth, pl, prev]);
+  const tree = useMemo(() => buildTree(cols, multi), [cols, multi]);
+  const totalsList = cols.map((c) => c.totals);
 
   const [mode, setMode] = useState('rinci');
   const [hideZero, setHideZero] = useState(true);
@@ -155,11 +160,11 @@ export default function LabaRugi({ onBack }) {
   const t = pl.totals;
   const pt = prev?.totals ?? null;
 
-  const rows = flatten(tree, t, pt, { mode: q ? 'rinci' : mode, hideZero, q });
+  const rows = flatten(tree, totalsList, multi, { mode: q ? 'rinci' : mode, hideZero, q });
 
   const labelA = shortLabel(range);
   const labelB = cmpRange ? shortLabel(cmpRange) : null;
-  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
+  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}`;
 
   const exportAs = (format) => {
     const spec = {
@@ -167,11 +172,12 @@ export default function LabaRugi({ onBack }) {
       title: 'Laba Rugi',
       company: COMPANY.name,
       period: periodLine,
-      headers: ['Kode', 'Akun', labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])],
+      headers: ['Kode', 'Akun', ...(multi ? [...months.map((m) => m.label), 'Total'] : [labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])])],
       compare,
-      lines: statementLines(flatten(tree, t, pt, { mode, hideZero, q: '' })),
+      monthly: multi,
+      lines: statementLines(flatten(tree, totalsList, multi, { mode, hideZero, q: '' })),
       footnote: `Dihitung dari ${pl.count} jurnal antara ${formatDate(range[0])} dan ${formatDate(range[1])}. Angka dalam kurung berarti berlawanan dari saldo normal. Diekspor ${formatDate(TODAY)}.`,
-      num,
+      num: multi ? num0 : num,
     };
     if (format === 'pdf') exportStatementPdf(spec);
     else if (format === 'xlsx') exportStatementXlsx(spec);
@@ -290,23 +296,16 @@ export default function LabaRugi({ onBack }) {
           <Text fz="sm" c="slate.7" ta="center">{periodLine}</Text>
         </Stack>
         <Box className="bs-sheet">
-          <Table horizontalSpacing="md" verticalSpacing="sm" miw={compare ? 900 : 560} className={compare ? 'bs-table bs-cmp' : 'bs-table'}>
+          <Table horizontalSpacing="md" verticalSpacing="sm" miw={multi ? 376 + months.length * 120 + 130 : compare ? 900 : 560} className={multi ? 'bs-table bs-cmp bs-multi' : compare ? 'bs-table bs-cmp' : 'bs-table'}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w={96} fz="xs" c="slate.7" className="bs-code">Kode</Table.Th>
                 <Table.Th fz="xs" c="slate.7">Akun</Table.Th>
-                <Table.Th w={170} fz="xs" c="slate.7" ta="right">{labelA}</Table.Th>
-                {compare && (
-                  <>
-                    <Table.Th w={170} fz="xs" c="slate.7" ta="right">{labelB}</Table.Th>
-                    <Table.Th w={150} fz="xs" c="slate.7" ta="right">Perubahan</Table.Th>
-                    <Table.Th w={64} fz="xs" c="slate.7" ta="right">%</Table.Th>
-                  </>
-                )}
+                <NumHeads months={months} total labelA={labelA} labelB={labelB} compare={compare} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {rows.map((r, i) => <StatementRow key={`${r.type}-${r.key ?? r.row?.key ?? r.label}-${i}`} r={r} compare={compare} phone={phone} range={range} />)}
+              {rows.map((r, i) => <StatementRow key={`${r.type}-${r.key ?? r.row?.key ?? r.label}-${i}`} r={r} compare={compare} phone={phone} range={range} months={months} />)}
             </Table.Tbody>
           </Table>
         </Box>

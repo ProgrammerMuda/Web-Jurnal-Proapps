@@ -1,6 +1,10 @@
 // Filter periode yang dipakai bersama laporan keuangan (Laba Rugi, Neraca): pilihan cepat +
 // rentang tanggal untuk periode laporan dan pembandingnya. Neraca memakai tanggal akhir
 // masing-masing rentang sebagai tanggal posisinya.
+//
+// Pembanding "Per bulan" / "Per tahun" memecah laporan jadi satu kolom per bulan (maks. 12) atau
+// per tahun (maks. 5), dari dan sampai bulan/tahun yang dipilih; periode laporan lalu mengikuti
+// rentang itu.
 import { Box, Card, Group, Select, SimpleGrid, Text } from '@mantine/core';
 import { useState } from 'react';
 import DateField from '@/components/DateField.jsx';
@@ -55,12 +59,74 @@ export const PRESETS = [
   { value: 'lastYear', label: 'Tahun lalu', range: [`${ty - 1}-01-01`, `${ty - 1}-12-31`], unit: 12 },
   { value: 'custom', label: 'Tanggal lain' },
 ];
+// Pilihan pembanding: bawaan di atas, lalu dua kelompok menurut hasilnya. "Bandingkan dua
+// periode" menambah kolom pembanding, perubahan, dan %; "Rincian per kolom" memecah laporan jadi
+// kolom bulan atau tahun plus Total.
 export const COMPARE = [
-  { value: 'prev', label: 'Periode sebelumnya' },
-  { value: 'yoy', label: 'Periode sama tahun lalu' },
   { value: 'none', label: 'Tanpa pembanding' },
-  { value: 'custom', label: 'Tanggal lain' },
+  {
+    group: 'Bandingkan dua periode',
+    items: [
+      { value: 'prev', label: 'Periode sebelumnya' },
+      { value: 'yoy', label: 'Periode sama tahun lalu' },
+      { value: 'custom', label: 'Tanggal lain' },
+    ],
+  },
+  {
+    group: 'Rincian per kolom',
+    items: [
+      { value: 'monthly', label: 'Per bulan' },
+      { value: 'yearly', label: 'Per tahun' },
+    ],
+  },
 ];
+// Mode rincian per kolom: satuan kolom, batasnya, dan kata untuk teks.
+const COLUMN_MODES = {
+  monthly: { unit: 'month', max: 12, word: 'bulan' },
+  yearly: { unit: 'year', max: 5, word: 'tahun' },
+};
+// --- Per bulan -----------------------------------------------------------------------------------
+export const MAX_MONTHS = 12;
+const ym = (d) => d.slice(0, 7);
+const ymIndex = (m) => { const [y, mo] = m.split('-').map(Number); return y * 12 + mo - 1; };
+const ymOf = (i) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+const monthLabel = (m) => { const [y, mo] = m.split('-').map(Number); return `${MONTHS[mo - 1]} ${y}`; };
+// Pilihan bulan: dua tahun ke belakang sampai bulan ini, terbaru di atas.
+const MONTH_OPTIONS = Array.from({ length: (tm - 1) + 25 }, (_, i) => {
+  const m = ymOf(ymIndex(ym(TODAY)) - i);
+  return { value: m, label: monthLabel(m) };
+});
+// Kolom per bulan dari `from` sampai `to` (YYYY-MM). Bulan berjalan berhenti di hari ini.
+// Lebih dari 12 bulan: dipakai 12 bulan terakhir dari rentang itu.
+function monthColumns(from, to) {
+  let a = ymIndex(from);
+  const b = ymIndex(to);
+  if (a > b) return monthColumns(to, from);
+  a = Math.max(a, b - MAX_MONTHS + 1);
+  return Array.from({ length: b - a + 1 }, (_, i) => {
+    const m = ymOf(a + i);
+    const end = monthEnd(`${m}-01`);
+    return { key: m, label: monthLabel(m), range: [`${m}-01`, end > TODAY ? TODAY : end] };
+  });
+}
+
+// --- Per tahun -----------------------------------------------------------------------------------
+export const MAX_YEARS = 5;
+// Pilihan tahun: sepuluh tahun ke belakang sampai tahun ini, terbaru di atas.
+const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => String(ty - i));
+// Kolom per tahun dari `from` sampai `to`. Tahun berjalan berhenti di hari ini.
+function yearColumns(from, to) {
+  let a = Number(from);
+  const b = Number(to);
+  if (a > b) return yearColumns(to, from);
+  a = Math.max(a, b - MAX_YEARS + 1);
+  return Array.from({ length: b - a + 1 }, (_, i) => {
+    const y = a + i;
+    const end = `${y}-12-31`;
+    return { key: String(y), label: String(y), range: [`${y}-01-01`, end > TODAY ? TODAY : end] };
+  });
+}
+
 // Periode sebelumnya: preset bergeser sebesar satuannya; rentang bebas memakai rentang
 // sepanjang periode itu, tepat sebelum tanggal mulainya.
 function previousRange(range, preset) {
@@ -82,44 +148,65 @@ export function usePeriodFilter(initial) {
   const [preset, setPreset] = useState(startPreset);
   const [customRange, setCustomRange] = useState(initial ?? PRESETS[0].range);
   const rawRange = preset === 'custom' ? customRange : PRESETS.find((p) => p.value === preset).range;
-  const range = ordered(rawRange.map((d, i) => d || PRESETS[0].range[i]));
+  const plainRange = ordered(rawRange.map((d, i) => d || PRESETS[0].range[i]));
 
   const [cmpMode, setCmpMode] = useState('none');
+  // Per bulan: bawaannya enam bulan sampai bulan ini. Per tahun: tiga tahun sampai tahun ini.
+  const [monthRaw, setMonthRaw] = useState(() => [ymOf(ymIndex(ym(TODAY)) - 5), ym(TODAY)]);
+  const [yearRaw, setYearRaw] = useState(() => [String(ty - 2), String(ty)]);
+  const colMode = COLUMN_MODES[cmpMode] ?? null;
+  const monthly = !!colMode;
+  const months = cmpMode === 'monthly' ? monthColumns(monthRaw[0], monthRaw[1])
+    : cmpMode === 'yearly' ? yearColumns(yearRaw[0], yearRaw[1]) : null;
   const [cmpCustom, setCmpCustom] = useState(() => previousRange(PRESETS[0].range, 'month'));
-  const cmpRaw = cmpMode === 'none' ? [null, null]
+  const range = months ? [months[0].range[0], months[months.length - 1].range[1]] : plainRange;
+  const cmpRaw = cmpMode === 'none' || monthly ? [null, null]
     : cmpMode === 'custom' ? cmpCustom
       : cmpMode === 'yoy' ? shiftRange(range, -12)
         : previousRange(range, preset);
-  const cmpRange = cmpMode === 'none' || !cmpRaw[0] || !cmpRaw[1] ? null : ordered(cmpRaw);
+  const cmpRange = cmpMode === 'none' || monthly || !cmpRaw[0] || !cmpRaw[1] ? null : ordered(cmpRaw);
 
   return {
     range,
     cmpRange,
     compare: !!cmpRange,
+    // Kolom per bulan / per tahun ({ key, label, range }) atau null; `unit`: 'month' | 'year'.
+    months,
+    unit: colMode?.unit ?? null,
     fieldProps: {
       preset, setPreset, rawRange, setCustomRange,
       cmpMode, setCmpMode, cmpRaw, setCmpCustom,
+      monthRaw, setMonthRaw, yearRaw, setYearRaw, months,
     },
   };
 }
 
 // Kartu filter: "Periode" dan "Dibandingkan dengan", berdampingan dan sama bentuknya.
 // `noCompare`: laporan tanpa pembanding (Neraca Saldo) hanya menampilkan isian periode.
-export function PeriodCard({ preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, noCompare = false }) {
+// Saat "Per bulan" / "Per tahun", isian periode dikunci ke rentangnya dan sisi kanan berisi
+// pilihan bulan atau tahun.
+export function PeriodCard({ preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, monthRaw, setMonthRaw, yearRaw, setYearRaw, months, noCompare = false }) {
+  const colMode = noCompare ? null : COLUMN_MODES[cmpMode];
+  const monthly = !!colMode;
   return (
     <Card withBorder radius="lg" padding="lg" bg="white" className="no-print">
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
         <RangeField
           label="Periode"
-          options={PRESETS}
+          data={PRESETS.map((o) => ({ value: o.value, label: o.label }))}
           value={preset}
           onChange={setPreset}
-          range={rawRange}
+          range={monthly ? [months[0].range[0], months[months.length - 1].range[1]] : rawRange}
           onRange={(v) => { setCustomRange(v); setPreset('custom'); }}
+          locked={monthly}
+          note={monthly ? `Mengikuti rentang ${colMode.word} yang dipilih.` : null}
         />
-        {!noCompare && <RangeField
+        {monthly && (cmpMode === 'yearly'
+          ? <ColumnField value={cmpMode} onChange={setCmpMode} raw={yearRaw} setRaw={setYearRaw} columns={months} options={YEAR_OPTIONS} mode={colMode} span={Math.abs(Number(yearRaw[1]) - Number(yearRaw[0])) + 1} names={['Dari tahun', 'Sampai tahun']} />
+          : <ColumnField value={cmpMode} onChange={setCmpMode} raw={monthRaw} setRaw={setMonthRaw} columns={months} options={MONTH_OPTIONS} mode={colMode} span={Math.abs(ymIndex(monthRaw[1]) - ymIndex(monthRaw[0])) + 1} names={['Dari bulan', 'Sampai bulan']} />)}
+        {!noCompare && !monthly && <RangeField
           label="Dibandingkan dengan"
-          options={COMPARE}
+          data={COMPARE}
           value={cmpMode}
           onChange={setCmpMode}
           range={cmpRaw}
@@ -131,8 +218,24 @@ export function PeriodCard({ preset, setPreset, rawRange, setCustomRange, cmpMod
   );
 }
 
-function RangeField({ label, options, value, onChange, range, onRange, disabled }) {
-  const bad = invalid(range);
+// Sisi kanan saat "Per bulan" / "Per tahun": pilihan pembanding + dari s.d. (bulan atau tahun).
+function ColumnField({ value, onChange, raw, setRaw, columns, options, mode, span, names }) {
+  const label = 'Dibandingkan dengan';
+  const swapped = raw[0] > raw[1];
+  const pick = (i) => (v) => v && setRaw(i ? [raw[0], v] : [v, raw[1]]);
+  const monthSelect = (i, aria) => (
+    <Select
+      size="sm"
+      radius="md"
+      style={{ flex: 1, minWidth: 0 }}
+      aria-label={aria}
+      allowDeselect={false}
+      maxDropdownHeight={280}
+      value={raw[i]}
+      onChange={pick(i)}
+      data={options}
+    />
+  );
   return (
     <Box>
       <Text fz="sm" fw={500} c="slate.9" mb={6}>{label}</Text>
@@ -145,7 +248,42 @@ function RangeField({ label, options, value, onChange, range, onRange, disabled 
           allowDeselect={false}
           value={value}
           onChange={(v) => v && onChange(v)}
-          data={options.map((o) => ({ value: o.value, label: o.label }))}
+          data={COMPARE}
+        />
+        <Group gap={6} wrap="nowrap" style={{ flex: '1 1 260px', minWidth: 0 }}>
+          {monthSelect(0, names[0])}
+          <Text fz="xs" c="slate.6">s.d.</Text>
+          {monthSelect(1, names[1])}
+        </Group>
+      </Group>
+      <Text fz={12} c={span > mode.max || swapped ? 'red.8' : 'slate.6'} mt={4}>
+        {span > mode.max
+          ? `Maksimal ${mode.max} ${mode.word}: ditampilkan ${columns[0].label} s.d. ${columns[columns.length - 1].label}.`
+          : swapped
+            ? `${mode.word[0].toUpperCase()}${mode.word.slice(1)} awal setelah ${mode.word} akhir. Laporan memakai urutan yang dibalik.`
+            : `${columns.length} kolom ${mode.word}, maksimal ${mode.max}.`}
+      </Text>
+    </Box>
+  );
+}
+
+function RangeField({ label, data, value, onChange, range, onRange, disabled: off, locked, note }) {
+  const disabled = off || locked;
+  const bad = invalid(range);
+  return (
+    <Box>
+      <Text fz="sm" fw={500} c="slate.9" mb={6}>{label}</Text>
+      <Group gap={8} wrap="wrap">
+        <Select
+          size="sm"
+          radius="md"
+          style={{ flex: '1 1 190px', minWidth: 0 }}
+          aria-label={label}
+          allowDeselect={false}
+          disabled={locked}
+          value={locked ? 'custom' : value}
+          onChange={(v) => v && onChange(v)}
+          data={data}
         />
         <Group gap={6} wrap="nowrap" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <DateField
@@ -174,6 +312,7 @@ function RangeField({ label, options, value, onChange, range, onRange, disabled 
         </Group>
       </Group>
       {bad && <Text fz={12} c="red.8" mt={4}>Tanggal mulai setelah tanggal akhir. Laporan memakai urutan yang dibalik.</Text>}
+      {note && !bad && <Text fz={12} c="slate.6" mt={4}>{note}</Text>}
     </Box>
   );
 }

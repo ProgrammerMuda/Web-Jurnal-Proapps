@@ -31,40 +31,44 @@ import { addDays, formatDate, rupiah, rupiahShort } from '@/pages/Penjualan/util
 import { describe } from './BukuBesar.jsx';
 import { accountsByCode, balanceSheet, buildLedger, cashFlow, OVERDRAFT_CAT } from './ledger.js';
 import { PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
-import { AccountLink, MODULE_COLOR, moneyShort, num, NumCells, Stat } from './StatementParts.jsx';
+import { AccountLink, anyNonZero, MODULE_COLOR, moneyShort, num, num0, NumHeads, numColCount, RowCells, Stat, withVals } from './StatementParts.jsx';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx } from './statementExport.js';
 
 const openHref = (href) => { window.location.assign(href); window.scrollTo({ top: 0 }); };
 const numCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'right' };
 
-// Baris laporan utama (juga dipakai ekspor). Pos yang nol di kedua periode disembunyikan bila
-// hideZero; seksi tetap tampil supaya susunannya tidak berubah-ubah.
-function statementRows(cf, prev, { hideZero }) {
+// Baris laporan utama (juga dipakai ekspor). `cols`: arus kas per kolom (periode + pembanding,
+// atau tiap bulan + seluruh rentang bila `multi`). Pos yang nol di semua kolom disembunyikan bila
+// hideZero; seksi tetap tampil supaya susunannya tidak berubah-ubah. Rincian jurnal per pos
+// hanya untuk tampilan satu periode.
+function statementRows(cols, multi, { hideZero }) {
   const out = [];
+  const [cf] = cols;
+  const v = (o, pick) => withVals(o, cols.map(pick), multi);
   cf.sections.forEach((s, si) => {
-    const ps = prev?.sections[si];
     out.push({ type: 'section', label: s.label });
     const items = s.items
-      .map((it, ii) => ({ ...it, a: it.amount, b: ps ? ps.items[ii].amount : null }))
-      .filter((it) => !hideZero || Math.round(it.a) !== 0 || Math.round(it.b ?? 0) !== 0);
-    items.forEach((it) => out.push({ type: 'item', key: it.key, label: it.label, a: it.a, b: it.b, rows: it.rows }));
+      .map((it, ii) => v({ type: 'item', key: it.key, label: it.label, rows: multi ? undefined : it.rows }, (c) => c.sections[si].items[ii].amount))
+      .filter((it) => !hideZero || anyNonZero(it));
+    items.forEach((it) => out.push(it));
     if (!items.length) out.push({ type: 'empty', label: 'Tidak ada arus kas di aktivitas ini.' });
-    out.push({ type: 'result', label: s.result, a: s.total, b: ps ? ps.total : null });
+    out.push(v({ type: 'result', label: s.result }, (c) => c.sections[si].total));
   });
-  const b = (k) => (prev ? prev.totals[k] : null);
-  out.push({ type: 'result', label: 'Kenaikan (penurunan) bersih kas dan setara kas', a: cf.totals.net, b: b('net') });
-  out.push({ type: 'total', label: 'Kas dan setara kas awal periode', a: cf.totals.opening, b: b('opening') });
-  out.push({ type: 'grand', label: 'Kas dan setara kas akhir periode', a: cf.totals.closing, b: b('closing') });
+  out.push(v({ type: 'result', label: 'Kenaikan (penurunan) bersih kas dan setara kas' }, (c) => c.totals.net));
+  out.push(v({ type: 'total', label: 'Kas dan setara kas awal periode' }, (c) => c.totals.opening));
+  out.push(v({ type: 'grand', label: 'Kas dan setara kas akhir periode' }, (c) => c.totals.closing));
   return out;
 }
 
-function reconRows(cf, prev) {
-  const rows = [{ type: 'item', label: 'Laba (rugi) bersih', a: cf.indirect.laba, b: prev ? prev.indirect.laba : null }];
+function reconRows(cols, multi) {
+  const [cf] = cols;
+  const v = (o, pick) => withVals(o, cols.map(pick), multi);
+  const rows = [v({ type: 'item', label: 'Laba (rugi) bersih' }, (c) => c.indirect.laba)];
   cf.indirect.adjustments.forEach((x, i) => {
-    const b = prev ? prev.indirect.adjustments[i].amount : null;
-    if (Math.round(x.amount) !== 0 || Math.round(b ?? 0) !== 0) rows.push({ type: 'item', label: x.label, a: x.amount, b });
+    const r = v({ type: 'item', label: x.label }, (c) => c.indirect.adjustments[i].amount);
+    if (anyNonZero(r)) rows.push(r);
   });
-  rows.push({ type: 'grand', label: 'Kas bersih dari aktivitas operasi', a: cf.indirect.operasi, b: prev ? prev.indirect.operasi : null });
+  rows.push(v({ type: 'grand', label: 'Kas bersih dari aktivitas operasi' }, (c) => c.indirect.operasi));
   return rows;
 }
 
@@ -94,8 +98,8 @@ function JournalLine({ entry: e, amount, cols }) {
   );
 }
 
-function Row({ r, compare, open, onToggle }) {
-  const cols = compare ? 5 : 2;
+function Row({ r, compare, open, onToggle, months }) {
+  const cols = 1 + numColCount({ months, total: true, compare });
   switch (r.type) {
     case 'section':
       return (
@@ -127,7 +131,7 @@ function Row({ r, compare, open, onToggle }) {
                 {can && <Text span fz={11} c="slate.6" style={{ whiteSpace: 'nowrap' }}>{r.rows.length} jurnal</Text>}
               </Group>
             </Table.Td>
-            <NumCells a={r.a} b={r.b} compare={compare} />
+            <RowCells r={r} compare={compare} totalLast />
           </Table.Tr>
           {open && r.rows.map((x, i) => <JournalLine key={`${x.entry.id}-${i}`} entry={x.entry} amount={x.amount} cols={cols} />)}
         </>
@@ -137,32 +141,25 @@ function Row({ r, compare, open, onToggle }) {
       return (
         <Table.Tr className={r.type === 'grand' ? 'bs-total bs-grand' : 'bs-total'}>
           <Table.Td><Text fz="sm" fw={r.type === 'total' ? 600 : 700} c="slate.9">{r.label}</Text></Table.Td>
-          <NumCells a={r.a} b={r.b} compare={compare} fw={r.type === 'total' ? 600 : 700} />
+          <RowCells r={r} compare={compare} fw={r.type === 'total' ? 600 : 700} totalLast />
         </Table.Tr>
       );
   }
 }
 
-function StatementTable({ rows, compare, labelA, labelB, expanded, toggle, head = 'Keterangan' }) {
+function StatementTable({ rows, compare, months, labelA, labelB, expanded, toggle, head = 'Keterangan' }) {
   return (
     <Box className="bs-sheet">
-      <Table horizontalSpacing="md" verticalSpacing="sm" miw={compare ? 900 : 560} className="bs-table">
+      <Table horizontalSpacing="md" verticalSpacing="sm" miw={months ? 320 + months.length * 120 + 130 : compare ? 900 : 560} className={months ? 'bs-table bs-multi bs-onelead' : 'bs-table'}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th fz="xs" c="slate.7">{head}</Table.Th>
-            <Table.Th w={180} fz="xs" c="slate.7" ta="right">{labelA}</Table.Th>
-            {compare && (
-              <>
-                <Table.Th w={180} fz="xs" c="slate.7" ta="right">{labelB}</Table.Th>
-                <Table.Th w={150} fz="xs" c="slate.7" ta="right">Perubahan</Table.Th>
-                <Table.Th w={64} fz="xs" c="slate.7" ta="right">%</Table.Th>
-              </>
-            )}
+            <NumHeads months={months} total labelA={labelA} labelB={labelB} compare={compare} width={180} />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {rows.map((r, i) => (
-            <Row key={`${r.type}-${r.key ?? r.label}-${i}`} r={r} compare={compare} open={!!expanded?.has(r.key)} onToggle={() => toggle?.(r.key)} />
+            <Row key={`${r.type}-${r.key ?? r.label}-${i}`} r={r} compare={compare} months={months} open={!!expanded?.has(r.key)} onToggle={() => toggle?.(r.key)} />
           ))}
         </Table.Tbody>
       </Table>
@@ -197,9 +194,14 @@ export default function ArusKas({ onBack }) {
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const { range, cmpRange, compare, fieldProps } = usePeriodFilter();
+  const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter();
+  const multi = !!months;
   const cf = useMemo(() => cashFlow(ledger, range[0], range[1]), [ledger, range[0], range[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const prev = useMemo(() => (cmpRange ? cashFlow(ledger, cmpRange[0], cmpRange[1]) : null), [ledger, cmpRange?.[0], cmpRange?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Per bulan: arus kas tiap bulan, lalu seluruh rentang sebagai kolom Total.
+  const monthKey = months?.map((m) => m.range.join()).join('|');
+  const perMonth = useMemo(() => (months ? months.map((m) => cashFlow(ledger, m.range[0], m.range[1])) : null), [ledger, monthKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = useMemo(() => (perMonth ? [...perMonth, cf] : [cf, ...(prev ? [prev] : [])]), [perMonth, cf, prev]);
   const kasNeraca = useMemo(() => cashInBalanceSheet(balanceSheet(ledger, range[1])), [ledger, range[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hideZero, setHideZero] = useState(true);
   const [expanded, setExpanded] = useState(() => new Set());
@@ -207,12 +209,12 @@ export default function ArusKas({ onBack }) {
 
   const t = cf.totals;
   const pt = prev?.totals ?? null;
-  const rows = statementRows(cf, prev, { hideZero });
-  const recon = reconRows(cf, prev);
+  const rows = statementRows(cols, multi, { hideZero });
+  const recon = reconRows(cols, multi);
   const selisih = Math.round(t.closing - kasNeraca);
   const labelA = shortLabel(range);
   const labelB = cmpRange ? shortLabel(cmpRange) : null;
-  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
+  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}`;
   const itemRows = rows.filter((r) => r.type === 'item' && r.rows?.length).map((r) => r.key);
   const allOpen = itemRows.length > 0 && itemRows.every((k) => expanded.has(k));
 
@@ -224,11 +226,11 @@ export default function ArusKas({ onBack }) {
   };
 
   const exportAs = (format) => {
-    const toLine = (r) => (r.type === 'item' ? { type: 'account', code: '', label: r.label, sub: '', a: r.a, b: r.b }
+    const toLine = (r) => (r.type === 'item' ? { type: 'account', code: '', label: r.label, sub: '', a: r.a, b: r.b, vals: r.vals }
       : r.type === 'empty' ? null
-        : { type: r.type, label: r.label, a: r.a, b: r.b });
+        : { type: r.type, label: r.label, a: r.a, b: r.b, vals: r.vals });
     const lines = [
-      ...statementRows(cf, prev, { hideZero }).map(toLine).filter(Boolean),
+      ...rows.map(toLine).filter(Boolean),
       { type: 'section', label: 'Rekonsiliasi laba bersih ke kas bersih dari aktivitas operasi' },
       ...recon.map((r) => ({ ...toLine(r), type: r.type === 'grand' ? 'result' : 'account' })),
     ];
@@ -237,11 +239,12 @@ export default function ArusKas({ onBack }) {
       title: 'Arus Kas',
       company: COMPANY.name,
       period: periodLine,
-      headers: ['Keterangan', '', labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])],
+      headers: ['Keterangan', '', ...(multi ? [...months.map((m) => m.label), 'Total'] : [labelA, ...(compare ? [labelB, 'Perubahan', '%'] : [])])],
       compare,
+      monthly: multi,
       lines,
       footnote: `Metode langsung (PSAK 2), dari ${cf.count} jurnal kas. Angka dalam kurung = kas keluar. Diekspor ${formatDate(TODAY)}.`,
-      num,
+      num: multi ? num0 : num,
     };
     if (format === 'pdf') exportStatementPdf(spec);
     else if (format === 'xlsx') exportStatementXlsx(spec);
@@ -319,7 +322,7 @@ export default function ArusKas({ onBack }) {
           </Button>
         </Group>
         <SheetHead title="Arus Kas" period={periodLine} />
-        <StatementTable rows={rows} compare={compare} labelA={labelA} labelB={labelB} expanded={expanded} toggle={toggle} />
+        <StatementTable rows={rows} compare={compare} months={months} labelA={labelA} labelB={labelB} expanded={expanded} toggle={toggle} />
         <Foot>
           Metode langsung: dihitung dari {cf.count} jurnal yang menyentuh akun Kas & Bank antara {formatDate(range[0])} dan {formatDate(range[1])}
           {cf.transfers.length > 0 && `, tidak termasuk ${cf.transfers.length} pindah dana antar rekening sendiri`}. Pos ditentukan dari akun lawan kas; pelunasan faktur yang barangnya aset tetap ditelusuri sampai penerimaan barangnya dan dicatat sebagai investasi. Angka dalam kurung berarti kas keluar.
@@ -328,7 +331,7 @@ export default function ArusKas({ onBack }) {
 
       <Card withBorder radius="lg" padding={0} bg="white">
         <SheetHead title="Rekonsiliasi laba bersih ke kas operasi" period="Metode tidak langsung" />
-        <StatementTable rows={recon} compare={compare} labelA={labelA} labelB={labelB} />
+        <StatementTable rows={recon} compare={compare} months={months} labelA={labelA} labelB={labelB} />
         <Foot>
           Menjelaskan kenapa laba berbeda dengan kas: pendapatan yang belum ditagih menambah piutang, pembelian yang belum dibayar menambah utang. Hasil akhirnya selalu sama dengan kas bersih operasi di laporan utama.
         </Foot>

@@ -5,6 +5,7 @@
 import { buildPdf, line, PAGE, rect, saveBlob, text, textWidth } from '@/lib/pdf.js';
 import { BOTTOM, MARGIN, reportFooter, reportHead } from './reportPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
+import { reportHeadRows } from './reportXlsx.js';
 import { downloadCsv } from '@/pages/Kontak/utils.js';
 
 const NAVY = '053079';
@@ -20,17 +21,15 @@ const accountTitle = (a) => `${a.code ? `${a.code}  ` : ''}${a.name}`;
 export function exportLedgerXlsx({ filename, title, company, period, headers, openingLabel, groups, describe, formatDate, footnote }) {
   const NUM = '#,##0.00;[Red](#,##0.00);"-"';
   const ncol = headers.length;
-  const rows = [];
-  const band = (fill) => Array.from({ length: ncol }, () => ({ s: { fill } }));
-  const head = (v, s) => { const r = band(s.fill); r[0] = { v, s }; return r; };
-  rows.push({ height: 30, cells: head(company, { fill: NAVY, color: 'FFFFFF', bold: true, size: 15 }) });
-  rows.push({ height: 22, cells: head(title, { fill: NAVY, color: 'FFFFFF', size: 12 }) });
-  rows.push({ height: 20, cells: head(period, { fill: TINT, color: NAVY, italic: true }) });
-  rows.push({ height: 8, cells: [] });
+  // Kop seragam dengan PDF (lihat reportXlsx.js).
+  const kop = reportHeadRows({ company, title, period, ncol });
+  const rows = [...kop.rows];
   const hs = (align) => ({ fill: BLUE, color: 'FFFFFF', bold: true, align, border: { bottom: 'medium' }, borderColor: NAVY });
   rows.push({ height: 22, cells: headers.map((h, i) => ({ v: h, s: hs(i >= 3 ? 'right' : 'left') })) });
   const headRows = rows.length;
-  const merges = ['A1:F1', 'A2:F2', 'A3:F3'];
+  // Baris selebar tabel (judul kelompok/akun): isi di sel pertama, gaya sama di semua sel.
+  const head = (v, st) => [{ v, s: st }, ...Array.from({ length: ncol - 1 }, () => ({ s: st }))];
+  const merges = [...kop.merges];
   const mergeRow = (from, to) => merges.push(`${from}${rows.length}:${to}${rows.length}`);
   const n = (v, s) => ({ v: round2(v), s: { ...s, numFmt: NUM, align: 'right' } });
 

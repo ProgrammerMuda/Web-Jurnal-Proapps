@@ -63,6 +63,69 @@ export function NumCells({ a, b, compare, fw = 500, c }) {
   );
 }
 
+// Laporan per bulan: angka bulat tanpa desimal supaya belasan kolom tetap terbaca.
+const fmt0 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+export const num0 = (n) => {
+  if (n == null) return '';
+  const r = Math.round(n);
+  if (r === 0) return '-';
+  return r < 0 ? `(${fmt0.format(-r)})` : fmt0.format(r);
+};
+
+// Sel angka laporan per bulan: satu sel per kolom `vals` (bulan, lalu Total bila ada).
+// Kolom Total (`totalLast`) ditebalkan.
+export function MultiCells({ vals, fw = 500, totalLast = false }) {
+  return vals.map((v, i) => {
+    const total = totalLast && i === vals.length - 1;
+    return (
+      <Table.Td key={i} style={cellNum} className={total ? 'bs-mtotal' : undefined}>
+        <Text span fz="sm" fw={total ? Math.max(fw, 600) : fw} c={Math.round(v ?? 0) < 0 ? 'red.8' : 'slate.9'}>{num0(v)}</Text>
+      </Table.Td>
+    );
+  });
+}
+
+// Sel angka satu baris: per bulan bila ada `vals`, selain itu nilai + pembanding.
+export function RowCells({ r, compare, fw, totalLast }) {
+  return r.vals ? <MultiCells vals={r.vals} fw={fw} totalLast={totalLast} /> : <NumCells a={r.a} b={r.b} compare={compare} fw={fw} />;
+}
+
+// Kepala kolom angka: per bulan bila ada `months`, selain itu periode + pembanding.
+export function NumHeads({ months, total, labelA, labelB, compare, width = 170 }) {
+  if (months) {
+    return (
+      <>
+        {months.map((m) => <Table.Th key={m.key} w={120} fz="xs" c="slate.7" ta="right" style={{ whiteSpace: 'nowrap' }}>{m.label}</Table.Th>)}
+        {total && <Table.Th w={130} fz="xs" c="slate.9" ta="right" className="bs-mtotal">Total</Table.Th>}
+      </>
+    );
+  }
+  return (
+    <>
+      <Table.Th w={width} fz="xs" c="slate.7" ta="right">{labelA}</Table.Th>
+      {compare && (
+        <>
+          <Table.Th w={width} fz="xs" c="slate.7" ta="right">{labelB}</Table.Th>
+          <Table.Th w={150} fz="xs" c="slate.7" ta="right">Perubahan</Table.Th>
+          <Table.Th w={64} fz="xs" c="slate.7" ta="right">%</Table.Th>
+        </>
+      )}
+    </>
+  );
+}
+
+// Nilai baris dari satu angka per kolom laporan: per bulan → `vals` (dan `a` = kolom terakhir untuk
+// tautan & statistik); biasa → `a` periode dan `b` pembanding (null bila tanpa pembanding).
+export const withVals = (o, arr, multi) => (multi
+  ? { ...o, vals: arr, a: arr[arr.length - 1], b: null }
+  : { ...o, a: arr[0], b: arr.length > 1 ? arr[1] : null });
+
+// Jumlah kolom angka di layar (untuk colSpan).
+export const numColCount = ({ months, total, compare }) => (months ? months.length + (total ? 1 : 0) : compare ? 4 : 1);
+
+// Baris punya angka bukan nol di salah satu kolomnya (untuk "Sembunyikan saldo nol").
+export const anyNonZero = (r) => (r.vals ? r.vals.some((v) => Math.round(v ?? 0) !== 0) : Math.round(r.a ?? 0) !== 0 || Math.round(r.b ?? 0) !== 0);
+
 // Label kelompok & total mulai dari tepi kiri (melintasi kolom kode). Di ponsel kolom kode
 // disembunyikan, jadi labelnya cukup satu kolom supaya angka tetap di kolomnya.
 export function LeadCell({ phone, children }) {

@@ -9,6 +9,7 @@
 //     rows: [{ height: 24, cells: [{ v: 'Judul', s: { bold: true, fill: '053079', color: 'FFFFFF' } }] }],
 //     merges: ['A1:B1'],
 //     freezeRows: 5,
+//     freezeCols: 2, // opsional: kolom kiri yang ikut dibekukan
 //   });
 // Gaya sel (s): bold, italic, size, color, fill, align ('left'|'center'|'right'), indent,
 // numFmt (kode format Excel), border: { top, bottom, left } berisi 'thin' | 'medium' | 'double',
@@ -77,7 +78,7 @@ ${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((f, i) => `
   return { id, xml };
 }
 
-function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, gridLines = false }, styles) {
+function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freezeCols = 0, gridLines = false }, styles) {
   const cols = columns.length
     ? `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 12}" customWidth="1"/>`).join('')}</cols>`
     : '';
@@ -94,8 +95,11 @@ function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, gridLi
     const ht = row.height ? ` ht="${row.height}" customHeight="1"` : '';
     return `<row r="${r + 1}"${ht}>${cells}</row>`;
   }).join('');
-  const pane = freezeRows
-    ? `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${freezeRows + 1}" sqref="A${freezeRows + 1}"/>`
+  // Baris dan/atau kolom beku. Dengan keduanya, sel kiri-atas area gulir ada di kanan-bawahnya.
+  const topLeft = `${colName(freezeCols)}${freezeRows + 1}`;
+  const paneName = freezeRows && freezeCols ? 'bottomRight' : freezeRows ? 'bottomLeft' : 'topRight';
+  const pane = freezeRows || freezeCols
+    ? `<pane${freezeCols ? ` xSplit="${freezeCols}"` : ''}${freezeRows ? ` ySplit="${freezeRows}"` : ''} topLeftCell="${topLeft}" activePane="${paneName}" state="frozen"/><selection pane="${paneName}" activeCell="${topLeft}" sqref="${topLeft}"/>`
     : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">

@@ -6,11 +6,15 @@
 // perubahan + %. Laporan dengan kolom angka sendiri (Neraca Saldo) mengisi `vals` di setiap
 // baris dan boleh memberi `groups` (judul di atas beberapa kolom, mis. "Saldo awal") serta
 // `pdfWidths` / `xlsxWidths`.
+//
+// `monthly`: laporan per bulan (kolom `vals` = tiap bulan, lalu Total bila ada). PDF-nya A4
+// mendatar dengan lebar kolom dibagi rata; angka yang tetap tidak muat diperkecil hurufnya.
 // Warna mengikuti tema biru ProApps: primary-9 #053079, primary-8 #1B4399, primary-0/1.
 
 import { buildPdf, line, PAGE, rect, saveBlob, text, textWidth } from '@/lib/pdf.js';
-import { BOTTOM, MARGIN, reportFooter, reportHead } from './reportPdf.js';
+import { BOTTOM, LANDSCAPE, MARGIN, reportFooter, reportHead } from './reportPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
+import { reportHeadRows } from './reportXlsx.js';
 import { downloadCsv } from '@/pages/Kontak/utils.js';
 
 const NAVY = '053079';
@@ -27,14 +31,14 @@ export function statementLines(rows, grand) {
   const out = [];
   rows.forEach((r) => {
     if (r.type === 'section') out.push({ type: 'section', label: r.label });
-    else if (r.type === 'group') out.push({ type: 'group', label: r.label, a: r.a, b: r.b });
+    else if (r.type === 'group') out.push({ type: 'group', label: r.label, a: r.a, b: r.b, vals: r.vals });
     else if (r.type === 'account') out.push({ type: 'account', code: r.row.code ?? '', label: r.row.name, sub: r.row.category ?? '', a: r.row.a, b: r.row.b, vals: r.row.vals });
     else if (r.type === 'cat-sum') out.push({ type: 'account', code: '', label: r.label, sub: `${r.count} akun`, a: r.a, b: r.b, vals: r.vals });
     else if (r.type === 'total') out.push({ type: 'total', label: r.label, a: r.a, b: r.b, vals: r.vals });
     else if (r.type === 'result') out.push({ type: 'result', label: r.label, a: r.a, b: r.b, vals: r.vals });
     else if (r.type === 'grand') out.push({ type: 'grand', label: r.label, a: r.a, b: r.b, vals: r.vals });
   });
-  if (grand) out.push({ type: 'grand', label: grand.label ?? 'Total liabilitas + ekuitas', a: grand.a, b: grand.b });
+  if (grand) out.push({ type: 'grand', label: grand.label ?? 'Total liabilitas + ekuitas', a: grand.a, b: grand.b, vals: grand.vals });
   return out;
 }
 
@@ -43,29 +47,20 @@ const diffOf = (l) => round2((l.a ?? 0) - (l.b ?? 0));
 const ratioOf = (l) => (l.b ? diffOf(l) / Math.abs(l.b) : null);
 
 // ---------------- Excel ----------------
-export function exportStatementXlsx({ filename, title, company, period, headers, groups, compare, lines, footnote, xlsxWidths }) {
+export function exportStatementXlsx({ filename, title, company, period, headers, groups, compare, monthly, lines, footnote, xlsxWidths }) {
   const ncol = headers.length;
   const last = String.fromCharCode(64 + ncol);
   const NUM = '#,##0.00;[Red](#,##0.00);"-"';
   const PCT = '+0%;[Red]-0%;"-"';
 
-  const band = (fill, extra = {}) => Array.from({ length: ncol }, () => ({ s: { fill, ...extra } }));
   const fillRow = (cells, base) => Array.from({ length: ncol }, (_, i) => cells[i] ?? { s: base });
 
-  const rows = [];
-  const head1 = band(NAVY);
-  head1[0] = { v: company, s: { fill: NAVY, color: 'FFFFFF', bold: true, size: 15 } };
-  rows.push({ height: 30, cells: head1 });
-  const head2 = band(NAVY);
-  head2[0] = { v: title, s: { fill: NAVY, color: 'FFFFFF', size: 12 } };
-  rows.push({ height: 22, cells: head2 });
-  const head3 = band(TINT);
-  head3[0] = { v: period, s: { fill: TINT, color: NAVY, italic: true } };
-  rows.push({ height: 20, cells: head3 });
-  rows.push({ height: 8, cells: [] });
+  // Kop seragam dengan PDF (lihat reportXlsx.js).
+  const kop = reportHeadRows({ company, title, period, ncol, frozen: monthly });
+  const rows = [...kop.rows];
 
   const hs = (align) => ({ fill: BLUE, color: 'FFFFFF', bold: true, align, border: { bottom: 'medium' }, borderColor: NAVY });
-  const merges = ['1', '2', '3'].map((r) => `A${r}:${last}${r}`);
+  const merges = [...kop.merges];
   if (groups) {
     // Judul kelompok kolom di atas kepala tabel, digabung selebar kolomnya.
     const cells = [{ s: hs('left') }, { s: hs('left') }];
@@ -73,7 +68,7 @@ export function exportStatementXlsx({ filename, title, company, period, headers,
     groups.forEach((g) => {
       cells.push({ v: g.label, s: hs('center') });
       for (let k = 1; k < g.span; k += 1) cells.push({ s: hs('center') });
-      if (g.span > 1) merges.push(`${String.fromCharCode(64 + col)}5:${String.fromCharCode(64 + col + g.span - 1)}5`);
+      if (g.span > 1) merges.push(`${String.fromCharCode(64 + col)}${rows.length + 1}:${String.fromCharCode(64 + col + g.span - 1)}${rows.length + 1}`);
       col += g.span;
     });
     rows.push({ height: 20, cells });
@@ -145,22 +140,31 @@ export function exportStatementXlsx({ filename, title, company, period, headers,
   downloadXlsx(filename, {
     sheet: title,
     title: `${title} ${company}`,
-    columns: (xlsxWidths ?? [12, 46, 20, ...(compare ? [20, 20, 9] : [])]).map((width) => ({ width })),
+    columns: (xlsxWidths ?? (monthly ? [12, 40, ...headers.slice(2).map(() => 16)] : [12, 46, 20, ...(compare ? [20, 20, 9] : [])])).map((width) => ({ width })),
     rows,
     merges,
     freezeRows: headRows,
+    // Per bulan / per tahun: kolom Kode dan Akun ikut dibekukan, seperti di layar.
+    freezeCols: monthly ? 2 : 0,
   });
 }
 
 // ---------------- PDF ----------------
 const ROW = 17;
 
-export function exportStatementPdf({ filename, title, company, period, headers, groups, compare, lines, footnote, num, pdfWidths }) {
-  const W = PAGE.w - MARGIN * 2;
-  // Lebar kolom: kode, akun, lalu angka; tanpa pembanding akun mendapat ruang lebih.
-  const widths = pdfWidths ?? (compare ? [48, 177, 84, 84, 84, 38] : [60, 305, 150]);
-  // Kolom angka yang banyak memakai huruf sedikit lebih kecil supaya angka jutaan tetap muat.
+export function exportStatementPdf({ filename, title, company, period, headers, groups, compare, monthly, lines, footnote, num, pdfWidths }) {
+  const pg = monthly ? LANDSCAPE : PAGE;
+  const W = pg.w - MARGIN * 2;
+  // Lebar kolom: kode, akun, lalu angka; tanpa pembanding akun mendapat ruang lebih. Per bulan:
+  // kolom angka dibagi rata (maks. 80pt), sisanya untuk nama akun.
+  const nVals = headers.length - 2;
+  const monthW = Math.min(80, (W - 40 - 150) / nVals);
+  const widths = pdfWidths ?? (monthly ? [40, W - 40 - monthW * nVals, ...headers.slice(2).map(() => monthW)]
+    : compare ? [48, 177, 84, 84, 84, 38] : [60, 305, 150]);
+  // Kolom angka yang banyak memakai huruf sedikit lebih kecil supaya angka jutaan tetap muat;
+  // angka yang masih lebih lebar dari kolomnya diperkecil lagi sampai muat.
   const valSize = (size) => (widths.length > 6 ? size - 1.5 : size);
+  const fitSize = (s, size, i) => Math.min(size, (widths[i] - 8) / Math.max(textWidth(s, 1), 0.001));
   const xs = widths.reduce((acc, w, i) => [...acc, acc[i] + w], [MARGIN]);
   const right = (i) => xs[i + 1] - 6;
 
@@ -209,7 +213,7 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
     if (c) pages.push(c);
     c = '';
     // Kop sama di setiap halaman, seperti PDF PR/PV. Tabel tetap bergaya laporan.
-    const head = reportHead({ title, period });
+    const head = reportHead({ title, period, page: pg });
     c += head.c;
     y = head.y;
     tableHead();
@@ -226,7 +230,10 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
   const numbers = (l, opt) => {
     if (l.vals) {
       l.vals.forEach((v, i) => {
-        c += text(num(v), right(2 + i), y, { ...opt, size: valSize(opt.size), align: 'right', color: opt.color ?? ((v ?? 0) < -0.005 ? '#b91c1c' : undefined) });
+        const s = num(v);
+        // Kolom Total laporan per bulan ditebalkan.
+        const bold = opt.bold || (monthly && headers[2 + i] === 'Total');
+        c += text(s, right(2 + i), y, { ...opt, bold, size: fitSize(s, valSize(opt.size), 2 + i), align: 'right', color: opt.color ?? ((v ?? 0) < -0.005 ? '#b91c1c' : undefined) });
       });
       return;
     }
@@ -291,8 +298,8 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
 
   // Nomor halaman di kaki setiap halaman.
   const total = pages.length;
-  const done = pages.map((p, i) => p + reportFooter(title, i + 1, total));
-  saveBlob(buildPdf(done, { title: `${title} ${company}` }), filename);
+  const done = pages.map((p, i) => p + reportFooter(title, i + 1, total, pg));
+  saveBlob(buildPdf(done, { title: `${title} ${company}`, page: pg }), filename);
 }
 
 // ---------------- CSV ----------------

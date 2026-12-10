@@ -3,7 +3,7 @@
 // Kop dan kakinya mengikuti PDF Payment Request / Payment Voucher (src/pages/Pembelian): logo
 // di kiri, identitas perusahaan rata kanan, judul biru di bawah garis tipis, garis biru tebal,
 // dan kaki "Jurnal Accounting · Halaman x dari y". Tabel tetap bergaya laporan masing-masing. Laporan
-// tetap A4 tegak karena kolom angkanya disusun untuk lebar itu.
+// A4 tegak; laporan per bulan (banyak kolom angka) memakai A4 mendatar (`LANDSCAPE`).
 import { COMPANY, companyInitials } from '@/lib/company.js';
 import { image, line, PAGE, rect, registerImage, roundRect, text, wrap } from '@/lib/pdf.js';
 
@@ -14,6 +14,7 @@ export const RIGHT = PAGE.w - MARGIN;
 export const W = RIGHT - MARGIN;
 // Batas bawah isi: di atas garis kaki halaman.
 export const BOTTOM = 60;
+export const LANDSCAPE = { w: PAGE.h, h: PAGE.w };
 
 // Warna sama dengan C di Pembelian/docPdf.js.
 export const R = {
@@ -30,8 +31,10 @@ export const R = {
 };
 
 // Kop laporan di setiap halaman. Mengembalikan { c, y } dengan y = baris pertama di bawah kop.
-export function reportHead({ title, period }) {
-  const top = PAGE.h - 38;
+export function reportHead({ title, period, page = PAGE }) {
+  const top = page.h - 38;
+  const RIGHT = page.w - MARGIN;
+  const W = RIGHT - MARGIN;
   let c = '';
   if (COMPANY.logo) {
     c += image('Logo', MARGIN, top - 40, 40).c;
@@ -59,7 +62,8 @@ export function reportHead({ title, period }) {
 }
 
 // Kaki halaman, sama dengan PR/PV.
-export function reportFooter(title, page, count) {
+export function reportFooter(title, page, count, pg = PAGE) {
+  const RIGHT = pg.w - MARGIN;
   return line(MARGIN, RIGHT, 40, R.border)
     + text('Jurnal Accounting', MARGIN, 27, { size: 7.5, color: R.muted })
     + text(`${title} - Halaman ${page} dari ${count}`, RIGHT, 27, { size: 7.5, align: 'right', color: R.muted });

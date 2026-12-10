@@ -30,7 +30,7 @@ import { Callout } from '@/pages/Pembelian/components.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, rupiah, rupiahShort } from '@/pages/Penjualan/utils.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
-import { AccountLink, accountHref, Amount, iso, LeadCell, MutationTable, num, NumCells, pct, Ratio, Stat, times, moneyShort } from './StatementParts.jsx';
+import { AccountLink, accountHref, Amount, anyNonZero, iso, LeadCell, MutationTable, num, num0, NumHeads, numColCount, pct, Ratio, RowCells, Stat, times, moneyShort, withVals } from './StatementParts.jsx';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
 import { accountMutations, balanceSheet, buildLedger, LABA_DITAHAN, profitBreakdown } from './ledger.js';
 
@@ -97,40 +97,40 @@ function AccountModal({ target, opened, ledger, asOf, onClose }) {
 // --- Susunan laporan ---------------------------------------------------------------------------
 // Gabungkan neraca tanggal laporan dan pembandingnya jadi satu pohon: pos → kelompok → kategori →
 // akun. Tingkat yang hanya punya satu anak dengan nama yang sama dilewati (mis. Ekuitas).
-function buildTree(cur, prev) {
-  return cur.sections.map((s, si) => {
-    const ps = prev?.sections[si];
+// `cols`: neraca per kolom (tanggal laporan + pembanding, atau akhir tiap bulan bila `multi`).
+// Kolom utama (sumber rincian akun turunan) adalah yang pertama, atau yang terakhir per bulan.
+function buildTree(cols, multi) {
+  const main = multi ? cols.length - 1 : 0;
+  return cols[0].sections.map((s, si) => {
     const groups = s.groups.map((g, gi) => {
-      const pg = ps?.groups[gi];
       const map = new Map();
-      const put = (a, side) => {
+      cols.forEach((bs, k) => bs.sections[si].groups[gi].accounts.forEach((a) => {
         const key = a.code ?? a.name;
-        const row = map.get(key) ?? { key, code: a.code, name: a.name, category: a.category, derived: a.derived, extra: a.extra, a: 0, b: prev ? 0 : null, src: a };
-        row[side] = a.balance;
-        if (side === 'a') row.src = a;
+        const row = map.get(key) ?? { key, code: a.code, name: a.name, category: a.category, derived: a.derived, extra: a.extra, arr: cols.map(() => 0), src: a };
+        row.arr[k] = a.balance;
+        if (k === main) row.src = a;
         map.set(key, row);
-      };
-      g.accounts.forEach((a) => put(a, 'a'));
-      pg?.accounts.forEach((a) => put(a, 'b'));
-      const rows = [...map.values()].sort((x, y) => (x.code ?? '9').localeCompare(y.code ?? '9'));
+      }));
+      const rows = [...map.values()].sort((x, y) => (x.code ?? '9').localeCompare(y.code ?? '9')).map(({ arr, ...r }) => withVals(r, arr, multi));
       const cats = g.cats.map((c) => {
         const accounts = rows.filter((r) => r.category === c);
         return { label: c, accounts };
       });
-      return { key: `${s.key}.${g.key}`, label: g.label, cats, a: g.total, b: pg ? pg.total : null, sign: s.sign };
+      return withVals({ key: `${s.key}.${g.key}`, label: g.label, cats, sign: s.sign }, cols.map((bs) => bs.sections[si].groups[gi].total), multi);
     });
-    return { key: s.key, label: s.label, groups, a: s.total, b: ps ? ps.total : null, sign: s.sign };
+    return withVals({ key: s.key, label: s.label, groups, sign: s.sign }, cols.map((bs) => bs.sections[si].total), multi);
   });
 }
 
 const sumRows = (rows, side) => rows.reduce((n, r) => n + (r[side] ?? 0), 0);
+const sumVals = (rows) => (rows[0]?.vals ? rows[0].vals.map((_, i) => rows.reduce((n, r) => n + (r.vals[i] ?? 0), 0)) : undefined);
 
 // Baris-baris tabel sesuai mode, filter saldo nol, dan pencarian. Bentuknya mengikuti tabel
 // neraca di aplikasi utama: nama akun rata di satu garis dengan kategorinya di bawah, dan
 // baris kelompok berlatar abu yang membawa jumlah akun dan subtotalnya sendiri.
 function flatten(tree, { mode, hideZero, q, compare, collapsed }) {
   const out = [];
-  const keep = (r) => (!hideZero || Math.round(r.a) !== 0 || Math.round(r.b ?? 0) !== 0)
+  const keep = (r) => (!hideZero || anyNonZero(r))
     && (!q || `${r.code ?? ''} ${r.name}`.toLowerCase().includes(q));
   const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
   tree.forEach((s) => {
@@ -141,26 +141,26 @@ function flatten(tree, { mode, hideZero, q, compare, collapsed }) {
       const rows = all.filter(keep);
       if (!rows.length && (hideZero || q) && multiGroup) return;
       const shut = collapsed.has(g.key);
-      if (multiGroup) out.push({ type: 'group', key: g.key, label: sentence(g.label), count: rows.length, shut, a: g.a, b: g.b });
+      if (multiGroup) out.push({ type: 'group', key: g.key, label: sentence(g.label), count: rows.length, shut, a: g.a, b: g.b, vals: g.vals });
       if (shut) return;
       if (mode === 'ringkas' && g.cats.length > 1) {
         g.cats.forEach((c) => {
           const vis = c.accounts.filter(keep);
           if (!vis.length) return;
-          out.push({ type: 'cat-sum', label: c.label, count: vis.length, a: sumRows(c.accounts, 'a'), b: compare ? sumRows(c.accounts, 'b') : null });
+          out.push({ type: 'cat-sum', label: c.label, count: vis.length, a: sumRows(c.accounts, 'a'), b: compare ? sumRows(c.accounts, 'b') : null, vals: sumVals(c.accounts) });
         });
       } else {
         rows.forEach((r) => out.push({ type: 'account', row: r, sign: g.sign }));
       }
       if (!rows.length) out.push({ type: 'empty', search: !!q && all.length > 0 });
     });
-    out.push({ type: 'total', label: `Total ${s.label.split(' (')[0].toLowerCase()}`, a: s.a, b: s.b });
+    out.push({ type: 'total', label: `Total ${s.label.split(' (')[0].toLowerCase()}`, a: s.a, b: s.b, vals: s.vals });
   });
   return out;
 }
 
-function StatementRow({ r, compare, phone, onToggle, onPick, range }) {
-  const cols = compare ? 6 : 3;
+function StatementRow({ r, compare, phone, onToggle, onPick, range, months }) {
+  const cols = 2 + numColCount({ months, compare });
   switch (r.type) {
     case 'section':
       return (
@@ -180,7 +180,7 @@ function StatementRow({ r, compare, phone, onToggle, onPick, range }) {
               </Group>
             </UnstyledButton>
           </LeadCell>
-          <NumCells a={r.a} b={r.b} compare={compare} fw={600} />
+          <RowCells r={r} compare={compare} fw={600} />
         </Table.Tr>
       );
     case 'cat-sum':
@@ -191,7 +191,7 @@ function StatementRow({ r, compare, phone, onToggle, onPick, range }) {
             <Text fz="sm" c="slate.9">{r.label}</Text>
             <Text fz={11} c="slate.6">{r.count} akun</Text>
           </Table.Td>
-          <NumCells a={r.a} b={r.b} compare={compare} />
+          <RowCells r={r} compare={compare} />
         </Table.Tr>
       );
     case 'account': {
@@ -213,7 +213,7 @@ function StatementRow({ r, compare, phone, onToggle, onPick, range }) {
             ) : <AccountLink code={a.code} range={range}>{a.name}</AccountLink>}
             <Text fz={11} c="slate.6">{a.derived ? 'Dari pendapatan dan beban' : a.category}</Text>
           </Table.Td>
-          <NumCells a={a.a} b={a.b} compare={compare} />
+          <RowCells r={a} compare={compare} />
         </Table.Tr>
       );
     }
@@ -221,7 +221,7 @@ function StatementRow({ r, compare, phone, onToggle, onPick, range }) {
       return (
         <Table.Tr className="bs-total">
           <LeadCell phone={phone}><Text fz="sm" fw={700} c="slate.9">{r.label}</Text></LeadCell>
-          <NumCells a={r.a} b={r.b} compare={compare} fw={700} />
+          <RowCells r={r} compare={compare} fw={700} />
         </Table.Tr>
       );
     case 'empty':
@@ -243,14 +243,22 @@ export default function Neraca({ onBack }) {
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Filter sama dengan Laba Rugi; neraca memakai tanggal akhir periode sebagai tanggal posisinya.
-  const { range, cmpRange, compare, fieldProps } = usePeriodFilter();
+  const { range, cmpRange, compare, months: monthCols, unit, fieldProps } = usePeriodFilter();
+  const multi = !!monthCols;
+  // Neraca per bulan / per tahun: posisi di akhir tiap bulan atau tahun (yang berjalan: hari ini).
+  const months = monthCols?.map((m) => ({ ...m, label: formatDate(m.range[1]) }));
   const asOf = range[1];
   const cmpDate = cmpRange?.[1] ?? null;
-  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
+  const periodLine = multi
+    ? `Posisi akhir ${unit === 'year' ? 'tahun' : 'bulan'}, ${formatDate(months[0].range[1])} s.d. ${formatDate(asOf)}`
+    : `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
 
   const bs = useMemo(() => balanceSheet(ledger, asOf), [ledger, asOf]);
   const prev = useMemo(() => (cmpDate ? balanceSheet(ledger, cmpDate) : null), [ledger, cmpDate]);
-  const tree = useMemo(() => buildTree(bs, prev), [bs, prev]);
+  const monthKey = months?.map((m) => m.range[1]).join('|');
+  const perMonth = useMemo(() => (months ? months.map((m) => balanceSheet(ledger, m.range[1])) : null), [ledger, monthKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = useMemo(() => perMonth ?? [bs, ...(prev ? [prev] : [])], [perMonth, bs, prev]);
+  const tree = useMemo(() => buildTree(cols, multi), [cols, multi]);
 
   const [mode, setMode] = useState('rinci');
   const [hideZero, setHideZero] = useState(true);
@@ -273,7 +281,7 @@ export default function Neraca({ onBack }) {
   const pick = (a) => { setTarget(a); setModalOpen(true); };
   const seimbang = Math.round(t.selisih) === 0;
   const pasivaA = t.liab + t.ekuitas;
-  const pasivaB = prev ? prev.totals.liab + prev.totals.ekuitas : null;
+  const pasiva = withVals({}, cols.map((c) => c.totals.liab + c.totals.ekuitas), multi);
 
   // Ekspor memakai baris yang sama dengan layar (mode & saldo nol ikut), tanpa filter cari/lipat.
   const exportAs = (format) => {
@@ -282,11 +290,12 @@ export default function Neraca({ onBack }) {
       title: 'Neraca',
       company: COMPANY.name,
       period: periodLine,
-      headers: ['Kode', 'Akun', formatDate(asOf), ...(compare ? [formatDate(cmpDate), 'Perubahan', '%'] : [])],
+      headers: ['Kode', 'Akun', ...(multi ? months.map((m) => m.label) : [formatDate(asOf), ...(compare ? [formatDate(cmpDate), 'Perubahan', '%'] : [])])],
       compare,
-      lines: statementLines(flatten(tree, { mode, hideZero, q: '', compare, collapsed: new Set() }), { a: pasivaA, b: pasivaB }),
+      monthly: multi,
+      lines: statementLines(flatten(tree, { mode, hideZero, q: '', compare, collapsed: new Set() }), pasiva),
       footnote: `Dihitung dari ${bs.count} jurnal sampai ${formatDate(asOf)}. Angka dalam kurung berarti minus.${bs.overdrafts.length ? ' Rekening bank bersaldo minus disajikan sebagai Cerukan Bank (liabilitas jangka pendek).' : ''} Diekspor ${formatDate(TODAY)}.`,
-      num,
+      num: multi ? num0 : num,
     };
     if (format === 'pdf') exportStatementPdf(spec);
     else if (format === 'xlsx') exportStatementXlsx(spec);
@@ -419,26 +428,19 @@ export default function Neraca({ onBack }) {
           <Text fz="sm" c="slate.7" ta="center">{periodLine}</Text>
         </Stack>
         <Box className="bs-sheet">
-          <Table horizontalSpacing="md" verticalSpacing="sm" miw={compare ? 900 : 560} className={compare ? 'bs-table bs-cmp' : 'bs-table'}>
+          <Table horizontalSpacing="md" verticalSpacing="sm" miw={multi ? 376 + months.length * 120 : compare ? 900 : 560} className={multi ? 'bs-table bs-cmp bs-multi' : compare ? 'bs-table bs-cmp' : 'bs-table'}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w={96} fz="xs" c="slate.7" className="bs-code">Kode</Table.Th>
                 <Table.Th fz="xs" c="slate.7">Akun</Table.Th>
-                <Table.Th w={170} fz="xs" c="slate.7" ta="right">{formatDate(asOf)}</Table.Th>
-                {compare && (
-                  <>
-                    <Table.Th w={170} fz="xs" c="slate.7" ta="right">{formatDate(cmpDate)}</Table.Th>
-                    <Table.Th w={150} fz="xs" c="slate.7" ta="right">Perubahan</Table.Th>
-                    <Table.Th w={64} fz="xs" c="slate.7" ta="right">%</Table.Th>
-                  </>
-                )}
+                <NumHeads months={months} labelA={formatDate(asOf)} labelB={cmpDate ? formatDate(cmpDate) : null} compare={compare} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {rows.map((r, i) => <StatementRow key={`${r.type}-${r.key ?? r.row?.key ?? r.label}-${i}`} r={r} compare={compare} phone={phone} onToggle={toggle} onPick={pick} range={[range[0], asOf]} />)}
+              {rows.map((r, i) => <StatementRow key={`${r.type}-${r.key ?? r.row?.key ?? r.label}-${i}`} r={r} compare={compare} phone={phone} onToggle={toggle} onPick={pick} range={[range[0], asOf]} months={months} />)}
               <Table.Tr className="bs-total bs-grand">
                 <LeadCell phone={phone}><Text fz="sm" fw={700} c="slate.9">Total liabilitas + ekuitas</Text></LeadCell>
-                <NumCells a={pasivaA} b={pasivaB} compare={compare} fw={700} />
+                <RowCells r={pasiva} compare={compare} fw={700} />
               </Table.Tr>
             </Table.Tbody>
           </Table>
