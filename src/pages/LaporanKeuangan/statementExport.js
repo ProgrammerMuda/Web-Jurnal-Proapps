@@ -9,6 +9,7 @@
 // Warna mengikuti tema biru ProApps: primary-9 #053079, primary-8 #1B4399, primary-0/1.
 
 import { buildPdf, line, PAGE, rect, saveBlob, text, textWidth } from '@/lib/pdf.js';
+import { BOTTOM, MARGIN, reportFooter, reportHead } from './reportPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
 import { downloadCsv } from '@/pages/Kontak/utils.js';
 
@@ -152,7 +153,6 @@ export function exportStatementXlsx({ filename, title, company, period, headers,
 }
 
 // ---------------- PDF ----------------
-const MARGIN = 40;
 const ROW = 17;
 
 export function exportStatementPdf({ filename, title, company, period, headers, groups, compare, lines, footnote, num, pdfWidths }) {
@@ -205,25 +205,16 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
     y -= ROW + 4;
   };
 
-  const newPage = (first) => {
+  const newPage = () => {
     if (c) pages.push(c);
     c = '';
-    y = PAGE.h - MARGIN;
-    if (first) {
-      c += rect(0, PAGE.h - 92, PAGE.w, 92, `#${NAVY}`);
-      c += text(company, MARGIN, PAGE.h - 40, { size: 16, bold: true, color: '#ffffff' });
-      c += text(title, MARGIN, PAGE.h - 58, { size: 11, color: '#d9e5fb' });
-      c += rect(0, PAGE.h - 114, PAGE.w, 22, `#${TINT}`);
-      c += text(period, MARGIN, PAGE.h - 106, { size: 9, italic: true, color: `#${NAVY}` });
-      y = PAGE.h - 136;
-    } else {
-      c += text(`${company} - ${title}`, MARGIN, y, { size: 9, bold: true, color: `#${NAVY}` });
-      c += text(period, PAGE.w - MARGIN, y, { size: 8, color: `#${MUTED}`, align: 'right' });
-      y -= 22;
-    }
+    // Kop sama di setiap halaman, seperti PDF PR/PV. Tabel tetap bergaya laporan.
+    const head = reportHead({ title, period });
+    c += head.c;
+    y = head.y;
     tableHead();
   };
-  const ensure = (h) => { if (y - h < MARGIN + 20) newPage(false); };
+  const ensure = (h) => { if (y - h < BOTTOM) newPage(); };
 
   // Garis tegak di kiri setiap kolom angka untuk satu baris setinggi `h` (laporan berkelompok kolom).
   const starts = new Set();
@@ -247,7 +238,7 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
     }
   };
 
-  newPage(true);
+  newPage();
   lines.forEach((l) => {
     if (l.type === 'section') {
       ensure(ROW * 3);
@@ -300,10 +291,7 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
 
   // Nomor halaman di kaki setiap halaman.
   const total = pages.length;
-  const done = pages.map((p, i) => p
-    + line(MARGIN, PAGE.w - MARGIN, MARGIN - 4, `#${TINT}`)
-    + text(company, MARGIN, MARGIN - 16, { size: 7.5, color: `#${MUTED}` })
-    + text(`Halaman ${i + 1} dari ${total}`, PAGE.w - MARGIN, MARGIN - 16, { size: 7.5, color: `#${MUTED}`, align: 'right' }));
+  const done = pages.map((p, i) => p + reportFooter(title, i + 1, total));
   saveBlob(buildPdf(done, { title: `${title} ${company}` }), filename);
 }
 
