@@ -85,7 +85,7 @@ import {
   rangeLabel,
   returnedQty,
   scheduleRows,
-  taxSummary,
+  priceBasis,
   routeSwitchEffects,
   rupiah,
   uid,
@@ -2356,6 +2356,15 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
   if (!q || !fppbj) return null;
   const name = pb.vendorsById[q.vendorId]?.name ?? q.vendorId;
   const t = quoteTotals(q, fppbj.items);
+  // Rincian pajak per item, dijumlah per pajak: sama dengan ringkasan di form bidding.
+  const offer = offerAmounts(
+    fppbj.items.flatMap((it) => {
+      const l = q.lines.find((x) => x.itemId === it.id);
+      return l ? [{ qty: it.qty, price: l.price, taxDetails: quoteTaxes(q, l), ppnIncluded: l.ppnIncluded ?? lineTaxes(q, l).includes('ppn_incl') }] : [];
+    }),
+    t.disc,
+    t.ship,
+  );
   const isJasa = poAllJasa(fppbj);
   return (
     <FormModal
@@ -2386,7 +2395,7 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
           {/* Termin dirinci per tahap: berapa dan kapan jatuh tempo tiap pembayaran. */}
           <Box mt="sm">
             <Text fz={11} c="slate.6" mb={4}>Termin bayar</Text>
-            <TermBreakdown term={q.term} total={t.total} jasa={isJasa} mixed={!isJasa && fppbj.items.some((i) => i.kind === 'jasa')} />
+            <TermBreakdown term={q.term} total={offer.total} jasa={isJasa} mixed={!isJasa && fppbj.items.some((i) => i.kind === 'jasa')} />
           </Box>
         </InfoCard>
 
@@ -2424,7 +2433,7 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
                         {l ? (
                           <>
                             <Text fz="sm" fw={600}>{rupiah(l.price)}</Text>
-                            <Text fz={10} c="slate.6" fw={500}>{taxSummary(lineTaxes(q, l))}</Text>
+                            <Text fz={10} c="slate.6" fw={500}>{priceBasis(q, l)}</Text>
                           </>
                         ) : (
                           <Badge size="sm" radius="sm" variant="light" color="gray" fw={700} tt="none">Tidak ditawar</Badge>
@@ -2434,28 +2443,24 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
                     </Table.Tr>
                   );
                 })}
-                {/* Subtotal hanya perlu dipisahkan kalau ada diskon atau ongkir yang mengubahnya. */}
-                {(t.disc > 0 || t.ship > 0) && (
-                  <Table.Tr>
-                    <Table.Td colSpan={3} ta="right" fz="xs" c="slate.6">Subtotal item</Table.Td>
-                    <Table.Td ta="right" fz="sm" fw={600}>{rupiah(t.base)}</Table.Td>
+                {/* Ringkasan: semua pajak dihitung dari nilai sebelum pajak yang sama, jadi letaknya berurutan di bawahnya. */}
+                {[
+                  offer.disc > 0 && ['Subtotal item', rupiah(offer.base)],
+                  offer.disc > 0 && [`Diskon ${quoteDiscountLabel(q)}`, `−${rupiah(offer.disc)}`, 'red.7'],
+                  ['Nilai sebelum pajak', rupiah(offer.dpp)],
+                  ...[...offer.taxRows]
+                    .sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1))
+                    .map((tax) => [taxLabel(tax), `${tax.effect === 'deduct' ? '−' : '+'}${rupiah(tax.amount)}`, tax.effect === 'deduct' ? 'red.7' : undefined]),
+                  offer.ship > 0 && ['Ongkos kirim', `+${rupiah(offer.ship)}`],
+                ].filter(Boolean).map(([label, value, color]) => (
+                  <Table.Tr key={label}>
+                    <Table.Td colSpan={3} ta="right" fz="xs" c="slate.6">{label}</Table.Td>
+                    <Table.Td ta="right" fz="sm" fw={600} c={color}>{value}</Table.Td>
                   </Table.Tr>
-                )}
-                {t.disc > 0 && (
-                  <Table.Tr>
-                    <Table.Td colSpan={3} ta="right" fz="xs" c="slate.6">Diskon {quoteDiscountLabel(q)}</Table.Td>
-                    <Table.Td ta="right" fz="sm" fw={600} c="green.8">-{rupiah(t.disc)}</Table.Td>
-                  </Table.Tr>
-                )}
-                {t.ship > 0 && (
-                  <Table.Tr>
-                    <Table.Td colSpan={3} ta="right" fz="xs" c="slate.6">Ongkos kirim</Table.Td>
-                    <Table.Td ta="right" fz="sm" fw={600}>{rupiah(t.ship)}</Table.Td>
-                  </Table.Tr>
-                )}
+                ))}
                 <Table.Tr bg="slate.0">
-                  <Table.Td colSpan={3} ta="right" fz="sm" fw={700} c="slate.9">Total penawaran</Table.Td>
-                  <Table.Td ta="right" fz="sm" fw={700} c="slate.9">{rupiah(t.total)}</Table.Td>
+                  <Table.Td colSpan={3} ta="right" fz="sm" fw={700} c="slate.9">{offer.pph > 0 ? 'Dibayar ke vendor' : 'Total penawaran'}</Table.Td>
+                  <Table.Td ta="right" fz="sm" fw={700} c="slate.9">{rupiah(offer.pph > 0 ? offer.payable : offer.total)}</Table.Td>
                 </Table.Tr>
               </Table.Tbody>
             </Table>

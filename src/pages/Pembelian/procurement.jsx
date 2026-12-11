@@ -35,8 +35,7 @@ import {
   vendorTotals,
   rupiah,
   termParts,
-  lineTaxes,
-  taxSummary,
+  priceBasis,
   biddingWinner,
   eligibleQuotes,
   isRejectedVendor,
@@ -305,7 +304,7 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
                     {!approved && (
                       <Table.Td ta="right">
                         <Text fz="sm" fw={700}>{l ? rupiah(l.price) : '—'}</Text>
-                        {l && <Text fz={10} c="slate.6" fw={500}>{taxSummary(lineTaxes(q, l))}</Text>}
+                        {l && <Text fz={10} c="slate.6" fw={500}>{priceBasis(q, l)}</Text>}
                       </Table.Td>
                     )}
                     <Table.Td ta={readOnly ? 'right' : undefined}>

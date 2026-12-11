@@ -252,7 +252,7 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                       <Table.Th ta="right" w={90}>Jumlah</Table.Th>
                       <Table.Th ta="right" w={150}>Harga satuan</Table.Th>
                       <Table.Th ta="right" w={150}>Jumlah harga</Table.Th>
-                      <Table.Th ta="right" w={150}>Selisih dari termurah</Table.Th>
+                      {q.length > 1 && <Table.Th ta="right" w={150}>Selisih dari termurah</Table.Th>}
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -271,32 +271,48 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                             {l ? rupiah(fin) : <Badge size="sm" radius="sm" variant="light" color="gray" fw={700} tt="none">Tidak ditawar</Badge>}
                           </Table.Td>
                           <Table.Td ta="right" fz="sm" fw={700}>{l ? rupiah(fin * it.qty) : '—'}</Table.Td>
-                          <Table.Td ta="right" fz={11} fw={600} c={!l || cheapest ? 'slate.5' : 'red.7'}>
-                            {!l ? '—' : cheapest ? rupiah(0) : `+${rupiah((fin - lowestFinal(it.id)) * it.qty)}`}
-                          </Table.Td>
+                          {q.length > 1 && (
+                            <Table.Td ta="right" fz={11} fw={600} c={!l || cheapest ? 'slate.5' : 'red.7'}>
+                              {!l ? '—' : cheapest ? rupiah(0) : `+${rupiah((fin - lowestFinal(it.id)) * it.qty)}`}
+                            </Table.Td>
+                          )}
                         </Table.Tr>
                       );
                     })}
-                    <Table.Tr bg="slate.0">
-                      <Table.Td colSpan={3} fz="sm" fw={700} c="slate.9">Total penawaran</Table.Td>
-                      <Table.Td ta="right" fz="sm" fw={700} c={low ? 'green.8' : 'slate.9'}>
-                        {rupiah(t.total)}
-                        <Text fz={10} c="slate.6" fw={400} style={{ whiteSpace: 'nowrap' }}>
-                          {[
-                            `DPP ${rupiah(t.dpp)}`,
-                            ...t.taxRows.map(tax => taxLabel(tax) + ' ' + rupiah(tax.amount)),
-                            t.disc > 0 && `diskon ${quoteDiscountLabel(x)} (-${rupiah(t.disc)})`,
-                            t.ship > 0 && `ongkir ${rupiah(t.ship)}`,
-                          ].filter(Boolean).join(' · ')}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td />
-                      <Table.Td ta="right" fz={11} fw={700} c={!covers || low ? 'slate.5' : 'red.7'}>
-                        {!covers ? 'Tidak dibandingkan' : low ? rupiah(0) : `+${rupiah(t.total - minTotal)}`}
-                      </Table.Td>
-                    </Table.Tr>
                   </Table.Tbody>
                 </Table>
+
+                {/* Ringkasan: semua pajak dihitung dari nilai sebelum pajak yang sama, jadi letaknya berurutan di bawahnya. */}
+                <Box px="md" py="md" bg="slate.0" style={{ borderTop: `1px solid ${line}` }}>
+                  <Stack gap={6} maw={420} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {[
+                      t.disc > 0 && ['Subtotal barang/jasa', rupiah(t.base)],
+                      t.disc > 0 && [`Diskon ${quoteDiscountLabel(x)}`, `−${rupiah(t.disc)}`, 'red.7'],
+                      ['Nilai sebelum pajak', rupiah(t.dpp)],
+                      ...[...t.taxRows]
+                        .sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1))
+                        .map((tax) => [taxLabel(tax), `${tax.effect === 'deduct' ? '−' : '+'}${rupiah(tax.amount)}`, tax.effect === 'deduct' ? 'red.7' : undefined]),
+                      t.ship > 0 && ['Ongkir', `+${rupiah(t.ship)}`],
+                    ].filter(Boolean).map(([label, value, color]) => (
+                      <Group key={label} justify="space-between" wrap="nowrap">
+                        <Text fz="sm" c="slate.7">{label}</Text>
+                        <Text fz="sm" fw={600} c={color}>{value}</Text>
+                      </Group>
+                    ))}
+                    <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}>
+                      <Text fz="sm" fw={700} c="slate.9">{t.pph > 0 ? 'Dibayar ke vendor' : 'Total penawaran'}</Text>
+                      <Text fz="md" fw={700} c={low ? 'green.8' : 'slate.9'}>{rupiah(t.pph > 0 ? t.payable : t.total)}</Text>
+                    </Group>
+                    {full.length > 1 && (
+                      <Group justify="space-between" wrap="nowrap">
+                        <Text fz="xs" c="slate.6">Selisih dari termurah</Text>
+                        <Text fz="xs" fw={600} c={!covers || low ? 'slate.6' : 'red.7'}>
+                          {!covers ? 'Tidak dibandingkan' : low ? rupiah(0) : `+${rupiah(t.total - minTotal)}`}
+                        </Text>
+                      </Group>
+                    )}
+                  </Stack>
+                </Box>
 
                 <Group justify="space-between" wrap="nowrap" px="md" py="sm" bg="white" style={{ borderTop: `1px solid ${line}` }}>
                   <Text fz={11} c={best ? 'green.8' : 'slate.6'} fw={best ? 700 : 400}>

@@ -71,6 +71,12 @@ export const lineTaxes = (q, l) => {
   const old = l?.ppn ?? q?.ppn ?? 'exclude';
   return old === 'include' ? ['ppn_incl'] : old === 'none' ? [] : ['ppn'];
 };
+// Keterangan di bawah harga satuan penawaran: harga itu sebelum atau sudah termasuk pajak.
+export const priceBasis = (q, l) => {
+  const taxes = lineTaxes(q, l);
+  if (!taxes.length) return 'Tanpa pajak';
+  return l?.ppnIncluded ?? taxes.includes('ppn_incl') ? 'Termasuk pajak' : 'Sebelum pajak';
+};
 // Tarif PPN per baris (item PO / baris faktur); data lama tanpa isian memakai 11%.
 export const lineRate = (l) => l?.ppnRate ?? RULES.ppn;
 // Label PPN untuk daftar baris: "PPN 11%", "Tanpa PPN", atau "PPN" bila tarifnya campur.

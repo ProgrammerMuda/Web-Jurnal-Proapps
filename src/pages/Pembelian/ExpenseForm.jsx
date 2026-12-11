@@ -293,15 +293,23 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
         <Box px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
           <Stack gap={6} maw={420} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Nilai sebelum pajak</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
-            {taxes.rows.filter(t => t.effect === 'add').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="sm">{taxLabel(t)}</Text><Text fz="sm" fw={600}>{rupiah(t.amount)}</Text></Group>)}
-            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Jumlah tagihan</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(total)}</Text></Group>
+            {[...taxes.rows].sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1)).map(t => (
+              <Group key={taxLabel(t)} justify="space-between" wrap="nowrap">
+                <Text fz="sm">{taxLabel(t)}</Text>
+                <Text fz="sm" fw={600} c={t.effect === 'deduct' ? 'red.7' : undefined}>{t.effect === 'deduct' ? '−' : '+'}{rupiah(t.amount)}</Text>
+              </Group>
+            ))}
+            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}>
+              <Text fz="sm" fw={700}>{taxes.deducted > 0 ? 'Dibayar ke penerima' : 'Jumlah tagihan'}</Text>
+              <Text fz="lg" fw={700} c="primary.9">{rupiah(paidToRecipient)}</Text>
+            </Group>
           </Stack>
         </Box>
       </Card>
 
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-          <CardHead icon={Calculator} desc="Pilih akun tiap biaya dan cek potongan sebelum dibayar">Akun & pajak</CardHead>
+          <CardHead icon={Calculator} desc="Pilih akun beban tiap biaya dan lampirkan faktur pajaknya">Akun & pajak</CardHead>
         </Box>
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" p="lg" style={{ alignItems: 'start' }}>
           <Stack gap="md">
@@ -331,14 +339,6 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
             accept=".pdf,image/png,image/jpeg,image/webp"
             hint="PDF, PNG, JPG, atau WebP"
           />
-        </Box>
-        <Box px="lg" py="md" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
-          <Stack gap={8} maw={440} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            <Text fz="sm" fw={700} c="slate.9" mb={4}>Ringkasan pembayaran</Text>
-            <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Tagihan penerima</Text><Text fz="sm" fw={600}>{rupiah(total)}</Text></Group>
-            {taxes.rows.filter(t => t.effect === 'deduct').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="sm">{taxLabel(t)}</Text><Text fz="sm" fw={600}>−{rupiah(t.amount)}</Text></Group>)}
-            <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(paidToRecipient)}</Text></Group>
-          </Stack>
         </Box>
       </Card>
 
