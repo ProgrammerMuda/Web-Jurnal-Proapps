@@ -1,3 +1,4 @@
+import { amountTaxes, quoteTaxes, offerAmounts, taxLabel, taxRate } from './itemTaxes.js';
 // Perhitungan & aturan modul Pembelian (murni fungsi; state ada di store.jsx).
 import { periodOptions, personLabel, RULES, TODAY } from './data.js';
 import { defaultWarehouseId } from '@/pages/Gudang/data.js';
@@ -61,18 +62,11 @@ export const monthsBetween = (fromIso, toIso) => {
 };
 
 // --- PO ---------------------------------------------------------------------------------
-// Satu pajak per item pada penawaran vendor: PPN atau PPh yang dipotong. Apakah harga sudah termasuk PPN diatur satu saklar untuk seluruh penawaran.
-export const TAX_OPTIONS = [
-  { value: 'none', label: 'Tanpa pajak' },
-  { value: 'ppn', label: 'PPN 11%' },
-  { value: 'pph23', label: 'PPh 23 (2%)' },
-  { value: 'pph4', label: 'PPh 4(2) (10%)' },
-];
-export const PPH_RATE = { pph23: 0.02, pph4: 0.1 };
 export const TAX_SHORT = { ppn: 'Belum PPN', ppn_incl: 'Sudah PPN', pph23: 'PPh 23', pph4: 'PPh 4(2)' };
-export const taxSummary = (taxes) => (taxes.length ? taxes.map((t) => TAX_SHORT[t]).join(' · ') : 'tanpa pajak');
+export const taxSummary = (taxes) => (taxes.length ? taxes.map((t) => typeof t === 'object' ? taxLabel(t) : TAX_SHORT[t]).join(' · ') : 'tanpa pajak');
 // Pajak baris penawaran; data lama memakai isian PPN (exclude / include / none) atau, bila kosong, PPN 11% belum termasuk.
 export const lineTaxes = (q, l) => {
+  if (l?.taxDetails) return l.taxDetails;
   if (Array.isArray(l?.taxes)) return l.taxes;
   const old = l?.ppn ?? q?.ppn ?? 'exclude';
   return old === 'include' ? ['ppn_incl'] : old === 'none' ? [] : ['ppn'];
@@ -86,7 +80,7 @@ export const ppnLabel = (list) => {
   return rates[0] > 0 ? `PPN ${Math.round(rates[0] * 100)}%` : 'Tanpa PPN';
 };
 export const poSubtotal = (po) => sum(po.items, (i) => i.qty * i.price);
-export const poPpn = (po) => Math.round(sum(po.items, (i) => i.qty * i.price * lineRate(i)));
+export const poPpn = (po) => po.items.some(i => i.taxDetails) ? amountTaxes(po.items).added : Math.round(sum(po.items, (i) => i.qty * i.price * lineRate(i)));
 export const poTotal = (po) => poSubtotal(po) + poPpn(po);
 // Uang muka dalam rupiah.
 //
@@ -372,7 +366,7 @@ export function poRetention(po, invoices = []) {
 }
 
 export const invDpp = (inv) => sum(inv.lines, (l) => l.qty * l.price);
-export const invPpn = (inv) => Math.round(sum(inv.lines, (l) => l.qty * l.price * lineRate(l)));
+export const invPpn = (inv) => inv.lines.some(l => l.taxDetails) ? amountTaxes(inv.lines, { doc: inv }).added : Math.round(sum(inv.lines, (l) => l.qty * l.price * lineRate(l)));
 export const invPph = (inv) => Math.round((invDpp(inv) * (inv.pphPct || 0)) / 100);
 
 // Uang muka PO yang sudah DIAKUI, dipotongkan proporsional ke tiap faktur (per PO).
@@ -386,7 +380,7 @@ export const invPph = (inv) => Math.round((invDpp(inv) * (inv.pphPct || 0)) / 10
 // ditagih). Potongannya di faktur termin lalu dihitung dari DPP, dan PPN termin hanya atas
 // (nilai termin - potongan DP). Faktur uang muka lama menyimpan satu baris bruto tanpa PPN;
 // pesanan seperti itu tetap dipotong bruto seperti sebelumnya.
-export const dpSplitsPpn = (inv) => isDpInvoice(inv) && inv.lines.some((l) => lineRate(l) > 0);
+export const dpSplitsPpn = (inv) => isDpInvoice(inv) && inv.lines.some((l) => l.taxDetails || lineRate(l) > 0);
 
 // Potongan uang muka satu faktur, dipecah per model:
 //   gross - model lama: bagian bruto (DPP + PPN) uang muka, dipotong dari total
@@ -554,21 +548,40 @@ export function invTotals(inv, { pos, prs, returns, invoices = [] }) {
     // Pelepasan retensi: saldo Hutang Retensi pindah ke Hutang Usaha, dipotong PPh-nya
     // (PPh atas porsi retensi dipotong saat retensi dibayar). Tanpa PPN.
     const amount = inv.amount ?? 0;
-    const pph = Math.round((amount * (inv.pphPct || 0)) / 100);
+    const pph = inv.taxRows?.reduce((n, t) => n + t.amount, 0) ?? Math.round((amount * (inv.pphPct || 0)) / 100);
     const total = Math.max(amount - pph, 0);
     const paid = prAllocated(inv, prs, { onlyPaid: true });
     const committed = prAllocated(inv, prs, { onlyPaid: false });
-    return { dpp: amount, ppn: 0, pph, dp: 0, ret: 0, retensi: 0, credit: 0, total, paid, balance: Math.max(total - paid, 0), free: Math.max(total - committed, 0) };
+    return { taxRows: inv.taxRows, dpp: amount, ppn: 0, pph, dp: 0, ret: 0, retensi: 0, credit: 0, total, paid, balance: Math.max(total - paid, 0), free: Math.max(total - committed, 0) };
   }
   const dpp = invDpp(inv);
   const parts = invDpParts(inv, pos, prs, invoices);
   // Model PDF: PPN termin = tarif x (nilai termin - potongan DP), karena PPN atas porsi DP sudah
   // ada di faktur uang muka.
-  const ppn = invPpn(inv) - Math.round(parts.dpp * lineRate(inv.lines[0]));
+
   // Retensi ditahan dari faktur termin; PPh hanya atas uang yang benar-benar dibayar sekarang
   // (nilai termin - potongan DP - retensi). PPh atas porsi retensi dipotong saat dilepas.
   const retensi = invRetention(inv, pos, invoices);
-  const pph = Math.round(((dpp - parts.dpp - retensi) * (inv.pphPct || 0)) / 100);
+  let taxes;
+  if (inv.lines.some(l => l.taxDetails)) {
+    const groups = Map.groupBy(inv.lines, l => l.poId ?? inv.poId);
+    const adjustments = new Map();
+    if (groups.size > 1 && (parts.dpp || retensi)) {
+      for (const lines of groups.values()) {
+        const group = { ...inv, lines };
+        const base = invDpp(group);
+        const advance = invDpParts(group, pos, prs, invoices).dpp;
+        const retention = invRetention(group, pos, invoices);
+        for (const line of lines) {
+          const share = base ? line.qty * line.price / base : 0;
+          adjustments.set(line, { advance: share * advance, retention: share * retention });
+        }
+      }
+    }
+    taxes = amountTaxes(inv.lines, { doc: inv, advance: parts.dpp, retention: retensi, adjustments });
+  }
+  const ppn = taxes?.added ?? invPpn(inv) - Math.round(parts.dpp * lineRate(inv.lines[0]));
+  const pph = taxes?.deducted ?? Math.round(((dpp - parts.dpp - retensi) * (inv.pphPct || 0)) / 100);
   const dp = parts.gross + parts.dpp;
   const ret = invReturns(inv, returns);
   const credit = inv.credit ?? 0; // kredit vendor yang dialokasikan ke faktur ini
@@ -582,6 +595,8 @@ export function invTotals(inv, { pos, prs, returns, invoices = [] }) {
     ppn,
     pph,
     dp,
+    taxRows: taxes?.rows,
+    lineTaxRows: taxes?.byLine,
     dpDpp: parts.dpp,
     ret,
     retensi,
@@ -990,29 +1005,13 @@ export const offerPrice = (f, vendorId, itemId) => {
 export function vendorTotals(f, vendorId) {
   const p = f.procurement ?? {};
   const q = f.quotes.find((x) => x.vendorId === vendorId);
-  let base = 0;
-  let dpp = 0;
-  let ppn = 0;
-  for (const it of f.items) {
+  const lines = f.items.flatMap(it => {
     const l = q && quoteLine(q, it.id);
-    if (!l) continue;
-    const b = it.qty * offerPrice(f, vendorId, it.id);
-    const t = lineTaxes(q, l);
-    base += b;
-    if (t.includes('ppn_incl')) {
-      dpp += b / (1 + RULES.ppn);
-      ppn += b - b / (1 + RULES.ppn);
-    } else {
-      dpp += b;
-      ppn += t.includes('ppn') ? b * RULES.ppn : 0;
-    }
-  }
-  // Diskon dan ongkir datang dari penawaran vendor; angka hasil negosiasi di
-  // pengadaan (kalau ada) menimpanya.
-  const disc = Math.min(p.discounts?.[vendorId] ?? quoteDiscount(q, base), base);
-  const r = base > 0 ? 1 - disc / base : 1;
-  const ship = p.shipping?.[vendorId] ?? quoteShipping(q);
-  return { base, dpp: Math.round(dpp * r), disc, ppn: Math.round(ppn * r), ship, total: Math.round((dpp + ppn) * r) + ship };
+    return l ? [{ qty: it.qty, price: offerPrice(f, vendorId, it.id), taxDetails: quoteTaxes(q, l),
+      ppnIncluded: l.ppnIncluded ?? lineTaxes(q, l).includes('ppn_incl') }] : [];
+  });
+  const base = sum(lines, l => l.qty * l.price);
+  return offerAmounts(lines, p.discounts?.[vendorId] ?? quoteDiscount(q, base), p.shipping?.[vendorId] ?? quoteShipping(q));
 }
 // Nilai pengadaan menurut penawaran: total vendor pemenang, atau penawaran terendah bila
 // pemenang belum dipilih. Dipakai untuk aturan jumlah penawaran dan penentuan approver.
@@ -1187,17 +1186,19 @@ export function buildPOs(f, pos, vendors) {
     // offerPrice memakai harga final hasil negosiasi bila ada, selain itu harga penawaran.
     let price = Math.round(offerPrice(f, vendorId, it.id) * (ratio[vendorId] ?? 1));
     // Pajak per item mengikuti penawaran; harga "sudah termasuk PPN" diubah menjadi DPP agar total PO sama dengan penawaran.
-    const taxes = lineTaxes(q, quoteLine(q, it.id));
-    const incl = taxes.includes('ppn_incl');
-    if (incl) price = Math.round(price / (1 + RULES.ppn));
-    const pph = taxes.find((t) => t in PPH_RATE);
+    const l = quoteLine(q, it.id);
+    const taxes = quoteTaxes(q, l);
+    const incl = l?.ppnIncluded ?? lineTaxes(q, l).includes('ppn_incl');
+    const ppnRate = taxRate(taxes, 'add');
+    if (incl) price = Math.round(price / (1 + ppnRate));
     groups[vendorId] ??= { vendorId, q, items: [] };
     groups[vendorId].items.push({
       ...it,
       price,
-      ppnRate: incl || taxes.includes('ppn') ? RULES.ppn : 0,
+      ppnRate,
+      ...(l?.taxDetails && { taxDetails: taxes }),
       ppnIncluded: incl,
-      pphRate: pph ? PPH_RATE[pph] : 0,
+      pphRate: taxRate(taxes, 'deduct'),
     });
   }
   void vendors;

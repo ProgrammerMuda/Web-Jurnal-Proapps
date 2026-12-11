@@ -1,3 +1,4 @@
+import { amountTaxes, taxLabel } from './itemTaxes.js';
 // Detail PO: penerimaan, faktur, payment request, dan retur yang turun dari dokumen ini.
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { useState } from 'react';
@@ -151,6 +152,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
     ongkirMasuk && (i.kind ?? 'barang') === 'barang' && i.qty > 0
       ? freightShare(po, i.id) / i.qty
       : 0;
+  const taxes = po.items.some(i => i.taxDetails) ? amountTaxes(po.items) : null;
   const pphCut = Math.round(po.items.reduce((n, i) => n + i.qty * i.price * (i.pphRate ?? 0), 0));
   const vendor = pb.vendorsById[po.vendorId];
   const status = poStatus(po, pb.calc);
@@ -330,7 +332,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
   };
 
   const lineRow = (label, value, extra) => (
-    <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
+    <Group key={label} justify="space-between" wrap="nowrap" align="flex-start" gap="md">
       <Text fz="xs" c="slate.7">{label}</Text>
       <Text fz="xs" fw={600} ta="right" {...extra}>{value}</Text>
     </Group>
@@ -939,10 +941,10 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
               </Box>
               <Stack gap={6} p="lg">
                 {lineRow('DPP', rupiah(poSubtotal(po)))}
-                {lineRow(ppnLabel(po.items), rupiah(poPpn(po)))}
-                {pphCut > 0 && lineRow('Potongan PPh (saat bayar)', `-${rupiah(pphCut)}`, { c: 'red.7' })}
+                {taxes ? taxes.rows.map(t => lineRow(taxLabel(t), (t.effect === 'deduct' ? '−' : '+') + rupiah(t.amount))) : lineRow(ppnLabel(po.items), rupiah(poPpn(po)))}
+                {!taxes && pphCut > 0 && lineRow('Potongan PPh (saat bayar)', `-${rupiah(pphCut)}`, { c: 'red.7' })}
                 {hasDp && lineRow(advancePct(po.term) >= 100 ? 'Dibayar di muka' : 'Uang muka', rupiah(poDpAmount(po)))}
-                {po.ppnIncluded && <Text fz={11} c="slate.6">Harga penawaran sudah termasuk PPN.</Text>}
+                {po.ppnIncluded && <Text fz={11} c="slate.6">Harga penawaran sudah termasuk pajak.</Text>}
               </Stack>
               <Group
                 justify="space-between"

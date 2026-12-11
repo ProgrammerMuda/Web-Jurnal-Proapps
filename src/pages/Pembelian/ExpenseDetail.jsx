@@ -1,3 +1,4 @@
+import { amountTaxes, taxLabel as namedTax } from './itemTaxes.js';
 // Detail Biaya: rincian, verifikasi Building Manager, pembayaran, dan jurnalnya.
 // Aksi di kepala halaman mengikuti tahap dokumen dan peran yang sedang dipakai, jadi setiap
 // orang hanya melihat satu langkah yang memang gilirannya.
@@ -31,12 +32,12 @@ import { formatDate, invOverdue, invTotals, PR_STATUS, rupiah } from './utils.js
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
 const num = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
-const taxLabel = (line) => (line.ppnRate ?? 0) > 0
+const taxLabel = (line) => line.taxDetails ? line.taxDetails.map(namedTax).join(' · ') || 'Tanpa pajak' : (line.ppnRate ?? 0) > 0
   ? `PPN ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(line.ppnRate * 100)}%`
   : 'Tanpa pajak';
 
 const row = (label, value, extra) => (
-  <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
+  <Group key={label} justify="space-between" wrap="nowrap" align="flex-start" gap="md">
     <Text fz="xs" c="slate.7">{label}</Text>
     <Text fz="xs" fw={600} ta="right" style={num} {...extra}>{value}</Text>
   </Group>
@@ -45,9 +46,10 @@ const row = (label, value, extra) => (
 // Ringkasan nilai yang ditetapkan saat pengajuan, termasuk sebelum biaya dibukukan.
 function preview(lines, pphPct) {
   const dpp = lines.reduce((n, l) => n + l.price, 0);
-  const ppn = lines.reduce((n, l) => n + Math.round(l.price * l.ppnRate), 0);
-  const pph = Math.round((dpp * pphPct) / 100);
-  return { dpp, ppn, pph, net: dpp + ppn - pph };
+  const taxes = lines.some(l => l.taxDetails) ? amountTaxes(lines, { doc: { pphPct } }) : null;
+  const ppn = taxes?.added ?? lines.reduce((n, l) => n + Math.round(l.price * l.ppnRate), 0);
+  const pph = taxes?.deducted ?? Math.round((dpp * pphPct) / 100);
+  return { dpp, ppn, pph, taxRows: taxes?.rows, net: dpp + ppn - pph };
 }
 
 // --- Verifikasi BM: periksa nilai yang diajukan tanpa mengubah akun atau pajak. -----------------
@@ -99,7 +101,7 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
                   <Table.Td ta="right" fz="xs" style={num}>{rupiah(l.price)}</Table.Td>
                   <Table.Td fz="xs">
                     <Text fz="xs" fw={600}>{taxLabel(l)}</Text>
-                    {(l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
+                    {!l.taxDetails && (l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
                   </Table.Td>
                 </Table.Tr>
               ))}
@@ -109,7 +111,7 @@ function VerifyModal({ opened, onClose, exp, onConfirm }) {
         <Card withBorder radius="md" padding="md" bg="slate.0">
           <Stack gap={6}>
             {row('DPP (masuk beban)', rupiah(t.dpp))}
-            {row('PPN masukan', rupiah(t.ppn))}
+            {t.taxRows ? t.taxRows.map(tax => row(namedTax(tax), (tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount))) : row('PPN masukan', rupiah(t.ppn))}
             {(exp.pphPct ?? 0) > 0 && row(`PPh ${exp.pphPct}% dipotong`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
             {row('No. faktur pajak', exp.taxNo || '—')}
             {row('Dibayar ke penerima', rupiah(t.net), { fw: 700, c: 'slate.9' })}
@@ -130,7 +132,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const booked = exp.stage === 'dibukukan' && !exp.cancelled;
   const gross = expenseGross(exp);
   const proposed = preview(exp.lines, exp.pphPct ?? 0);
-  const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total } : proposed;
+  const shown = booked ? { dpp: t.dpp, ppn: t.ppn, pph: t.pph, net: t.total, taxRows: t.taxRows } : proposed;
   const pphLabel = (exp.pphPct ?? 0) > 0
     ? (pphOf(exp.pphType).pct === exp.pphPct ? pphOf(exp.pphType).label : `PPh ${exp.pphPct}%`)
     : 'Tidak ada';
@@ -390,7 +392,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
                         <Table.Td ta="right" fz="sm" style={num}>{rupiah(l.price)}</Table.Td>
                         <Table.Td>
                           <Text fz="sm" fw={600} c="slate.9">{taxLabel(l)}</Text>
-                          {(l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
+                          {!l.taxDetails && (l.ppnRate ?? 0) > 0 && <Text fz="xs" c="slate.6" style={num}>{rupiah(Math.round(l.price * l.ppnRate))}</Text>}
                         </Table.Td>
                         <Table.Td ta="right" fz="sm" fw={700} style={num}>{rupiah(lineGross(l))}</Table.Td>
                       </Table.Tr>
@@ -400,10 +402,10 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               </Box>
               <Box px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
                 <Stack gap={8} maw={440} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                  <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{shown.ppn > 0 ? 'Nilai sebelum PPN' : 'Nilai biaya'}</Text><Text fz="sm" fw={600}>{rupiah(shown.dpp)}</Text></Group>
-                  {shown.ppn > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN</Text><Text fz="sm" fw={600}>{rupiah(shown.ppn)}</Text></Group>}
+                  <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{shown.ppn > 0 ? 'Nilai sebelum pajak' : 'Nilai biaya'}</Text><Text fz="sm" fw={600}>{rupiah(shown.dpp)}</Text></Group>
+                  {shown.taxRows ? shown.taxRows.filter(t => t.effect === 'add').map(t => row(namedTax(t), '' + rupiah(t.amount))) : shown.ppn > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN</Text><Text fz="sm" fw={600}>{rupiah(shown.ppn)}</Text></Group>}
                   <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={600}>Jumlah tagihan</Text><Text fz="sm" fw={700}>{rupiah(gross)}</Text></Group>
-                  {shown.pph > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pphLabel} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(shown.pph)}</Text></Group>}
+                  {shown.taxRows ? shown.taxRows.filter(t => t.effect === 'deduct').map(t => row(namedTax(t), '−' + rupiah(t.amount))) : shown.pph > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pphLabel} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(shown.pph)}</Text></Group>}
                   <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Total pembayaran</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(shown.net)}</Text></Group>
                 </Stack>
               </Box>

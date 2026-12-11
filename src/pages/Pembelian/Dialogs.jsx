@@ -1,3 +1,5 @@
+import ItemTaxSelect from './ItemTaxSelect.jsx';
+import { allocateTaxLines, amountTaxes, quoteTaxes, offerAmounts, taxLabel } from './itemTaxes.js';
 // Dialog pembuatan dokumen lanjutan (penawaran, penerimaan, faktur, payment request, retur, dll).
 import { accountLabel, SOURCE_ACCOUNTS } from './journal.js';
 import {
@@ -74,7 +76,6 @@ import {
   quoteDiscountLabel,
   lineRate,
   lineTaxes,
-  TAX_OPTIONS,
   poTotal,
   remainingQty,
   scheduleBase,
@@ -213,12 +214,11 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     Object.fromEntries(
       fppbj.items.map((i) => {
         const l = editing?.lines.find((x) => x.itemId === i.id);
-        return [i.id, { price: l?.price ?? 0, spec: l?.spec ?? '', taxes: lineTaxes(editing, l) }];
+        return [i.id, { price: l?.price ?? 0, spec: l?.spec ?? '', taxDetails: l ? quoteTaxes(editing, l) : [] }];
       }),
     ),
   );
-  // Saklar harga: berlaku untuk semua item ber-PPN; disimpan per item sebagai 'ppn' atau 'ppn_incl'.
-  const [ppnIncl, setPpnIncl] = useState(() => Object.values(lines).some((l) => l.taxes.includes('ppn_incl')));
+  const [ppnIncl, setPpnIncl] = useState(() => editing?.lines.some(l => l.ppnIncluded ?? lineTaxes(editing, l).includes('ppn_incl')) ?? false);
   const [sub, setSub] = useState(false);
   const set = (p) => { setSub(true); setF((x) => ({ ...x, ...p })); };
   const setLine = (id, p) => { setSub(true); setLines((l) => ({ ...l, [id]: { ...l[id], ...p } })); };
@@ -260,6 +260,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
         )
       : 0;
   const shipRp = Math.max(0, Number(f.shipping) || 0);
+  const offer = offerAmounts(fppbj.items.map(i => ({ ...lines[i.id], qty: i.qty, ppnIncluded: ppnIncl })), discRp, shipRp);
   const quoteNet = quoteGross - discRp + shipRp;
   // Termin dibagi dari nilai yang benar-benar ditagih vendor, jadi sesudah diskon dan ongkir.
   const jasaGross = fppbj.items.filter((i) => i.kind === 'jasa').reduce((n, i) => n + i.qty * (lines[i.id]?.price || 0), 0);
@@ -306,6 +307,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     retention: needs('retention') && !(f.retentionPct > 0 && f.retentionMonths > 0) && 'Retensi dan masa pemeliharaan wajib diisi',
     termType: termCatalog.length === 0 && 'Belum ada syarat pembayaran yang bisa dipilih',
     periods: needs('period') && !(f.periods >= 1) && 'Jumlah periode minimal 1',
+    taxes: offer.payable < 0 && 'Potongan pajak melebihi jumlah tagihan',
     prices: fppbj.items.some((i) => !(lines[i.id].price > 0)) && 'Isi harga untuk semua item',
     disc:
       f.discMode === 'rp' &&
@@ -336,7 +338,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
       lines: fppbj.items.map((i) => ({
         itemId: i.id,
         ...lines[i.id],
-        taxes: lines[i.id].taxes.map((t) => (t === 'ppn' || t === 'ppn_incl' ? (ppnIncl ? 'ppn_incl' : 'ppn') : t)),
+        ppnIncluded: ppnIncl,
       })),
     };
     pb.update('fppbj', fppbj.id, (d) =>
@@ -411,7 +413,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
         {/* Item lebar di kiri; harga dan pajak ringkas di kanan; spesifikasi satu baris penuh di bawahnya. */}
         <Box style={tableFrame}>
           {(() => {
-            const cols = 'minmax(0, 1fr) 150px 140px 130px';
+            const cols = 'minmax(0, 1fr) 140px minmax(170px, 1fr) 120px';
             const headCell = { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' };
             return (
               <Box miw={single ? 600 : 740}>
@@ -429,15 +431,8 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                         <Text fz={11} c="slate.6">{i.qty} {i.unit}{i.spec ? ` · ${i.spec}` : ''}</Text>
                       </Box>
                       <NumberField size="xs" radius="md" money prefix="Rp " aria-label={`Harga satuan ${i.desc}`} value={lines[i.id].price} onChange={(v) => setLine(i.id, { price: Number(v) || 0 })} />
-                      <Select
-                        size="xs"
-                        radius="md"
-                        allowDeselect={false}
-                        aria-label={`Pajak ${i.desc}`}
-                        data={TAX_OPTIONS}
-                        value={lines[i.id].taxes[0] === 'ppn_incl' ? 'ppn' : lines[i.id].taxes[0] ?? 'none'}
-                        onChange={(v) => setLine(i.id, { taxes: v === 'none' ? [] : [v] })}
-                      />
+                      <ItemTaxSelect aria-label={`Pajak ${i.desc}`} value={lines[i.id].taxDetails}
+                        onChange={taxDetails => setLine(i.id, { taxDetails })} />
                       {/* Harga satuan x qty yang diminta, sebelum pajak, ongkir, dan diskon. */}
                       <Box ta="right">
                         <Text fz="sm" fw={600} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{rupiah((lines[i.id].price || 0) * i.qty)}</Text>
@@ -542,11 +537,14 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                   <Text fz="xs" fw={600} c="slate.8">{rupiah(shipRp)}</Text>
                 </Group>
               )}
+              {offer.taxRows.filter(t => t.effect === 'add').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="xs">{taxLabel(t)}</Text><Text fz="xs">{t.effect === 'deduct' ? '−' : ''}{rupiah(t.amount)}</Text></Group>)}
               <Group justify="space-between" gap="xs" mt={4}>
                 <Text fz="xs" fw={700} c="slate.9">Nilai penawaran</Text>
-                <Text fz="sm" fw={700} c="slate.9">{rupiah(quoteNet)}</Text>
+                <Text fz="sm" fw={700} c="slate.9">{rupiah(offer.total)}</Text>
               </Group>
-              <Text fz={10} c="slate.5" mt={2}>{ppnIncl ? 'Harga item PPN sudah termasuk PPN. PPh tetap dipotong terpisah.' : 'Harga item PPN belum termasuk PPN. Pajak dihitung per item di tabel harga.'}</Text>
+
+              {offer.taxRows.filter(t => t.effect === 'deduct').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="xs">{taxLabel(t)}</Text><Text fz="xs">{t.effect === 'deduct' ? '−' : ''}{rupiah(t.amount)}</Text></Group>)}
+              {offer.pph > 0 && <Group justify="space-between"><Text fz="xs" fw={600}>Dibayar ke vendor</Text><Text fz="xs" fw={700}>{rupiah(offer.payable)}</Text></Group>}
             </Box>
           </Stack>
         </Box>
@@ -1491,14 +1489,19 @@ export function DpInvoiceModal({ opened, onClose, po, pb, onSaved }) {
   const [invFile, setInvFile] = useState('');
   const [taxFile, setTaxFile] = useState('');
   const [note, setNote] = useState('');
+  // PPh manual hanya untuk pesanan lama yang belum memakai pajak per item.
   const [pphPct, setPphPct] = useState(po ? poPphPct(po) : 0);
   const [sub, setSub] = useState(false);
   if (!po) return null;
-  const ppn = Math.round(amount * rate);
-  const pph = Math.round((amount * (pphPct || 0)) / 100);
   const sudah = dpInvoiceOf(po.id, pb.invoices);
   const pct = advancePct(po.term);
   const label = pct >= 100 ? 'Bayar penuh di muka' : `Uang muka ${pct}%`;
+  const dpTemplate = { kind: 'dp', desc: `${label} atas ${poDocLabel(po)} ${po.number}`, unit: 'ls', qty: 1, price: amount, ppnRate: rate };
+  const hasItemTaxes = po.items.some(i => i.taxDetails);
+  const dpLines = hasItemTaxes ? allocateTaxLines(po.items, amount, dpTemplate) : [dpTemplate];
+  const taxes = hasItemTaxes ? amountTaxes(dpLines) : null;
+  const ppn = taxes?.added ?? Math.round(amount * rate);
+  const pph = taxes?.deducted ?? Math.round(amount * (pphPct || 0) / 100);
   const err = {
     vendorNo: !vendorNo.trim() && 'No. invoice vendor wajib diisi',
     date: (!date && 'Tanggal faktur wajib diisi') || (date > TODAY && 'Tidak boleh setelah hari ini'),
@@ -1523,7 +1526,7 @@ export function DpInvoiceModal({ opened, onClose, po, pb, onSaved }) {
       dueDate,
       // DPP uang muka + tarif PPN pesanan: PPN-nya diakui di sini, dan faktur termin nanti
       // hanya menghitung PPN atas (nilai termin - potongan DP).
-      lines: [{ kind: 'dp', desc: `${label} atas ${poDocLabel(po)} ${po.number}`, unit: 'ls', qty: 1, price: amount, ppnRate: rate }],
+      lines: dpLines,
       pphPct: pphPct || 0,
       files: [invFile, taxFile].filter(Boolean),
       note,
@@ -1559,7 +1562,7 @@ export function DpInvoiceModal({ opened, onClose, po, pb, onSaved }) {
         <Box>
           <Text fz={11} fw={600} c="primary.9">{label} menurut termin</Text>
           <Text fz={11} c="slate.6">{termText(po.term)} · DPP {poDocLabel(po)} {rupiah(poSubtotal(po))}</Text>
-          <Text fz={11} c="slate.6">DPP {rupiah(amount)} + PPN {rupiah(ppn)}{pph ? ` − PPh ${rupiah(pph)}` : ''}</Text>
+          {taxes ? taxes.rows.map(t => <Text key={taxLabel(t)} fz={11} c="slate.6">{taxLabel(t)} · {rupiah(t.amount)}</Text>) : <Text fz={11} c="slate.6">DPP {rupiah(amount)} + PPN {rupiah(ppn)}{pph ? ` − PPh ${rupiah(pph)}` : ''}</Text>}
         </Box>
         <Box ta="right">
           <Text fz={11} c="slate.6">Dibayar ke vendor</Text>
@@ -1581,7 +1584,7 @@ export function DpInvoiceModal({ opened, onClose, po, pb, onSaved }) {
           description={amount !== base ? `Berbeda dari termin (${rupiah(base)})` : undefined}
           onChange={(v) => setAmount(Number(v) || 0)}
         />
-        <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pphPct} onChange={(v) => setPphPct(Number(v) || 0)} />
+        {!hasItemTaxes && <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pphPct} onChange={(v) => setPphPct(Number(v) || 0)} />}
         <DateField label="Tanggal faktur" withAsterisk size="sm" radius="md" max={TODAY} value={date} error={sub && err.date} onChange={(e) => setDate(e.currentTarget.value)} />
         <DateField label="Jatuh tempo" withAsterisk size="sm" radius="md" min={date} value={dueDate} error={sub && err.dueDate} onChange={(e) => setDueDate(e.currentTarget.value)} />
         <TextInput label="No. faktur pajak (opsional)" placeholder="Contoh: 04002600123456789" size="sm" radius="md" value={taxNo} onChange={(e) => setTaxNo(e.currentTarget.value)} />
@@ -1621,7 +1624,27 @@ export function RetentionReleaseModal({ opened, onClose, po, pb, onSaved }) {
   const [sub, setSub] = useState(false);
   if (!po || !r) return null;
   const amount = r.balance;
-  const pph = Math.round((amount * (pphPct || 0)) / 100);
+  const hasItemTaxes = r.bills.some(b => b.lines.some(l => l.taxDetails));
+  // Yang dilepas sekarang hanya sisa retensi (r.balance). Sisa itu dibagi ke faktur termin
+  // sesuai porsi retensinya, supaya PPh pelepasan kedua tidak dihitung lagi atas retensi
+  // yang sudah dilepas sebelumnya.
+  const releaseLines = hasItemTaxes ? (() => {
+    const held = r.bills.map(b => invTotals(b, pb.calc).retensi);
+    const total = held.reduce((n, x) => n + x, 0);
+    let cumulative = 0;
+    let allocated = 0;
+    return r.bills.flatMap((b, index) => {
+      cumulative += held[index];
+      const upTo = index === r.bills.length - 1 ? amount : total ? Math.round((amount * cumulative) / total) : 0;
+      const portion = upTo - allocated;
+      allocated = upTo;
+      if (!(portion > 0)) return [];
+      const lines = b.lines.filter(l => (l.poId ?? b.poId) === po.id);
+      return allocateTaxLines(lines, portion, { kind: 'retensi' }, 'deduct');
+    });
+  })() : [];
+  const releaseTaxRows = hasItemTaxes ? amountTaxes(releaseLines).rows : null;
+  const pph = releaseTaxRows?.reduce((n, t) => n + t.amount, 0) ?? Math.round((amount * (pphPct || 0)) / 100);
   const belumSelesai = KUNCI_PERIODE && r.maintenanceEnd && date < r.maintenanceEnd;
   const err = {
     amount: !(amount > 0) && 'Tidak ada retensi yang tertahan',
@@ -1645,6 +1668,7 @@ export function RetentionReleaseModal({ opened, onClose, po, pb, onSaved }) {
       dueDate: addDays(date, dueDaysOf(po.term)),
       bastNo: bastNo.trim(),
       maintenanceEnd: r.maintenanceEnd,
+      taxRows: releaseTaxRows,
       amount,
       pphPct: pphPct || 0,
       // Faktur termin asal retensinya, untuk ditelusuri dari dokumen pelepasan.
@@ -1685,7 +1709,7 @@ export function RetentionReleaseModal({ opened, onClose, po, pb, onSaved }) {
           {row(`Retensi ${r.pct}% ditahan dari ${r.bills.length} faktur termin`, rupiah(r.held))}
           {r.released > 0 && row('Sudah dilepas sebelumnya', `-${rupiah(r.released)}`, 'red.7')}
           {row('PPN', 'Sudah ikut di faktur termin', 'slate.6')}
-          {row(`PPh ${pphPct || 0}% atas retensi`, `-${rupiah(pph)}`, 'red.7')}
+          {releaseTaxRows ? releaseTaxRows.map(t => row(taxLabel(t), '−' + rupiah(t.amount), 'red.7')) : row(`PPh ${pphPct || 0}% atas retensi`, `-${rupiah(pph)}`, 'red.7')}
           <Divider />
           {row('Dibayar ke vendor', rupiah(amount - pph), 'primary.9')}
         </Stack>
@@ -1703,7 +1727,7 @@ export function RetentionReleaseModal({ opened, onClose, po, pb, onSaved }) {
           description={r.maintenanceEnd ? `Masa pemeliharaan ${r.months} bulan selesai ${formatDate(r.maintenanceEnd)}` : undefined}
           onChange={(e) => setDate(e.currentTarget.value)}
         />
-        <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pphPct} onChange={(v) => setPphPct(Number(v) || 0)} />
+        {!hasItemTaxes && <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pphPct} onChange={(v) => setPphPct(Number(v) || 0)} />}
       </SimpleGrid>
       <FileField label={`${retentionDocName(po)} bertanda tangan`} withAsterisk value={file} error={sub && err.file} onChange={setFile} />
       <Textarea label="Catatan" placeholder="Opsional, mis. tidak ada cacat tersisa" size="sm" radius="md" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />

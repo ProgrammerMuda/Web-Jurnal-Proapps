@@ -1,3 +1,4 @@
+import { amountTaxes } from './itemTaxes.js';
 // Jurnal modul Pembelian — model tiga titik:
 //
 //   Penerimaan (FPB/BAPP) : Dr Persediaan / Beban        Cr Barang Diterima Belum Ditagih
@@ -75,6 +76,12 @@ export const sourceAccountOf = (v) => v?.sourceAccount ?? SOURCE_ACCOUNTS.find((
 const r = (n) => Math.round(n || 0);
 const dr = (account, v, memo) => ({ account, debit: r(v), credit: 0, memo });
 const cr = (account, v, memo) => ({ account, debit: 0, credit: r(v), memo });
+
+function taxEntries(rows) {
+  return rows.map(t => t.effect === 'add'
+    ? dr(t.purchaseAccount ?? AKUN.ppnMasukan, t.amount, t.name)
+    : cr(t.purchaseAccount ?? AKUN.hutangPph, t.amount, t.name));
+}
 
 // Gabungkan baris akun + sisi yang sama, buang yang nol, lalu beri kode & nama akun.
 // byMemo: baris dengan akun sama tapi keterangan berbeda tetap terpisah (mis. pelunasan per
@@ -201,12 +208,14 @@ export function invoiceJournal(inv, pb, ctx = {}) {
   // punya satu baris bruto tanpa PPN, jadi hasilnya sama dengan sebelumnya.
   if (isDpInvoice(inv)) {
     const dpp = invDpp(inv);
-    const ppn = invPpn(inv);
-    const pph = Math.round((dpp * (inv.pphPct || 0)) / 100);
+    const taxes = inv.lines.some(l => l.taxDetails) ? amountTaxes(inv.lines, { doc: inv }) : null;
+    const ppn = taxes?.added ?? invPpn(inv);
+    const pph = taxes?.deducted ?? Math.round((dpp * (inv.pphPct || 0)) / 100);
     return finish([
       dr(AKUN.uangMuka, dpp, `Uang muka ke ${vendor}`),
-      ...(ppn ? [dr(AKUN.ppnMasukan, ppn, 'PPN atas uang muka')] : []),
-      ...(pph ? [cr(AKUN.hutangPph, pph, `PPh ${inv.pphPct}% atas uang muka`)] : []),
+      ...(taxes ? taxEntries(taxes.rows) : []),
+      ...(!taxes && ppn ? [dr(AKUN.ppnMasukan, ppn, 'PPN atas uang muka')] : []),
+      ...(!taxes && pph ? [cr(AKUN.hutangPph, pph, `PPh ${inv.pphPct}% atas uang muka`)] : []),
       cr(AKUN.hutangUsaha, dpp + ppn - pph, `Hutang uang muka ${inv.number}`),
     ]);
   }
@@ -217,19 +226,21 @@ export function invoiceJournal(inv, pb, ctx = {}) {
     const t = invTotals(inv, { pos: pb.pos ?? [], prs: pb.prs ?? [], returns: [], invoices: pb.invoices ?? [] });
     return finish([
       dr(AKUN.hutangRetensi, inv.amount, `Pelepasan retensi ${pb.posById?.[inv.poId]?.number ?? ''}`.trim()),
-      ...(t.pph ? [cr(AKUN.hutangPph, t.pph, `PPh ${inv.pphPct}% atas retensi`)] : []),
+      ...(t.taxRows ? taxEntries(t.taxRows) : t.pph ? [cr(AKUN.hutangPph, t.pph, `PPh ${inv.pphPct}% atas retensi`)] : []),
       cr(AKUN.hutangUsaha, t.total, `Hutang ke ${vendor}`),
     ]);
   }
 
   const lines = [];
+  const tot = invTotals(inv, { pos: pb.pos ?? [], prs: pb.prs ?? [], returns: [], invoices: pb.invoices ?? [] });
   let ppnMasukan = 0;
   let didebit = 0;
   for (const l of inv.lines) {
     const po = pb.posById?.[l.poId ?? inv.poId];
     const item = po?.items.find((i) => i.id === l.itemId);
     const dpp = l.qty * l.price;
-    const ppn = dpp * lineRate(l);
+    const taxDebits = tot.lineTaxRows?.get(l)?.filter(t => t.effect === 'add');
+    const ppn = taxDebits ? taxDebits.reduce((n, t) => n + t.amount, 0) : dpp * lineRate(l);
     const memo = `${item?.desc ?? l.desc ?? 'Baris faktur'} · ${l.qty} ${item?.unit ?? l.unit ?? ''}`.trim();
     const receipt = l.receiptId ? pb.receiptsById?.[l.receiptId] : null;
     if (receipt) {
@@ -253,7 +264,8 @@ export function invoiceJournal(inv, pb, ctx = {}) {
         didebit += beda;
       }
       if (!e?.vatCapitalized) {
-        ppnMasukan += ppn;
+        if (taxDebits) lines.push(...taxEntries(taxDebits));
+        else ppnMasukan += ppn;
         didebit += ppn;
       }
     } else {
@@ -264,15 +276,16 @@ export function invoiceJournal(inv, pb, ctx = {}) {
       const akun = l.account ?? (kind === 'jasa' || !product?.tracked ? expenseOf(product) : AKUN.persediaan);
       lines.push(dr(akun, dpp, isExpense(inv) ? l.name || l.desc || 'Biaya' : memo));
       didebit += dpp;
-      ppnMasukan += ppn;
+      if (taxDebits) lines.push(...taxEntries(taxDebits));
+      else ppnMasukan += ppn;
       didebit += ppn;
     }
   }
   const dpp = invDpp(inv);
-  const tot = invTotals(inv, { pos: pb.pos ?? [], prs: pb.prs ?? [], returns: [], invoices: pb.invoices ?? [] });
+
   // PPN atas porsi uang muka sudah diakui di faktur uang muka (model PDF): yang diakui di sini
   // hanya PPN atas (nilai termin - potongan DP).
-  const ppnCut = invPpn(inv) - tot.ppn;
+  const ppnCut = tot.taxRows ? 0 : invPpn(inv) - tot.ppn;
   ppnMasukan -= ppnCut;
   didebit -= ppnCut;
   const ppn = tot.ppn;
@@ -307,7 +320,8 @@ export function invoiceJournal(inv, pb, ctx = {}) {
   }
 
   if (retensi) lines.push(cr(AKUN.hutangRetensi, retensi, 'Retensi ditahan sampai masa pemeliharaan selesai'));
-  if (pph) lines.push(cr(inv.pphAccount ?? AKUN.hutangPph, pph, `PPh ${inv.pphPct}%`));
+  if (tot.taxRows) lines.push(...taxEntries(tot.taxRows.filter(t => t.effect === 'deduct')));
+  else if (pph) lines.push(cr(inv.pphAccount ?? AKUN.hutangPph, pph, `PPh ${inv.pphPct}%`));
   if (dp) lines.push(cr(AKUN.uangMuka, dp, 'Potongan uang muka'));
   if (credit) lines.push(cr(AKUN.uangMuka, credit, 'Alokasi kredit vendor'));
   const net = dpp + ppn - pph - dp - credit - retensi;

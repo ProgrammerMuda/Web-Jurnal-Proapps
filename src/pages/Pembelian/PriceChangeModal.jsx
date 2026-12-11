@@ -1,3 +1,4 @@
+import { taxLabel } from './itemTaxes.js';
 // Ajukan ubah harga PO/SPK dari form faktur: harga di invoice vendor berbeda dari pesanan.
 // Naik maupun turun tetap perlu approval Chief Finance lalu Building Manager. Selama menunggu,
 // sisa pesanan belum bisa difaktur; setelah disetujui harga baru berlaku untuk qty yang belum
@@ -50,9 +51,10 @@ export default function PriceChangeModal({ opened, onClose, pb, lines, vendorNo,
     { label: dpDpp > 0 ? 'Nilai tagihan' : 'DPP', value: rupiah(totals.dpp) },
     dpDpp > 0 && { label: 'Potongan uang muka (DPP)', value: `-${rupiah(dpDpp)}`, deduction: true },
     dpDpp > 0 && { label: 'DPP setelah uang muka', value: rupiah(totals.dpp - dpDpp) },
-    totals.ppn > 0 && { label: 'PPN', value: `+${rupiah(totals.ppn)}` },
+    ...(totals.taxRows ?? []).map(t => ({ label: taxLabel(t), value: (t.effect === 'add' ? '+' : '−') + rupiah(t.amount), deduction: t.effect === 'deduct' })),
+    !totals.taxRows && totals.ppn > 0 && { label: 'PPN', value: `+${rupiah(totals.ppn)}` },
     totals.retensi > 0 && { label: 'Retensi ditahan', value: `-${rupiah(totals.retensi)}`, deduction: true },
-    totals.pph > 0 && { label: 'PPh dipotong', value: `-${rupiah(totals.pph)}`, deduction: true },
+    !totals.taxRows && totals.pph > 0 && { label: 'PPh dipotong', value: `-${rupiah(totals.pph)}`, deduction: true },
     dpGross > 0 && { label: 'Potongan uang muka (bruto)', value: `-${rupiah(dpGross)}`, deduction: true },
     totals.ret > 0 && { label: 'Retur', value: `-${rupiah(totals.ret)}`, deduction: true },
     totals.credit > 0 && { label: 'Kredit vendor', value: `-${rupiah(totals.credit)}`, deduction: true },

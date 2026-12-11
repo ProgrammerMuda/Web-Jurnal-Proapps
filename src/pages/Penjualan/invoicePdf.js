@@ -105,11 +105,10 @@ export function invoicePdfBlob(sale, { customer, doc = DOC.invoice } = {}) {
 
   // --- ringkasan tagihan ---
   y -= 16;
-  const hasTax = sale.items.some((l) => l.tax);
   const totals = [
     ['Subtotal', rupiah(t.subtotal)],
     ...(t.discount > 0 ? [['Diskon', `-${rupiah(t.discount)}`]] : []),
-    ...(hasTax ? [['PPN', `+${rupiah(t.tax)}`]] : []),
+    ...t.taxRows.map(tax => [tax.label, (tax.effect === 'add' ? '+' : '-') + rupiah(tax.amount)]),
     ...(t.withholding > 0 ? [['Potongan (PPh)', `-${rupiah(t.withholding)}`]] : []),
   ];
   totals.forEach(([k, v], i) => {

@@ -1,3 +1,5 @@
+import ItemTaxSelect from '../Pembelian/ItemTaxSelect.jsx';
+import { saleTaxes, productTaxes } from './utils.js';
 import {
   ActionIcon,
   Alert,
@@ -47,7 +49,6 @@ import {
   paymentTerms,
   periodLocked,
   products,
-  taxes,
   TODAY,
 } from './data.js';
 import {
@@ -254,6 +255,7 @@ function GeneralStep({ form, set, errors, doc, sources, onPickSource }) {
 }
 
 function ItemsStep({ form, set, errors, lineErrors = {}, limitNote, doc }) {
+  const { companySettings } = useData();
   const update = (i, patch) =>
     set({ items: form.items.map((l, idx) => (idx === i ? { ...l, ...patch } : l)) });
   const pickProduct = (i, id) => {
@@ -263,7 +265,7 @@ function ItemsStep({ form, set, errors, lineErrors = {}, limitNote, doc }) {
       productId: id,
       description: p?.description ?? '',
       price: p?.price ?? 0,
-      tax: p?.tax ?? null,
+      tax: productTaxes(p?.tax, companySettings),
     });
   };
   const remove = (i) =>
@@ -288,7 +290,7 @@ function ItemsStep({ form, set, errors, lineErrors = {}, limitNote, doc }) {
           size="sm"
           labelPosition="left"
           label="Harga sudah termasuk pajak"
-          description="Pajak dipisahkan dari harga satuan, bukan ditambahkan."
+          description="Harga mencakup pajak penambah. Pajak pemotong mengurangi pembayaran."
           checked={form.taxInclusive}
           onChange={(e) => set({ taxInclusive: e.currentTarget.checked })}
           styles={{ body: { alignItems: 'center' }, labelWrapper: { textAlign: 'right' } }}
@@ -381,15 +383,8 @@ function ItemsStep({ form, set, errors, lineErrors = {}, limitNote, doc }) {
                   />
                 </Table.Td>
                 <Table.Td>
-                  <Select
-                    size="sm"
-                    radius="md"
-                    placeholder="Tanpa pajak"
-                    clearable
-                    data={taxes}
-                    value={line.tax}
-                    onChange={(v) => update(i, { tax: v })}
-                  />
+                  <ItemTaxSelect aria-label={`Pajak baris ${i + 1}`} value={saleTaxes(line.tax)}
+                    onChange={selected => update(i, { tax: selected.length ? selected : null })} />
                 </Table.Td>
                 {/* Jumlah per baris: qty x harga, supaya tiap baris bisa dicek sendiri
                     tanpa menunggu total di bawah. */}
@@ -524,7 +519,7 @@ function ExtrasStep({ form, set, doc }) {
 
 // Pita ringkasan tagihan: full-bleed di dalam kartu form, tepat di atas tombol.
 // Baris yang nilainya nol tidak ditampilkan agar yang terbaca hanya yang berlaku.
-function TotalsBand({ totals, taxed, inclusive, totalLabel }) {
+function TotalsBand({ totals, totalLabel }) {
   const parts = [
     { label: 'Subtotal', value: rupiah(totals.subtotal) },
     totals.discount > 0 && {
@@ -532,10 +527,7 @@ function TotalsBand({ totals, taxed, inclusive, totalLabel }) {
       value: `-${rupiah(totals.discount)}`,
       color: 'red.7',
     },
-    taxed &&
-      (inclusive
-        ? { label: 'Termasuk PPN', value: rupiah(totals.tax), muted: true }
-        : { label: 'PPN', value: `+${rupiah(totals.tax)}` }),
+    ...totals.taxRows.map(t => ({ label: t.label, value: (t.effect === 'add' ? '+' : '−') + rupiah(t.amount) })),
     totals.withholding > 0 && {
       label: 'Potongan (PPh)',
       value: `-${rupiah(totals.withholding)}`,
@@ -670,7 +662,6 @@ export default function SaleForm({
   const limits = sourceLimits?.(form.fromOrder) ?? null;
   const lineErrors = limits ? overInvoicedLines(form.items, limits.remaining) : {};
   const overCount = Object.keys(lineErrors).length;
-  const hasTax = filledItems.some((l) => l.tax);
 
   // Kolom wajib per langkah. Langkah 3 tidak punya kolom wajib.
   const required = {
@@ -863,7 +854,7 @@ export default function SaleForm({
         </Box>
 
         {/* Angka tagihan hanya relevan setelah ada barisnya: langkah 1 tidak menampilkannya. */}
-        {step.value !== 'general' && <TotalsBand totals={totals} taxed={hasTax} inclusive={form.taxInclusive} totalLabel={doc.totalLabel} />}
+        {step.value !== 'general' && <TotalsBand totals={totals} totalLabel={doc.totalLabel} />}
 
         <Group
           justify="space-between"

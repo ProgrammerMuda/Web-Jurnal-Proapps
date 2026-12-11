@@ -1,7 +1,7 @@
 // Retur / Nota Kredit: koreksi tagihan atas faktur yang sudah terbit.
 // Selalu lahir dari faktur — tidak ada retur tanpa faktur sumber.
 import { CLOSED_BEFORE, TODAY } from './data.js';
-import { computeTotals, lineAmount, statusOf, taxRate } from './utils.js';
+import { computeTotals, lineAmount, statusOf, salesTaxRows, taxNet, taxRate } from './utils.js';
 
 export const CREDIT_ACCOUNT = '2-30008';
 
@@ -93,18 +93,20 @@ export function netUnitPrice(sale, line) {
 // Nilai retur dari baris yang diisi qty-nya.
 export function returnTotals(sale, lines) {
   let subtotal = 0;
-  let tax = 0;
+  const bases = [];
   lines.forEach((l) => {
     const qty = Number(l.qty) || 0;
     if (!qty) return;
     const asal = sale.items[l.index];
     const net = netUnitPrice(sale, asal) * qty;
     subtotal += net;
-    tax += net * taxRate(asal.tax);
+    bases.push({ tax: asal.tax, base: net });
   });
+  const taxRows = salesTaxRows(bases);
+  const tax = taxNet(taxRows);
   return {
     subtotal: Math.round(subtotal),
-    tax: Math.round(tax),
+    taxRows, tax,
     total: Math.round(subtotal + tax),
   };
 }

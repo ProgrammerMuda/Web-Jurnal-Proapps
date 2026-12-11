@@ -1,3 +1,4 @@
+import { amountTaxes, taxLabel } from './itemTaxes.js';
 // Susun PO / SPK menjadi PDF satu halaman yang bisa diunduh dan dikirim ke vendor.
 // Kerangkanya (kepala surat, pita data, panel, tanda tangan, kaki halaman) dipakai
 // bersama FPPBJ — lihat docPdf.js.
@@ -64,6 +65,7 @@ const ketentuanFor = (isJasa, label) => [
 export function poPdfBlob(po, { vendor, fppbj, warehouse } = {}) {
   const label = poDocLabel(po);
   const isJasa = poAllJasa(po);
+  const taxes = po.items.some(i => i.taxDetails) ? amountTaxes(po.items) : null;
   const pph = Math.round(po.items.reduce((n, i) => n + i.qty * i.price * (i.pphRate ?? 0), 0));
   const term = effectivePoTerm(po);
   const termin = termParts(term);
@@ -192,8 +194,8 @@ export function poPdfBlob(po, { vendor, fppbj, warehouse } = {}) {
   const atasRingkasan = y + 6;
   const rows = [
     ['DPP', rp(poSubtotal(po))],
-    [ppnLabel(po.items), rp(poPpn(po))],
-    ...(pph > 0 ? [['Potongan PPh (saat bayar)', `-${rp(pph)}`]] : []),
+    ...(taxes ? taxes.rows.map(t => [taxLabel(t), (t.effect === 'deduct' ? '-' : '') + rp(t.amount)]) : [[ppnLabel(po.items), rp(poPpn(po))]]),
+    ...(!taxes && pph > 0 ? [['Potongan PPh (saat bayar)', `-${rp(pph)}`]] : []),
     ...(dpPct > 0
       ? [[dpPct >= 100 ? 'Dibayar di muka' : `Uang muka ${dpPct}%`, rp(poDpAmount(po))]]
       : []),
@@ -245,7 +247,7 @@ export function poPdfBlob(po, { vendor, fppbj, warehouse } = {}) {
 
   y = Math.min(ly, bawahRingkasan) - 20;
   if (po.ppnIncluded) {
-    c += text('Harga penawaran sudah termasuk PPN.', RIGHT, y, { size: 8, color: C.muted, align: 'right' });
+    c += text('Harga penawaran sudah termasuk pajak.', RIGHT, y, { size: 8, color: C.muted, align: 'right' });
     y -= 16;
   }
 

@@ -28,7 +28,10 @@ import { accountLabel, WITHHOLDING_TYPES, withholdingType } from './journal.js';
 import { computeTotals, formatDate, rupiah, useCustomer } from './utils.js';
 
 function PaymentForm({ sale, credit = 0, onCancel, onSave }) {
-  const { total, balance } = computeTotals(sale);
+  const { total, balance, taxRows } = computeTotals(sale);
+  // PPh yang sudah dipilih sebagai pajak per item sudah memotong faktur ini; kalau dipotong
+  // lagi di pembayaran, PPh-nya tercatat dua kali.
+  const invoicePph = taxRows.filter((t) => t.effect === 'deduct' && t.amount > 0);
   const customer = useCustomer(sale.customerId);
   const [account, setAccount] = useState(null);
   const [method, setMethod] = useState(null);
@@ -85,13 +88,13 @@ function PaymentForm({ sale, credit = 0, onCancel, onSave }) {
             withholdingType: 'none',
             fromCredit: true,
           }
-        : { account, method, date, amount, memo, proofs, tags, withholdingType: withholding },
+        : { account, method, date, amount, memo, proofs, tags, withholdingType: invoicePph.length ? 'none' : withholding },
     );
   };
 
   // Kelebihan bayar ditampilkan seketika (tidak menunggu tombol ditekan) karena
   // angkanya sudah pasti salah saat itu juga — beda dengan kolom yang belum diisi.
-  const pph = withholdingType(withholding);
+  const pph = withholdingType(invoicePph.length ? 'none' : withholding);
   const potongan = pph.rate ? Math.round(amount * pph.rate) : 0;
 
   // Kelebihan bayar dan periode tertutup ditandai seketika: dua-duanya sudah pasti
@@ -236,7 +239,13 @@ function PaymentForm({ sale, credit = 0, onCancel, onSave }) {
 
       {/* #25: potongan pajak dicatat saat pembayaran, karena di situlah pelanggan
           memotongnya. Tarif dan akunnya mengikuti jenis yang dipilih. */}
-      {!fromCredit && (
+      {!fromCredit && invoicePph.length > 0 && (
+        <Text size="sm" c="slate.7">
+          {invoicePph.map((t) => t.label).join(', ')} sudah dipotong di faktur, jadi tidak
+          perlu dipotong lagi saat pembayaran.
+        </Text>
+      )}
+      {!fromCredit && !invoicePph.length && (
       <Select
         label="Potongan pajak oleh pelanggan"
         description={

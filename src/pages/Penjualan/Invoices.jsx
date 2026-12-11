@@ -1,3 +1,4 @@
+import { productTaxes } from './utils.js';
 import {
   ActionIcon,
   Badge,
@@ -348,7 +349,7 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
 // Tab "Faktur Penjualan". Dipasang oleh shell modul (Penjualan.jsx).
 // params (dari halaman lain): { saleId } membuka rincian, { createFor } membuka form untuk kontak itu.
 export default function Invoices({ params }) {
-  const { sales, setSales, orders, quotes, contacts, contactsById, salesReturns, setSalesReturns, pbRole } =
+  const { sales, setSales, orders, quotes, contacts, contactsById, salesReturns, setSalesReturns, pbRole, companySettings } =
     useData();
   // Faktur yang sedang dibuka ditentukan alamat halaman, bukan state lokal.
   const detailId = params?.saleId ?? null;
@@ -500,7 +501,7 @@ export default function Invoices({ params }) {
               description: `${produk?.name} periode ${labelPeriode}`,
               qty: 1,
               price,
-              tax: produk?.tax ?? null,
+              tax: productTaxes(produk?.tax, companySettings),
             },
           ],
           memo: `Tagihan rutin ${labelPeriode}`,

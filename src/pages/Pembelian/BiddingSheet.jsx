@@ -1,3 +1,4 @@
+import { taxLabel } from './itemTaxes.js';
 // Form bidding: satu lembar perbandingan semua penawaran untuk satu permintaan.
 // Header otomatis, tabel per item x vendor (harga awal / final), syarat final, penilaian opsional, hasil, lalu approval.
 import { useState } from 'react';
@@ -283,7 +284,7 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                         <Text fz={10} c="slate.6" fw={400} style={{ whiteSpace: 'nowrap' }}>
                           {[
                             `DPP ${rupiah(t.dpp)}`,
-                            `PPN ${rupiah(t.ppn)}`,
+                            ...t.taxRows.map(tax => taxLabel(tax) + ' ' + rupiah(tax.amount)),
                             t.disc > 0 && `diskon ${quoteDiscountLabel(x)} (-${rupiah(t.disc)})`,
                             t.ship > 0 && `ongkir ${rupiah(t.ship)}`,
                           ].filter(Boolean).join(' · ')}

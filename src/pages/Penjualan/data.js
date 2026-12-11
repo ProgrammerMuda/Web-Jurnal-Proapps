@@ -36,8 +36,6 @@ export const periodLocked = (date) => !!date && date < CLOSED_BEFORE;
 export const lockedMessage = (date) =>
   `Periode ${new Date(date).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })} sudah ditutup`;
 
-export const taxes = [{ value: 'ppn11', label: 'PPN 11%', rate: 0.11 }];
-
 export const paymentTerms = [
   { value: 'cod', label: 'Cash on Delivery', days: 0 },
   { value: 'net30', label: 'Net 30', days: 30 },

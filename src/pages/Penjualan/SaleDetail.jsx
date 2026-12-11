@@ -202,7 +202,6 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
   const customer = useCustomer(sale.customerId);
   const term = paymentTerms.find((p) => p.value === sale.term)?.label ?? '—';
   const sent = lastSend(sale);
-  const hasTax = sale.items.some((l) => l.tax);
   // B7: dasar progres adalah tagihan setelah retur, bukan nilai faktur mula-mula.
   const paidPct = t.billed > 0 ? Math.min(100, Math.round((t.paid / t.billed) * 100)) : 100;
   // B3: pembayaran batal tetap tampil di riwayat, tapi tidak ikut dihitung.
@@ -578,7 +577,7 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
               {t.discount > 0 && (
                 <SummaryRow label="Diskon" value={`-${rupiah(t.discount)}`} color="red.7" />
               )}
-              {hasTax && <SummaryRow label="PPN" value={`+${rupiah(t.tax)}`} />}
+              {t.taxRows.map(tax => <SummaryRow key={tax.label} label={tax.label} value={(tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount)} />)}
               {t.withholding > 0 && (
                 <SummaryRow
                   label="Potongan (PPh)"

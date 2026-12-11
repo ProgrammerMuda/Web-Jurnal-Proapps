@@ -1,3 +1,5 @@
+import ItemTaxSelect from './ItemTaxSelect.jsx';
+import { allocateTaxLines, taxLabel, taxRate } from './itemTaxes.js';
 // Halaman penuh "Catat Faktur Pembelian" — polanya mengikuti form faktur di modul Penjualan:
 // dokumen sumber dipilih di dalam halaman (bukan lewat modal pemilih), lalu diisi bertahap
 // lewat stepper. Form sepanjang ini terlalu sesak di dalam modal.
@@ -59,7 +61,7 @@ import {
   vendorSelectData,
 } from './components.jsx';
 import { FileField } from './Dialogs.jsx';
-import { personLabel, productCatalog, RULES, TODAY } from './data.js';
+import { personLabel, productCatalog, TODAY } from './data.js';
 import { termMechanics } from './paymentTerms.js';
 import {
   addDays,
@@ -112,7 +114,7 @@ const tableFrame = {
   overflow: 'auto',
 };
 
-const blankLine = () => ({ key: uid('ml'), kind: 'barang', productId: null, desc: '', spec: '', unit: 'pcs', qty: 1, price: 0, ppnRate: RULES.ppn, received: true });
+const blankLine = () => ({ key: uid('ml'), kind: 'barang', productId: null, desc: '', spec: '', unit: 'pcs', qty: 1, price: 0, taxDetails: [], ppnRate: 0, received: true });
 
 // Pilihan barang/jasa diambil dari katalog produk, sama seperti form permintaan — bukan
 // kolom teks bebas. Dengan begitu nama, satuan, dan jenisnya konsisten dengan dokumen lain,
@@ -497,9 +499,10 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
   const [vendorNo, setVendorNo] = useState('');
   // Nomor seri faktur pajak (e-Faktur) dari vendor. Opsional: vendor non-PKP tidak menerbitkannya.
   const [taxNo, setTaxNo] = useState('');
+  // PPh manual hanya untuk pesanan lama yang belum memakai pajak per item.
+  const [pphInput, setPphInput] = useState(null);
   const [date, setDate] = useState(TODAY);
   const [dueInput, setDueInput] = useState(null);
-  const [pphInput, setPphInput] = useState(null);
   const [inv, setInv] = useState('');
   const [tax, setTax] = useState('');
   const [tags, setTags] = useState([]);
@@ -548,6 +551,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
       unit: it.unit,
       price: it.price,
       ppnRate: it.ppnRate,
+      taxDetails: it.taxDetails,
       pphRate: it.pphRate ?? 0,
       open: it.open,
     })))
@@ -565,6 +569,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         unit: it.unit,
         price: it.price,
         ppnRate: it.ppnRate,
+      taxDetails: it.taxDetails,
         pphRate: it.pphRate ?? 0,
         open: l.open,
         // Penyesuaian harga yang sudah dijurnal untuk penerimaan ini (ubah harga PO sesudah
@@ -586,8 +591,9 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
     desc: `${dpLabelOf(dpPo)} atas ${poDocLabel(dpPo)} ${dpPo.number}`,
     unit: 'ls', qty: 1, price: dpAmount, ppnRate: poPpnRate(dpPo), pphRate: poPphPct(dpPo) / 100,
   };
+  const dpLines = dpPo?.items.some(i => i.taxDetails) ? allocateTaxLines(dpPo.items, dpAmount, dpLine) : dpLine ? [dpLine] : [];
   const lines = isDp
-    ? (dpLine ? [dpLine] : [])
+    ? dpLines
     : manual ? manualLines : base.map((b) => ({ ...b, qty: qtys[b.key] ?? b.open }));
   const setManualLine = (key, patch) => setManualLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
@@ -617,7 +623,8 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
   const autoPph = baseDpp
     ? Math.round((activeLines.reduce((n, l) => n + l.qty * l.price * (l.pphRate ?? 0), 0) / baseDpp) * 10000) / 100
     : 0;
-  const pph = pphInput ?? autoPph;
+  const legacyTax = !lines.some((l) => l.taxDetails);
+  const pph = legacyTax ? pphInput ?? autoPph : autoPph;
   const draft = { ...(isDp && { type: 'dp' }), lines: lines.map((l) => ({ ...l })), pphPct: pph, poId: lines[0]?.poId };
   // Satu sumber angka dengan detail faktur dan jurnalnya: potongan DP, PPN atas sisa,
   // retensi, dan PPh atas nilai yang dibayar dihitung oleh invTotals.
@@ -652,6 +659,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         && `Termin bayar ${fromPo ? 'pesanan' : 'penerimaan'} yang dipilih berbeda — satu faktur hanya untuk satu termin`,
     },
     items: {
+      taxes: draftTotals.taxRows && pphVal > dpp + ppn - dpDpp - retensi && 'Potongan pajak melebihi nilai tagihan',
       qty: !activeLines.length && 'Isi minimal satu qty',
       desc: manual && manualLines.some((l) => l.qty > 0 && !l.productId) && 'Pilih barang atau jasa untuk setiap baris',
       price: manual && manualLines.some((l) => l.qty > 0 && !(l.price > 0)) && 'Isi harga untuk setiap baris',
@@ -697,7 +705,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         vendorId: dpPo.vendorId,
         date,
         dueDate,
-        lines: [{ kind: 'dp', desc: dpLine.desc, unit: 'ls', qty: 1, price: dpAmount, ppnRate: dpLine.ppnRate }],
+        lines: dpLines,
         pphPct: pph || 0,
         files: [inv, tax].filter(Boolean),
         tags,
@@ -720,8 +728,8 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
       // Baris manual menyimpan keterangannya sendiri dan tidak merujuk penerimaan mana pun,
       // jadi tidak mengurangi sisa FPB/BAPP dan tidak ikut pencocokan 3 arah.
       lines: lines.filter((l) => l.qty > 0).map((l) => (manual
-        ? { productId: l.productId, kind: l.kind, desc: l.desc.trim(), spec: l.spec.trim(), unit: l.unit, qty: l.qty, price: l.price, ppnRate: l.ppnRate, received: !!l.received }
-        : { ...(l.receiptId ? { receiptId: l.receiptId } : {}), poId: l.poId, itemId: l.itemId, qty: l.qty, price: l.price, ppnRate: l.ppnRate, ...(l.priceAdj ? { priceAdj: l.priceAdj } : {}) })),
+        ? { productId: l.productId, kind: l.kind, desc: l.desc.trim(), spec: l.spec.trim(), unit: l.unit, qty: l.qty, price: l.price, ppnRate: l.ppnRate, taxDetails: l.taxDetails, pphRate: l.pphRate, received: !!l.received }
+        : { ...(l.receiptId ? { receiptId: l.receiptId } : {}), poId: l.poId, itemId: l.itemId, qty: l.qty, price: l.price, ppnRate: l.ppnRate, taxDetails: l.taxDetails, pphRate: l.pphRate, ...(l.priceAdj ? { priceAdj: l.priceAdj } : {}) })),
       pphPct: pph || 0,
       files: [inv, tax],
       tags,
@@ -913,7 +921,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                   <Table.Tbody>
                     {lines.map((l) => (
                       <Table.Tr key={l.key}>
-                        <Table.Td fz="sm" fw={600}>{l.desc}</Table.Td>
+                        <Table.Td fz="sm" fw={600}>{l.desc}{!!l.taxDetails?.length && <Text fz="xs" c="slate.6">{l.taxDetails.map(taxLabel).join(' · ')}</Text>}</Table.Td>
                         <Table.Td fz="xs" c="slate.7">{l.sourceNo}</Table.Td>
                         <Table.Td fz="sm">1 ls</Table.Td>
                         <Table.Td ta="right" fz="sm" fw={600}>{rupiah(l.price)}</Table.Td>
@@ -941,6 +949,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                       {!manual && <Table.Th ta="right">Belum difaktur</Table.Th>}
                       <Table.Th w={manual ? 120 : 110}>Qty</Table.Th>
                       <Table.Th w={manual ? 150 : undefined} ta={manual ? undefined : 'right'}>{manual ? 'Harga satuan' : 'Harga PO/SPK'}</Table.Th>
+                      {manual && <Table.Th miw={190}>Pajak</Table.Th>}
                       <Table.Th ta="right">Jumlah</Table.Th>
                       {manual && <Table.Th w={44} />}
                     </Table.Tr>
@@ -1005,6 +1014,8 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                           <Table.Td>
                             <NumberField size="xs" radius="md" money prefix="Rp " aria-label="Harga satuan" value={l.price} error={sub && l.qty > 0 && !(l.price > 0)} onChange={(v) => setManualLine(l.key, { price: Number(v) || 0 })} />
                           </Table.Td>
+                          <Table.Td><ItemTaxSelect aria-label={`Pajak ${l.desc || 'item'}`} value={l.taxDetails}
+                            onChange={taxDetails => setManualLine(l.key, { taxDetails, ppnRate: taxRate(taxDetails, 'add'), pphRate: taxRate(taxDetails, 'deduct') })} /></Table.Td>
                           <Table.Td ta="right" fz="sm" fw={600}>{rupiah(l.qty * l.price)}</Table.Td>
                           <Table.Td>
                             <ActionIcon variant="subtle" color="red" aria-label="Hapus baris" disabled={manualLines.length === 1} onClick={() => setManualLines((x) => x.filter((y) => y.key !== l.key))}>
@@ -1015,7 +1026,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                       ))
                       : lines.map((l) => (
                         <Table.Tr key={l.key}>
-                          <Table.Td fz="sm" fw={600}>{l.desc}</Table.Td>
+                          <Table.Td fz="sm" fw={600}>{l.desc}{!!l.taxDetails?.length && <Text fz="xs" c="slate.6">{l.taxDetails.map(taxLabel).join(' · ')}</Text>}</Table.Td>
                           <Table.Td fz="xs" c="slate.7">{l.sourceNo}</Table.Td>
                           <Table.Td ta="right" fz="sm">{l.open} {l.unit}</Table.Td>
                           <Table.Td>
@@ -1070,12 +1081,13 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
                   onChange={(e) => setDueInput(e.currentTarget.value)}
                 />
               </Grid.Col>
-              {/* Baris kedua sejajar dengan unggahan di bawahnya: PPh dan no. faktur pajak.
-                  Nilai uang muka mengikuti termin pesanan dan tampil di ringkasan. */}
-              <Grid.Col span={{ base: 12, sm: 6 }}>
-                <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pph} onChange={(v) => setPphInput(Number(v) || 0)} />
-              </Grid.Col>
-              <Grid.Col span={{ base: 12, sm: 6 }}>
+              {legacyTax && (
+                <Grid.Col span={{ base: 12, sm: 6 }}>
+                  <NumberField label="Potongan PPh" suffix=" %" size="sm" radius="md" min={0} max={100} decimalScale={2} value={pph} onChange={(v) => setPphInput(Number(v) || 0)} />
+                  <Text fz="xs" c="slate.6" mt={4}>Pesanan ini belum memakai pajak per item, jadi PPh diisi di sini.</Text>
+                </Grid.Col>
+              )}
+              <Grid.Col span={legacyTax ? { base: 12, sm: 6 } : 12}>
                 <TextInput label="No. faktur pajak (opsional)" placeholder="Contoh: 04002600123456789" size="sm" radius="md" value={taxNo} onChange={(e) => setTaxNo(e.currentTarget.value)} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -1100,9 +1112,10 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
               { label: isDp ? 'Uang muka (DPP)' : dpDpp > 0 ? 'Nilai tagihan' : 'DPP', value: rupiah(dpp) },
               dpDpp > 0 && { label: 'Potongan uang muka', value: `-${rupiah(dpDpp)}`, color: 'red.7' },
               dpDpp > 0 && { label: 'DPP', value: rupiah(dpp - dpDpp) },
-              ppn > 0 && { label: ppnLabel(activeLines), value: `+${rupiah(ppn)}` },
+              ...(draftTotals.taxRows ?? []).map(t => ({ label: taxLabel(t), value: (t.effect === 'add' ? '+' : '−') + rupiah(t.amount) })),
+              !draftTotals.taxRows && ppn > 0 && { label: ppnLabel(activeLines), value: `+${rupiah(ppn)}` },
               retensi > 0 && { label: `Retensi ${pb.posById[draft.poId]?.term?.retentionPct ?? ''}% ditahan`, value: `-${rupiah(retensi)}`, color: 'red.7' },
-              pphVal > 0 && { label: `PPh ${pph}%${retensi > 0 || dpDpp > 0 ? ' atas nilai dibayar' : ''}`, value: `-${rupiah(pphVal)}`, color: 'red.7' },
+              !draftTotals.taxRows && pphVal > 0 && { label: `PPh ${pph}%${retensi > 0 || dpDpp > 0 ? ' atas nilai dibayar' : ''}`, value: `-${rupiah(pphVal)}`, color: 'red.7' },
               dpGross > 0 && { label: 'Potongan uang muka', value: `-${rupiah(dpGross)}`, color: 'red.7' },
             ]}
             totalLabel="Hutang ke vendor"

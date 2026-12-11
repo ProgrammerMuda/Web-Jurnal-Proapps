@@ -1,3 +1,4 @@
+import { taxLabel } from './itemTaxes.js';
 // Komponen pengadaan: panduan langkah, pilihan jalur, dan dua layar jalur — bidding dan vendor tunggal.
 import {
   Badge,
@@ -335,10 +336,10 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
                   <Text fz="xs" fw={600} c="green.8">-{rupiah(t.disc)}</Text>
                 </Group>
               )}
-              <Group justify="space-between" gap="xs" mt={2}>
-                <Text fz="xs" c="slate.6">PPN</Text>
-                <Text fz="xs" fw={600} c="slate.8">{rupiah(t.ppn)}</Text>
-              </Group>
+              {t.taxRows.map(tax => <Group key={taxLabel(tax)} justify="space-between" gap="xs" mt={2}>
+                <Text fz="xs" c="slate.6">{taxLabel(tax)}</Text>
+                <Text fz="xs" fw={600}>{tax.effect === 'deduct' ? '−' : ''}{rupiah(tax.amount)}</Text>
+              </Group>)}
               {t.ship > 0 && (
                 <Group justify="space-between" gap="xs" mt={2}>
                   <Text fz="xs" c="slate.6">Ongkos kirim</Text>
@@ -349,6 +350,7 @@ export function SingleSection({ f, pb, role, patchProc, onAddQuote, onViewQuote,
                 <Text fz="sm" fw={700} c="slate.9">Total</Text>
                 <Text fz="sm" fw={700} c="slate.9">{rupiah(t.total)}</Text>
               </Group>
+              {t.pph > 0 && <Group justify="space-between"><Text fz="xs">Dibayar ke vendor</Text><Text fz="xs" fw={600}>{rupiah(t.payable)}</Text></Group>}
             </Box>
           );
         })()}

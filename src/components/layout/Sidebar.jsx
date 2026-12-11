@@ -167,7 +167,7 @@ const groups = [
         icon: Calculator,
         children: [
           { label: 'Pemetaan Akun', icon: TreeStructure },
-          { key: 'pajak-biaya', label: 'Pajak & Biaya Perolehan', icon: Percent },
+          { key: 'pajak-biaya', label: 'Biaya Perolehan', icon: Calculator },
           { key: 'akun-opname', label: 'Akun Selisih Opname', icon: ListChecks },
         ],
       },
@@ -175,6 +175,7 @@ const groups = [
         label: 'Transaksi & Dokumen',
         icon: ArrowsLeftRight,
         children: [
+          { key: 'parameter-pajak', label: 'Parameter Pajak', icon: Percent },
           { key: 'syarat-pembayaran', label: 'Syarat Pembayaran', icon: ClockCountdown },
           { label: 'Metode Pembayaran', icon: CreditCard },
           { label: 'Penomoran Dokumen', icon: Hash },

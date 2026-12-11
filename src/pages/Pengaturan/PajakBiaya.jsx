@@ -52,7 +52,7 @@ export default function PajakBiaya() {
     <Stack gap="lg" p="lg" maw={1440} mx="auto">
       <PageIntro
         icon={Calculator}
-        title="Pajak & Biaya Perolehan"
+        title="Biaya Perolehan"
         description="Menentukan biaya mana yang menempel pada harga barang di persediaan, dan mana yang langsung menjadi beban. Perubahan hanya berlaku untuk dokumen berikutnya."
       />
 

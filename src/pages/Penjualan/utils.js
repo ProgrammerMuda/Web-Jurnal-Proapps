@@ -1,6 +1,7 @@
+import { effectiveRate, initialTaxes, taxLabel as parameterLabel, taxRate as effectRate } from '../Pembelian/itemTaxes.js';
 import { useData } from '@/lib/store.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
-import { LATE_FEE_BASIS, LATE_FEE_DEFAULT, taxes, TODAY } from './data.js';
+import { LATE_FEE_BASIS, LATE_FEE_DEFAULT, TODAY } from './data.js';
 
 // Format akuntan: dua angka di belakang koma, mis. Rp 1.234.000,00.
 const number = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -59,8 +60,27 @@ export const numberTaken = (docs, number, selfId) =>
 
 // Pelanggan faktur diambil dari data Kontak (store bersama).
 export const useCustomer = (id) => toCustomer(useData().contactsById[id]);
-export const taxRate = (value) => taxes.find((t) => t.value === value)?.rate ?? 0;
-export const taxLabel = (value) => taxes.find((t) => t.value === value)?.label;
+export const saleTaxes = value => Array.isArray(value) ? value : initialTaxes.filter(t => t.id === value);
+export const taxRate = value => effectRate(saleTaxes(value), 'add');
+export const netTaxRate = value => taxRate(value) - effectRate(saleTaxes(value), 'deduct');
+export const taxLabel = value => saleTaxes(value).map(parameterLabel).join(' · ') || undefined;
+export function productTaxes(id, settings) {
+  const selected = (settings.taxes ?? initialTaxes).filter(t => t.active && t.id === id);
+  return selected.length ? selected : null;
+}
+export function salesTaxRows(bases) {
+  const grouped = new Map();
+  for (const { tax, base } of bases) {
+    for (const t of saleTaxes(tax)) {
+      const key = JSON.stringify([t.id, t.name, t.rate, t.dpp ?? null, t.effect, t.salesAccount]);
+      const row = grouped.get(key) ?? { ...t, label: parameterLabel(t), amount: 0 };
+      row.amount += base * effectiveRate(t) / 100;
+      grouped.set(key, row);
+    }
+  }
+  return [...grouped.values()].map(t => ({ ...t, amount: Math.round(t.amount) }));
+}
+export const taxNet = rows => rows.reduce((sum, t) => sum + (t.effect === 'add' ? t.amount : -t.amount), 0);
 export const lineAmount = (line) => (Number(line.qty) || 0) * (Number(line.price) || 0);
 
 // Subtotal = DPP (harga sebelum pajak). Jika harga termasuk pajak, DPP diambil mundur.
@@ -68,19 +88,20 @@ export const lineAmount = (line) => (Number(line.qty) || 0) * (Number(line.price
 // Potongan (withholding) mengurangi total yang harus dibayar pelanggan.
 export function computeTotals(sale) {
   let subtotal = 0;
-  let taxBeforeDiscount = 0;
+  const bases = [];
   for (const line of sale.items) {
     const amount = lineAmount(line);
     const rate = taxRate(line.tax);
     const net = sale.taxInclusive && rate ? amount / (1 + rate) : amount;
     subtotal += net;
-    taxBeforeDiscount += net * rate;
+    bases.push({ tax: line.tax, base: net });
   }
 
   const dv = Number(sale.discountValue) || 0;
   const discount = Math.min(sale.discountType === 'percent' ? (subtotal * dv) / 100 : dv, subtotal);
   const afterDiscount = subtotal - discount;
-  const tax = subtotal ? taxBeforeDiscount * (afterDiscount / subtotal) : 0;
+  const taxRows = salesTaxRows(bases.map(row => ({ ...row, base: subtotal ? row.base * afterDiscount / subtotal : 0 })));
+  const tax = taxNet(taxRows);
 
   const wv = Number(sale.withholdingValue) || 0;
   const withholding = sale.withholdingType === 'percent' ? (afterDiscount * wv) / 100 : wv;
@@ -105,7 +126,7 @@ export function computeTotals(sale) {
   return {
     subtotal: Math.round(subtotal),
     discount: Math.round(discount),
-    tax: Math.round(tax),
+    taxRows, tax,
     withholding: Math.round(withholding),
     total,
     paid,

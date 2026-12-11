@@ -117,7 +117,7 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
       ...form,
       lines: form.lines.filter((l) => Number(l.qty) > 0),
       subtotal: t.subtotal,
-      tax: t.tax,
+      tax: t.tax, taxRows: t.taxRows,
       total: t.total,
       // B1: porsi yang memotong tagihan dikunci di sini, memakai sisa tagihan faktur
       // saat retur disimpan — bukan dihitung ulang belakangan.
@@ -470,10 +470,10 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
                 {rupiah(t.subtotal)}
               </Text>
             </Group>
-            {t.tax > 0 && (
+            {t.tax !== 0 && (
               <Group justify="space-between" py={3}>
                 <Text fz="xs" c="slate.7">
-                  PPN dikoreksi
+                  Koreksi pajak
                 </Text>
                 <Text fz="xs" fw={600} c="slate.9">
                   {rupiah(t.tax)}

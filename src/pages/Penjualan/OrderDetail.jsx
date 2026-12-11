@@ -120,7 +120,6 @@ export default function OrderDetail({ order, invoices = [], quote, onBack, actio
   const customer = useCustomer(order.customerId);
   const term = paymentTerms.find((p) => p.value === order.term)?.label ?? '—';
   const sent = lastSend(order);
-  const hasTax = order.items.some((l) => l.tax);
 
   return (
     <Stack gap="lg" p="lg" maw={1440} mx="auto">
@@ -409,7 +408,7 @@ export default function OrderDetail({ order, invoices = [], quote, onBack, actio
               {t.discount > 0 && (
                 <SummaryRow label="Diskon" value={`-${rupiah(t.discount)}`} color="red.7" />
               )}
-              {hasTax && <SummaryRow label="PPN" value={`+${rupiah(t.tax)}`} />}
+              {t.taxRows.map(tax => <SummaryRow key={tax.label} label={tax.label} value={(tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount)} />)}
               {t.withholding > 0 && (
                 <SummaryRow
                   label="Potongan (PPh)"

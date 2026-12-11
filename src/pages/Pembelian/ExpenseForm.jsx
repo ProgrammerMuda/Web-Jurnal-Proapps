@@ -1,3 +1,5 @@
+import ItemTaxSelect from './ItemTaxSelect.jsx';
+import { amountTaxes, invoiceLineTaxes, taxLabel, taxRate } from './itemTaxes.js';
 // Akun beban dan pajak ditetapkan saat pengajuan agar Accounting tinggal memverifikasi.
 import { useState } from 'react';
 import { ActionIcon, Box, Button, Card, Group, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput, ThemeIcon } from '@mantine/core';
@@ -7,8 +9,8 @@ import { DropField } from '@/components/DropField.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro } from './components.jsx';
 import { typeOf } from '@/pages/Kontak/data.js';
-import { personLabel, RULES, TODAY } from './data.js';
-import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber, PPH_OPTIONS, pphOf, splitPpn } from './expenses.js';
+import { personLabel, TODAY } from './data.js';
+import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
 import TagField, { tagsOf } from './TagField.jsx';
@@ -16,13 +18,15 @@ import { toast } from './usePb.js';
 import { rupiah } from './utils.js';
 
 let seq = 0;
-const blankLine = () => ({ id: `n${Date.now()}${seq++}`, name: '', desc: '', gross: 0, account: null, withPpn: false });
+const blankLine = () => ({ id: `n${Date.now()}${seq++}`, name: '', desc: '', gross: 0, account: null, taxDetails: [] });
 
 const lineValues = (line, ppnIncluded) => {
   const entered = Number(line.gross) || 0;
-  if (!line.withPpn) return { price: entered, ppnRate: 0, gross: entered };
-  if (ppnIncluded) return { ...splitPpn(entered, true), gross: entered };
-  return { price: entered, ppnRate: RULES.ppn, gross: entered + Math.round(entered * RULES.ppn) };
+  const taxDetails = line.taxDetails;
+  const ppnRate = taxRate(taxDetails, 'add');
+  const price = ppnIncluded ? Math.round(entered / (1 + ppnRate)) : entered;
+  const added = amountTaxes([{ price, qty: 1, taxDetails }]).added;
+  return { price, ppnRate, taxDetails, qty: 1, ppnIncluded, gross: ppnIncluded ? entered : price + added };
 };
 
 const renderRecipientOption = ({ option, checked }) => (
@@ -41,7 +45,7 @@ const renderRecipientOption = ({ option, checked }) => (
 export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) {
   // Biaya yang ditolak bisa dibuat ulang: isinya disalin, nomornya baru, dan aslinya tetap tertutup.
   const src = editing ?? copyFrom;
-  const srcPpnIncluded = src ? src.lines.find((l) => (l.ppnRate ?? 0) > 0)?.ppnIncluded !== false : false;
+  const srcPpnIncluded = src ? (src.lines.find(l => l.taxDetails)?.ppnIncluded ?? (src.lines.find(l => (l.ppnRate ?? 0) > 0)?.ppnIncluded !== false)) : false;
   const [f, setF] = useState(() => ({
     vendorId: src?.vendorId ?? null,
     vendorNo: src?.vendorNo ?? '',
@@ -54,9 +58,8 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     lines: src?.lines.map((l) => ({
       id: l.id, name: expenseLineName(l), desc: l.desc,
       gross: (l.ppnRate ?? 0) > 0 && !srcPpnIncluded ? l.price : l.gross ?? l.price,
-      account: l.account ?? null, withPpn: (l.ppnRate ?? 0) > 0,
+      account: l.account ?? null, taxDetails: invoiceLineTaxes(l, src),
     })) ?? [blankLine()],
-    pphType: src?.pphType ?? 'none',
     taxNo: src?.taxNo ?? '',
     taxFiles: src?.taxFiles ?? [],
     files: src?.files ?? [],
@@ -81,11 +84,9 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
   const amounts = f.lines.map((l) => lineValues(l, f.ppnIncluded));
   const total = amounts.reduce((n, l) => n + l.gross, 0);
   const dpp = amounts.reduce((n, l) => n + l.price, 0);
-  const ppn = total - dpp;
-  const pph = pphOf(f.pphType);
-  const pphAmount = Math.round((dpp * pph.pct) / 100);
-  const paidToRecipient = total - pphAmount;
-  const anyPpn = f.lines.some((l) => l.withPpn);
+  const taxes = amountTaxes(amounts);
+  const paidToRecipient = total - taxes.deducted;
+  const anyPpn = f.lines.some(l => l.taxDetails.length > 0);
 
   const errors = {
     vendorId: !f.vendorId && 'Pilih penerima',
@@ -93,6 +94,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     dueDate: !f.paid && (!f.dueDate ? 'Isi jatuh tempo' : f.dueDate < f.date && 'Jatuh tempo tidak boleh sebelum tanggal tagihan'),
     files: !f.files.length && 'Lampirkan tagihan atau bukti bayarnya',
     lines: f.lines.some((l) => !l.name.trim() || !l.desc.trim() || !(l.gross > 0)) && 'Lengkapi nama biaya, keterangan, dan jumlah tiap baris',
+    taxes: paidToRecipient < 0 && 'Potongan pajak melebihi jumlah tagihan',
     accounts: f.lines.some((l) => !l.account) && 'Pilih akun beban untuk setiap baris',
   };
   const firstError = Object.values(errors).find(Boolean);
@@ -130,9 +132,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       adminFee: 0,
       paidDirect: f.paid ? { source: source.label, account: source.account, date: f.paidDate } : null,
       stage: 'verifikasi',
-      pphType: pph.value,
-      pphPct: pph.pct,
-      pphAccount: pph.account,
+      pphType: undefined, pphPct: 0, pphAccount: undefined,
       taxNo: anyPpn ? f.taxNo.trim() : '',
       taxFiles: f.taxFiles,
       approvals: undefined,
@@ -256,7 +256,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
               <Table.Tr>
                 <Table.Th w={260} fz="xs" c="slate.7">Nama biaya</Table.Th>
                 <Table.Th fz="xs" c="slate.7">Keterangan</Table.Th>
-                <Table.Th w={160} fz="xs" c="slate.7">Pajak</Table.Th>
+                <Table.Th w={240} fz="xs" c="slate.7">Pajak</Table.Th>
                 <Table.Th w={200} fz="xs" c="slate.7" ta="right">Harga pada tagihan</Table.Th>
                 <Table.Th w={44} />
               </Table.Tr>
@@ -271,15 +271,8 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
                     <TextInput {...field} size="xs" placeholder="Mis. Tagihan periode Oktober 2026" value={l.desc} error={sub && !l.desc.trim()} onChange={(e) => setLine(l.id, { desc: e.currentTarget.value })} aria-label="Keterangan" />
                   </Table.Td>
                   <Table.Td>
-                    <Select
-                      size="xs"
-                      radius="md"
-                      allowDeselect={false}
-                      data={[{ value: 'none', label: 'Tanpa PPN' }, { value: 'ppn11', label: 'PPN 11%' }]}
-                      value={l.withPpn ? 'ppn11' : 'none'}
-                      onChange={(value) => setLine(l.id, { withPpn: value === 'ppn11' })}
-                      aria-label={`Pajak ${l.name.trim() || 'biaya'}`}
-                    />
+                    <ItemTaxSelect aria-label={`Pajak ${l.name.trim() || 'biaya'}`} value={l.taxDetails}
+                      onChange={taxDetails => setLine(l.id, { taxDetails })} />
                   </Table.Td>
                   <Table.Td>
                     <NumberField size="xs" radius="md" money hideControls leftSection={<Text fz="xs" c="slate.6">Rp</Text>} value={l.gross || ''} error={sub && !(l.gross > 0)} onChange={(v) => setLine(l.id, { gross: Number(v) || 0 })} aria-label="Harga pada tagihan" />
@@ -299,10 +292,9 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
         </Box>
         <Box px="lg" py="lg" bg="slate.0" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
           <Stack gap={6} maw={420} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Nilai sebelum PPN</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
-            <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">PPN 11%</Text><Text fz="sm" fw={600}>{rupiah(ppn)}</Text></Group>
+            <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Nilai sebelum pajak</Text><Text fz="sm" fw={600}>{rupiah(dpp)}</Text></Group>
+            {taxes.rows.filter(t => t.effect === 'add').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="sm">{taxLabel(t)}</Text><Text fz="sm" fw={600}>{rupiah(t.amount)}</Text></Group>)}
             <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Jumlah tagihan</Text><Text fz="lg" fw={700} c="primary.9">{rupiah(total)}</Text></Group>
-            {pph.pct > 0 && <Text fz="xs" c="slate.6">Nilai di atas sebelum potongan PPh. Jumlah yang dibayar ada di Akun & pajak.</Text>}
           </Stack>
         </Box>
       </Card>
@@ -311,7 +303,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
         <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
           <CardHead icon={Calculator} desc="Pilih akun tiap biaya dan cek potongan sebelum dibayar">Akun & pajak</CardHead>
         </Box>
-        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md" p="lg" style={{ alignItems: 'start' }}>
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" p="lg" style={{ alignItems: 'start' }}>
           <Stack gap="md">
             {f.lines.map((l, index) => (
               <Select
@@ -329,8 +321,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
               />
             ))}
           </Stack>
-          <Select {...field} label="PPh dipotong" allowDeselect={false} data={PPH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} value={f.pphType} onChange={(v) => set({ pphType: v })} />
-          <TextInput {...field} label="No. faktur pajak (opsional)" placeholder={anyPpn ? '010.000-26.00000000' : 'Tidak ada PPN'} disabled={!anyPpn} value={anyPpn ? f.taxNo : ''} onChange={(e) => set({ taxNo: e.currentTarget.value })} />
+          <TextInput {...field} label="No. faktur pajak (opsional)" placeholder={anyPpn ? '010.000-26.00000000' : 'Pilih pajak terlebih dahulu'} disabled={!anyPpn} value={anyPpn ? f.taxNo : ''} onChange={(e) => set({ taxNo: e.currentTarget.value })} />
         </SimpleGrid>
         <Box px="lg" pb="lg">
           <DropField
@@ -345,7 +336,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
           <Stack gap={8} maw={440} ml="auto" style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Text fz="sm" fw={700} c="slate.9" mb={4}>Ringkasan pembayaran</Text>
             <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">Tagihan penerima</Text><Text fz="sm" fw={600}>{rupiah(total)}</Text></Group>
-            {pph.pct > 0 && <Group justify="space-between" wrap="nowrap"><Text fz="sm" c="slate.7">{pph.label.split(' · ')[0]} dipotong</Text><Text fz="sm" fw={600} c="red.7">-{rupiah(pphAmount)}</Text></Group>}
+            {taxes.rows.filter(t => t.effect === 'deduct').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="sm">{taxLabel(t)}</Text><Text fz="sm" fw={600}>−{rupiah(t.amount)}</Text></Group>)}
             <Group justify="space-between" wrap="nowrap" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }}><Text fz="sm" fw={700}>Dibayar ke penerima</Text><Text fz="md" fw={700}>{rupiah(paidToRecipient)}</Text></Group>
           </Stack>
         </Box>

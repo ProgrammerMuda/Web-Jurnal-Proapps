@@ -35,6 +35,7 @@ import { asetNavKey, asetTitle, formatHash as formatAsetHash } from '@/pages/Ase
 import Kontak from '@/pages/Kontak/Kontak.jsx';
 import KasBank from '@/pages/KasBank/KasBank.jsx';
 import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
+import ParameterPajak from '@/pages/Pengaturan/ParameterPajak.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
 import PublicInvoice from '@/pages/Penjualan/PublicInvoice.jsx';
@@ -55,7 +56,8 @@ const pages = {
   aset: { section: 'Master Data', title: 'Aset Tetap', Component: Aset },
   kontak: { section: 'Master Data', title: 'Kontak', Component: Kontak },
   'syarat-pembayaran': { section: 'Pengaturan', title: 'Syarat Pembayaran', Component: SyaratPembayaran },
-  'pajak-biaya': { section: 'Pengaturan', title: 'Pajak & Biaya Perolehan', Component: PajakBiaya },
+  'parameter-pajak': { section: 'Transaksi & Dokumen', title: 'Parameter Pajak', Component: ParameterPajak },
+  'pajak-biaya': { section: 'Pengaturan', title: 'Biaya Perolehan', Component: PajakBiaya },
   'akun-opname': { section: 'Pengaturan', title: 'Akun Selisih Opname', Component: AkunOpname },
 };
 

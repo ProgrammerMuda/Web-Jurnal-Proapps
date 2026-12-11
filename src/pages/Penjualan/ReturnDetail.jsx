@@ -283,10 +283,10 @@ export default function ReturnDetail({ ret, sale, onBack, onOpenInvoice, actions
               {rupiah(ret.subtotal)}
             </Text>
           </Group>
-          {ret.tax > 0 && (
+          {!!ret.tax && (
             <Group justify="space-between" py={3}>
               <Text fz="xs" c="slate.7">
-                PPN dikoreksi
+                Koreksi pajak
               </Text>
               <Text fz="xs" fw={600} c="slate.9">
                 {rupiah(ret.tax)}

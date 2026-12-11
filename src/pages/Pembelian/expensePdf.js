@@ -1,3 +1,4 @@
+import { taxLabel } from './itemTaxes.js';
 // Susun dokumen Biaya (pengeluaran operasional tanpa PO) menjadi PDF satu halaman: penerima,
 // baris tagihan dengan akun bebannya, pajak, nilai dibayar, dan tanda tangan. Pengajuan dan
 // verifikasi Building Manager yang dibubuhkan di web tercetak sebagai QR tanda tangan
@@ -83,8 +84,8 @@ export function expensePdfBlob(exp, { vendor, t } = {}) {
   const kananX = 330;
   const rows = [
     ['DPP (masuk beban)', rp(t.dpp)],
-    ['PPN masukan', rp(t.ppn)],
-    ...(t.pph > 0 ? [[`PPh ${exp.pphPct}% dipotong`, `-${rp(t.pph)}`]] : []),
+    ...(t.taxRows ? t.taxRows.map(tax => [taxLabel(tax), (tax.effect === 'deduct' ? '-' : '') + rp(tax.amount)]) : [['PPN masukan', rp(t.ppn)]]),
+    ...(!t.taxRows && t.pph > 0 ? [[`PPh ${exp.pphPct}% dipotong`, `-${rp(t.pph)}`]] : []),
   ];
   let ry = y + 6;
   rows.forEach(([k, v]) => {

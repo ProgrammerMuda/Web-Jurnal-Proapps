@@ -2,9 +2,9 @@
 // Belum ada buku besar, jadi jurnal dibentuk ulang setiap kali dibaca — tidak disimpan.
 // Syaratnya tetap dijaga: selalu seimbang, dan tiap baris bisa ditelusuri ke dokumennya.
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
-import { products, taxes } from './data.js';
+import { products } from './data.js';
 import { creditPart, CREDIT_ACCOUNT, deductPart, netUnitPrice } from './returns.js';
-import { computeTotals, formatDate, lineAmount, taxRate } from './utils.js';
+import { computeTotals, formatDate, lineAmount, netTaxRate, taxRate } from './utils.js';
 
 export const PPN_KELUARAN = '2-50006';
 export const DISKON_PENJUALAN = '4-30000';
@@ -82,7 +82,7 @@ function returnWeights(ret, sale) {
     if (!qty || !asal) return;
     const net = netUnitPrice(sale, asal) * qty;
     const code = productAccounts(asal.productId).receivable;
-    w[code] = (w[code] ?? 0) + net * (1 + (taxRate(asal.tax) || 0));
+    w[code] = (w[code] ?? 0) + net * (1 + (netTaxRate(asal.tax) || 0));
   });
   return w;
 }
@@ -144,6 +144,15 @@ export const productName = (productId) =>
 const round = (n) => Math.round(n);
 
 // Jurnal saat faktur terbit (#20). Piutang dipecah per jenis produk sesuai keputusan #24.
+function taxPostings(rows, reverse = false) {
+  return rows.map(t => {
+    const added = t.effect === 'add';
+    const credit = reverse ? !added : added;
+    return { code: t.salesAccount || (added ? PPN_KELUARAN : '1-10405'), debit: credit ? 0 : t.amount,
+      credit: credit ? t.amount : 0, note: t.label };
+  });
+}
+
 export function invoiceJournal(sale) {
   if (sale.draft) return null;
   // Faktur yang dibatalkan tetap punya jurnal aslinya — yang dibalik, bukan dihapus.
@@ -165,7 +174,7 @@ export function invoiceJournal(sale) {
     const amount = lineAmount(l);
     const dpp = sale.taxInclusive && rate ? amount / (1 + rate) : amount;
     const net = dpp * faktorDiskon;
-    const ppn = net * rate;
+    const ppn = net * netTaxRate(l.tax);
     const akun = productAccounts(l.productId).receivable;
     piutang[akun] = (piutang[akun] ?? 0) + net + ppn;
   });
@@ -199,14 +208,7 @@ export function invoiceJournal(sale) {
     lines.push({ code, debit: 0, credit: round(nilai), note });
   });
 
-  if (t.tax > 0) {
-    lines.push({
-      code: PPN_KELUARAN,
-      debit: 0,
-      credit: round(t.tax),
-      note: taxes[0]?.label ?? 'PPN',
-    });
-  }
+  lines.push(...taxPostings(t.taxRows));
 
   return {
     id: `inv-${sale.id}`,
@@ -310,7 +312,8 @@ export function returnJournal(ret, sale, returns = [ret]) {
   Object.entries(perAkun).forEach(([code, nilai]) => {
     lines.push({ code, debit: Math.round(nilai), credit: 0, note: 'Koreksi atas retur' });
   });
-  if (ret.tax > 0) {
+  if (ret.taxRows) lines.push(...taxPostings(ret.taxRows, true));
+  else if (ret.tax > 0) {
     lines.push({
       code: PPN_KELUARAN,
       debit: Math.round(ret.tax),

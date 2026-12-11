@@ -48,13 +48,14 @@ export function settleFullAdvance(pb) {
             itemId: l.itemId,
             qty: l.open,
             price: item(l.itemId)?.price ?? l.price ?? 0,
+            taxDetails: item(l.itemId)?.taxDetails,
             ppnRate: item(l.itemId)?.ppnRate ?? 0,
             ...(receiptPriceAdj(l) ? { priceAdj: receiptPriceAdj(l) } : {}),
           })),
         }))
       : [{
         date: s.inv.date,
-        lines: uninvoicedPoLines(po, invoices).map((l) => ({ poId: po.id, itemId: l.id, qty: l.open, price: l.price, ppnRate: l.ppnRate ?? 0 })),
+        lines: uninvoicedPoLines(po, invoices).map((l) => ({ poId: po.id, itemId: l.id, qty: l.open, price: l.price, taxDetails: l.taxDetails, ppnRate: l.ppnRate ?? 0 })),
       }];
     for (const b of batches) {
       if (!b.lines.length) continue;

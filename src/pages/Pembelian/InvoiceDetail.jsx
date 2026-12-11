@@ -1,3 +1,4 @@
+import { taxLabel } from './itemTaxes.js';
 // Detail faktur pembelian: baris yang ditagih, pembayaran, retur, dan rincian nilai.
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
@@ -126,7 +127,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
   ];
 
   const lineRow = (label, value, extra) => (
-    <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
+    <Group key={label} justify="space-between" wrap="nowrap" align="flex-start" gap="md">
       <Text fz="xs" c="slate.7">{label}</Text>
       <Text fz="xs" fw={600} ta="right" {...extra}>{value}</Text>
     </Group>
@@ -338,6 +339,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
                         <Table.Tr key={i}>
                           <Table.Td fz="sm" fw={600}>
                             {invLineDesc(l, it)}
+                            {!!l.taxDetails?.length && <Text fz={11} c="slate.6">{l.taxDetails.map(taxLabel).join(' · ')}</Text>}
                             {/* Keterangan baris (periode, lokasi) hanya ada pada baris manual;
                                 baris dari penerimaan sudah dijelaskan nomor FPB/BAPP-nya. */}
                             {l.spec && <Text fz={11} c="slate.7" fw={400}>{l.spec}</Text>}
@@ -413,9 +415,9 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
                   : lineRow(isDpInvoice(inv) ? 'Uang muka (DPP)' : t.dpDpp > 0 ? 'Nilai tagihan' : 'DPP', rupiah(t.dpp))}
                 {t.dpDpp > 0 && lineRow('Potongan uang muka', `-${rupiah(t.dpDpp)}`, { c: 'red.7' })}
                 {t.dpDpp > 0 && lineRow('DPP', rupiah(t.dpp - t.dpDpp))}
-                {!release && lineRow(ppnLabel(inv.lines), rupiah(t.ppn))}
+                {t.taxRows ? t.taxRows.map(tax => lineRow(taxLabel(tax), (tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount))) : !release && lineRow(ppnLabel(inv.lines), rupiah(t.ppn))}
                 {t.retensi > 0 && lineRow(`Retensi ${pb.posById[inv.poId]?.term?.retentionPct ?? ''}% ditahan`, `-${rupiah(t.retensi)}`, { c: 'red.7' })}
-                {t.pph > 0 && lineRow(`PPh ${inv.pphPct}%${t.retensi > 0 || t.dpDpp > 0 ? ' atas nilai dibayar' : ''}`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
+                {!t.taxRows && t.pph > 0 && lineRow(`PPh ${inv.pphPct}%${t.retensi > 0 || t.dpDpp > 0 ? ' atas nilai dibayar' : ''}`, `-${rupiah(t.pph)}`, { c: 'red.7' })}
                 {t.dp - t.dpDpp > 0 && lineRow('Potongan uang muka', `-${rupiah(t.dp - t.dpDpp)}`, { c: 'red.7' })}
                 {t.ret > 0 && lineRow('Potongan retur', `-${rupiah(t.ret)}`, { c: 'red.7' })}
                 {t.credit > 0 && lineRow('Alokasi kredit vendor', `-${rupiah(t.credit)}`, { c: 'red.7' })}

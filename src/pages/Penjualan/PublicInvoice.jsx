@@ -65,7 +65,6 @@ export default function PublicInvoice({ id }) {
 
   const t = computeTotals(sale);
   const term = paymentTerms.find((p) => p.value === sale.term)?.label;
-  const hasTax = sale.items.some((l) => l.tax);
 
   return (
     <Box bg="slate.0" mih="100vh" py={{ base: 'md', sm: 'xl' }} px="md">
@@ -244,7 +243,7 @@ export default function PublicInvoice({ id }) {
             {t.discount > 0 && (
               <Row label="Diskon" value={`-${rupiah(t.discount)}`} color="red.7" />
             )}
-            {hasTax && <Row label="PPN" value={`+${rupiah(t.tax)}`} />}
+            {t.taxRows.map(tax => <Row key={tax.label} label={tax.label} value={(tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount)} />)}
             {t.withholding > 0 && (
               <Row label="Potongan (PPh)" value={`-${rupiah(t.withholding)}`} color="red.7" />
             )}
