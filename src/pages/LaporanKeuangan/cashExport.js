@@ -166,9 +166,16 @@ export function exportCash({
       'Transaksi nonkas',
       ['Tanggal', 'Jurnal', 'Dokumen', 'Akun', 'Nilai'],
       periods.flatMap((c, i) =>
-        c.nonCash.flatMap(({ entry: e, lines: parts }) =>
-          parts.map((l) => ({ i, data: [e.date, '#' + e.no, e.ref, l.code, l.debit - l.credit] })),
-        ),
+        c.nonCash.map(({ entry: e, lines, amount }) => ({
+          i,
+          data: [
+            e.date,
+            '#' + e.no,
+            e.ref,
+            [...new Set(lines.map((l) => l.code))].join(', '),
+            amount,
+          ],
+        })),
       ),
     );
   const spec = {

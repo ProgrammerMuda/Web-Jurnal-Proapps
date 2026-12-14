@@ -211,6 +211,7 @@ export function asetLedger({ assets = [], bas = [] } = {}, href) {
   return assets.flatMap((a) =>
     assetJournals(a, bas).map((j) => ({
       id: j.id,
+      ...(a.source === 'saldo_awal' && j.kind === 'perolehan' ? { opening: true } : {}),
       module: 'Aset Tetap',
       date: j.date,
       title: j.title,

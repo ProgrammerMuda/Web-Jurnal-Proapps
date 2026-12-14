@@ -222,6 +222,7 @@ function gudangEntries({ products = [] }, pricedMoves, skipReceipts, skipReturns
     .map((m) => entry({
       id: `gd-${m.id}`,
       module: 'Gudang',
+      ...(m.type === 'opening' ? { opening: true } : {}),
       date: m.date,
       title: MOVE_TYPE[m.type]?.label ?? m.type,
       ref: m.sourceNo,

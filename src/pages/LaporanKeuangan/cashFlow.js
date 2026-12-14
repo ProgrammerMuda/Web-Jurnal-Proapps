@@ -138,6 +138,15 @@ function post(item, entry, amount, line) {
   item.rows.push({ entry, amount, code: line?.code, memo: line?.memo });
 }
 
+// Only one side of a reclassification represents the transaction value.
+function nonCashEntry(entry, lines) {
+  const amount = Math.max(
+    sum(lines.map((l) => l.debit || 0)),
+    sum(lines.map((l) => l.credit || 0)),
+  );
+  return { entry, lines, amount };
+}
+
 export function computeCashFlow(
   ledger,
   from,
@@ -185,16 +194,39 @@ export function computeCashFlow(
       }
     }
     if (prior) continue;
-    // Eliminate each clearing leg, including when the bank debits a separate fee.
-    const net = cash.length
-      ? -sum(cash.map(change)) - sum(other.filter((l) => l.code === '1-10099').map(change))
-      : 0;
+    // Match cash debits to external credits and vice versa. The residual pair
+    // between cash accounts is an internal transfer, even if a fee was charged.
+    const external = other.filter((l) => l.code !== '1-10099');
+    const clearingLines = other.filter((l) => l.code === '1-10099');
+    const incoming = Math.max(
+      0,
+      sum(cash.map((l) => l.debit || 0)) - sum(clearingLines.map((l) => l.credit || 0)),
+    );
+    const outgoing = Math.max(
+      0,
+      sum(cash.map((l) => l.credit || 0)) - sum(clearingLines.map((l) => l.debit || 0)),
+    );
+    const net = incoming - outgoing;
+    const internal = Math.min(
+      incoming,
+      outgoing,
+      Math.max(
+        0,
+        incoming - sum(external.map((l) => l.credit || 0)),
+        outgoing - sum(external.map((l) => l.debit || 0)),
+      ),
+    );
+    const cashIn = incoming - internal;
+    const cashOut = outgoing - internal;
+    const hasFlow = !!(cashIn || cashOut);
     const cat = (l) => coa[l.code]?.category;
     const capital = other.filter((l) => asset(cat(l)) || finance(cat(l)));
     // A single purchase can be paid partly in cash and partly on credit.
     const acquired = capital.filter((l) => asset(cat(l)) && change(l) < 0);
     const payable = sum(other.filter((l) => cat(l) === 'Akun Hutang' && change(l) > 0).map(change));
-    const partial = net < 0 ? Math.min(payable, -sum(acquired.map(change))) : 0;
+    const partial = cashOut
+      ? Math.min(Math.max(0, payable - cashIn), -sum(acquired.map(change)))
+      : 0;
     const creditShares = new Map();
     if (partial) {
       let left = partial;
@@ -207,7 +239,7 @@ export function computeCashFlow(
         post(adj.unpaid, e, -credit, l);
         left -= credit;
       }
-      nonCash.push({ entry: e, lines });
+      nonCash.push(nonCashEntry(e, lines));
     }
     const amortization = other.some((l) => l.code === '6-50006');
     const disposal = capital.some((l) => asset(cat(l))) && other.some((l) => l.code === '8-10005');
@@ -221,23 +253,23 @@ export function computeCashFlow(
         v = change(l),
         type = cat(l);
       const add = (k, x = v) => post(adj[k], e, x, l);
-      if (!type && net) continue;
+      if (!type && hasFlow) continue;
       if (PL_CATS.includes(type)) {
         if (INCOME_TAX_CODES.includes(c)) {
-          add(net < 0 ? 'tax' : 'other');
+          add(cashOut ? 'tax' : 'other');
           continue;
         }
         add('laba');
         if (fx) add('noncash', -v);
         else if (c === '8-10005') add('gain', -v);
         if (/^6-5000[0-6]/.test(c)) add(c === '6-50006' ? 'amort' : 'dep', -v);
-        if (net < 0 && type.startsWith('Beban') && isInterest(l, e, settings)) {
+        if (cashOut && type.startsWith('Beban') && isInterest(l, e, settings)) {
           add('noncash', -v);
           add('interest');
         }
       } else if (asset(type) || finance(type)) {
         if (
-          !net &&
+          !hasFlow &&
           type !== 'Depresiasi & Amortisasi' &&
           !disposal &&
           !(c === '1-40000' && amortization)
@@ -247,7 +279,7 @@ export function computeCashFlow(
       else if (c === '1-10005') add('settlement');
       else if (/^2-3000[1-7]/.test(c)) add('deposit');
       else if (/^2-4/.test(c)) add('accrual');
-      else if (net < 0 && (/^2-5000[1-4]$/.test(c) || c === '1-10406')) add('tax');
+      else if (cashOut && (/^2-5000[1-4]$/.test(c) || c === '1-10406')) add('tax');
       else
         add(
           {
@@ -258,16 +290,16 @@ export function computeCashFlow(
             'Kewajiban Lancar Lainnya': 'liability',
           }[type] || 'other',
         );
-      if (net < 0 && l.invest) add('invest', l.invest);
+      if (cashOut && l.invest) add('invest', l.invest);
     }
     if (!cash.length) {
       const lines = capital.filter(
         (l) => cat(l) !== 'Depresiasi & Amortisasi' && !(l.code === '1-40000' && amortization),
       );
-      if (lines.length) nonCash.push({ entry: e, lines });
+      if (lines.length) nonCash.push(nonCashEntry(e, lines));
       continue;
     }
-    if (!net || (other.length && other.every((l) => l.code === '1-10099'))) {
+    if (!hasFlow) {
       transfers.push(e);
       continue;
     }
@@ -277,59 +309,62 @@ export function computeCashFlow(
       post(items[94], e, net, other[0]);
       continue;
     }
-    // Allocate only cash actually paid/received. DP offsets, withholding and disposal gains
-    // cannot create another inflow or outflow. Preserve individual PV invoice allocations.
-    let candidates = other.filter((l) => change(l) * net > 0 && l.code !== '1-10099');
-    if (disposal && net > 0) {
-      const sold =
-        capital.find((l) => asset(cat(l)) && change(l) > 0) || capital.find((l) => asset(cat(l)));
-      const target = Number(settings.rules?.[sold.code]?.in) || 81;
-      if (sectionOf(target) === 'operasi') post(adj.reclass, e, net, sold);
-      post(items[target], e, net, sold);
-      continue;
-    }
-    // VAT on a purchase follows its base. A tax remittance keeps its own amount.
-    if (candidates.some((l) => !['1-10407', '2-50006', '8-10002'].includes(l.code)))
-      candidates = candidates.filter((l) => l.code !== (net > 0 ? '2-50006' : '1-10407'));
-    const direction = net > 0 ? 'in' : 'out';
-    const parts = candidates.flatMap((l) => {
-      const c =
-          l.sourceCode && (codes[l.sourceCode] || asset(coa[l.sourceCode]?.category))
-            ? l.sourceCode
-            : l.code,
-        value = Math.abs(change(l)) - (creditShares.get(l) || 0);
-      const rule = Number(
-        settings.rules?.[l.code]?.[direction] || settings.rules?.[c]?.[direction],
-      );
-      const base =
-        net < 0 && cat(l)?.startsWith('Beban') && isInterest(l, e, settings)
-          ? 69
-          : classify(c, net, coa[c]?.category, e);
-      const k = items[rule] ? rule : base;
-      const inv = net < 0 ? Math.min(value, l.invest || 0) : 0;
-      const investment = asset(coa[c]?.category) ? codes[c] || 82 : 82;
-      return [
-        { l, k, weight: value - inv, base },
-        { l, k: items[rule] ? rule : investment, weight: inv, base: investment },
-      ].filter((x) => x.weight);
-    });
-    const total = sum(parts.map((x) => x.weight));
-    if (!total) {
-      post(items[net > 0 ? 92 : 93], e, net, other[0]);
-      continue;
-    }
-    let used = 0,
-      weight = 0;
-    for (const { l, k, weight: w, base } of parts) {
-      weight += w;
-      const allocated = weight === total ? net : Math.round((net * weight) / total);
-      const amount = allocated - used;
-      if (base && k !== base) {
-        const delta = Number(sectionOf(k) === 'operasi') - Number(sectionOf(base) === 'operasi');
-        if (delta) post(adj.reclass, e, delta * amount, l);
+    for (const flow of [cashIn, -cashOut]) {
+      if (!flow) continue;
+      // Allocate only cash actually paid/received. DP offsets, withholding and disposal gains
+      // cannot create another inflow or outflow. Preserve individual PV invoice allocations.
+      let candidates = external.filter((l) => change(l) * flow > 0);
+      if (disposal && flow > 0) {
+        const sold =
+          capital.find((l) => asset(cat(l)) && change(l) > 0) || capital.find((l) => asset(cat(l)));
+        const target = Number(settings.rules?.[sold.code]?.in) || 81;
+        if (sectionOf(target) === 'operasi') post(adj.reclass, e, flow, sold);
+        post(items[target], e, flow, sold);
+        continue;
       }
-      post(items[k], e, amount, l);
-      used = allocated;
+      // VAT on a purchase follows its base. A tax remittance keeps its own amount.
+      if (candidates.some((l) => !['1-10407', '2-50006', '8-10002'].includes(l.code)))
+        candidates = candidates.filter((l) => l.code !== (flow > 0 ? '2-50006' : '1-10407'));
+      const direction = flow > 0 ? 'in' : 'out';
+      const parts = candidates.flatMap((l) => {
+        const c =
+            l.sourceCode && (codes[l.sourceCode] || asset(coa[l.sourceCode]?.category))
+              ? l.sourceCode
+              : l.code,
+          value = Math.abs(change(l)) - (creditShares.get(l) || 0);
+        const rule = Number(
+          settings.rules?.[l.code]?.[direction] || settings.rules?.[c]?.[direction],
+        );
+        const base =
+          flow < 0 && cat(l)?.startsWith('Beban') && isInterest(l, e, settings)
+            ? 69
+            : classify(c, flow, coa[c]?.category, e);
+        const k = items[rule] ? rule : base;
+        const inv = flow < 0 ? Math.min(value, l.invest || 0) : 0;
+        const investment = asset(coa[c]?.category) ? codes[c] || 82 : 82;
+        return [
+          { l, k, weight: value - inv, base },
+          { l, k: items[rule] ? rule : investment, weight: inv, base: investment },
+        ].filter((x) => x.weight);
+      });
+      const total = sum(parts.map((x) => x.weight));
+      if (!total) {
+        post(items[flow > 0 ? 92 : 93], e, flow, other[0]);
+        continue;
+      }
+      let used = 0,
+        weight = 0;
+      for (const { l, k, weight: w, base } of parts) {
+        weight += w;
+        const allocated = weight === total ? flow : Math.round((flow * weight) / total);
+        const amount = allocated - used;
+        if (base && k !== base) {
+          const delta = Number(sectionOf(k) === 'operasi') - Number(sectionOf(base) === 'operasi');
+          if (delta) post(adj.reclass, e, delta * amount, l);
+        }
+        post(items[k], e, amount, l);
+        used = allocated;
+      }
     }
   }
   // In bank-settlement mode Midtrans is the counter-account, not a second cash account.

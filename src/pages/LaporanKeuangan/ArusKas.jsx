@@ -67,10 +67,11 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {flatten(rows, closed).map((r, i) => {
+          {flatten(rows, closed).map((r) => {
+            const rowKey = `${r.type}:${r.key ?? r.label}`;
             if (r.type === 'section')
               return (
-                <Table.Tr key={i} className="bs-section">
+                <Table.Tr key={rowKey} className="bs-section">
                   <Table.Td colSpan={cols}>
                     <Text fw={700} size="sm">
                       {r.label}
@@ -87,7 +88,7 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
             const weight = group ? 650 : r.type === 'account' ? 500 : 700;
             return (
               <Table.Tr
-                key={r.key || r.label}
+                key={rowKey}
                 className={
                   action
                     ? 'bs-line'
@@ -616,7 +617,7 @@ export default function ArusKas({ onBack }) {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {cf.nonCash.map(({ entry: e, lines }) => (
+                {cf.nonCash.map(({ entry: e, lines, amount }) => (
                   <Table.Tr
                     key={e.id}
                     className="bs-line"
@@ -652,7 +653,7 @@ export default function ArusKas({ onBack }) {
                     </Table.Td>
                     <Table.Td style={numCell}>
                       <Text span fz="sm" c="slate.9">
-                        {num(lines.reduce((n, l) => n + Math.abs(l.debit - l.credit), 0))}
+                        {num(amount)}
                       </Text>
                     </Table.Td>
                   </Table.Tr>
@@ -661,10 +662,8 @@ export default function ArusKas({ onBack }) {
             </Table>
           </Box>
           <Foot>
-            Transaksi ini mengubah aset atau ekuitas tanpa memakai kas, misalnya aset tetap yang
-            diterima tapi belum dibayar atau saldo awal persediaan. Sesuai PSAK 2 tidak masuk
-            laporan arus kas, tapi diungkapkan di sini. Saat utangnya dilunasi, pembayarannya masuk
-            aktivitas investasi sebagai perolehan aset tetap.
+            Nilai setiap jurnal dihitung sekali. Pembelian aset secara kredit masuk arus kas
+            investasi saat dibayar. Saldo awal tidak termasuk transaksi periode ini.
           </Foot>
         </Card>
       )}

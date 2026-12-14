@@ -108,7 +108,7 @@ export function cashRows(cols, multi, indirect, hideZero) {
   );
   for (const [prefix, keys, i] of [
     ['B', ids(72, 82), 1],
-    ['C', ids(86, 91), 2],
+    ['C', [86, 88, 90, 87, 89, 91], 2],
   ]) {
     const s = cols[0].sections[i];
     heading(prefix + '. ' + s.label);

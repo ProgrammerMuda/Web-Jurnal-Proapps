@@ -130,6 +130,48 @@ try {
   assert.equal(mapped.items[74].amount, -500);
   assert.equal(mapped.indirect.operasi, 0);
   assert.equal(mapped.totals.operasi, 0);
+  const { assetsSeed, basSeed } = await server.ssrLoadModule('/src/pages/Aset/data.js');
+  const { asetLedger } = await server.ssrLoadModule('/src/pages/Aset/calc.js');
+  const assets = asetLedger({ assets: assetsSeed, bas: basSeed }, () => null);
+  const starting = assets.filter(
+    (e) => ['AST/KTR/0002', 'AST/KTR/0003'].includes(e.ref) && e.date === '2026-01-01',
+  );
+  assert.equal(starting.length, 2);
+  assert.ok(starting.every((e) => e.opening));
+  const annual = cashFlow(assets, '2026-01-01', '2026-11-04');
+  assert.equal(annual.indirect.operasi, annual.totals.operasi);
+  assert.ok(!annual.nonCash.some((r) => r.entry.opening));
+  const mixed = test(
+    'Penerimaan dan gaji',
+    [dr(bank, 5000000), cr('4-10001', 5000000), dr('6-10001', 3000000), cr(bank, 3000000)],
+    { inflow: 5000000, outflow: 3000000, operasi: 2000000, 7: 5000000, 35: -3000000 },
+  );
+  test(
+    'Jurnal campuran bersih nol',
+    [dr(bank, 55), cr('4-10001', 55), dr('6-10001', 55), cr(bank, 55)],
+    { inflow: 55, outflow: 55, operasi: 0 },
+  );
+  test(
+    'Jurnal campuran dengan transfer internal',
+    [dr(bank, 120), cr('4-10001', 20), dr('6-10001', 60), cr('1-10004', 160)],
+    { inflow: 20, outflow: 60, operasi: -40 },
+  );
+  const equity = test('Reklasifikasi ekuitas', [dr('3-10002', 20000000), cr('3-10001', 20000000)], {
+    inflow: 0,
+    outflow: 0,
+  });
+  assert.equal(equity.nonCash[0].amount, 20000000);
+  for (const indirect of [true, false])
+    for (const hide of [true, false]) {
+      const all = flatten(cashRows([mixed, annual], false, indirect, hide));
+      const keys = all.map((r) => r.type + ':' + (r.key ?? r.label));
+      assert.equal(new Set(keys).size, keys.length);
+      if (!hide)
+        assert.deepEqual(
+          all.filter((r) => [86, 87, 88, 89, 90, 91].includes(+r.key)).map((r) => +r.key),
+          [86, 88, 90, 87, 89, 91],
+        );
+    }
   console.log('Cash flow checks passed');
 } finally {
   await server.close();
