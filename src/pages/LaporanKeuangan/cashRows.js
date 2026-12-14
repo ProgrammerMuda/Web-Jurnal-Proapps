@@ -1,23 +1,23 @@
-const sum = (values) => values.reduce((n, v) => n + v, 0);
+import { cashAmount } from './cashFlow.js';
+import { accountsByCode } from './ledger.js';
+
+const sum = (values) => cashAmount(values.reduce((n, v) => n + v, 0));
 const ids = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const collections = [
-  ['IPL', [7, 8, 101]],
-  ['Listrik', [10, 11, 103]],
-  ['Air', [12, 13, 102]],
-  ['DC / sinking fund', [9]],
-  ['Layanan dan penerimaan lainnya', [...ids(14, 26), 30, 31, 32, 104]],
-  ['Deposit dan dana tenant', [27, 28, 29]],
-];
-const payments = [
-  ['Utilitas', [33, 34]],
-  ['Karyawan', ids(35, 39)],
-  ['Pemasok', [...ids(40, 47), 70]],
-  ['Beban operasional', [...ids(48, 62), 67, 68, 69]],
-  ['Pajak', ids(63, 65)],
-  ['Pengembalian dana', [66, 71]],
+const operatingGroups = [
+  ['Penerimaan dari pelanggan', [...ids(7, 8), ...ids(10, 24), 31, 101, 102, 103, 104]],
+  ['Penerimaan DC / sinking fund', [9]],
+  ['Penerimaan deposit dan dana tenant', [27, 28, 29]],
+  ['Penerimaan operasi lainnya', [25, 26, 30, 32]],
+  ['Pembayaran kepada pemasok', [...ids(40, 47), 70]],
+  ['Pembayaran kepada karyawan', ids(35, 39)],
+  ['Pembayaran beban operasional', [33, 34, ...ids(48, 62), 67, 68]],
+  ['Pembayaran pajak', [63, 64, 65]],
+  ['Pembayaran bunga', [69]],
+  ['Pengembalian deposit', [66]],
+  ['Pengembalian kepada pelanggan', [71]],
 ];
 
-export function cashRows(cols, multi, indirect, hideZero) {
+export function cashRows(cols, multi, indirect, hideZero, mode = 'Rekap') {
   const out = [];
   const make = (type, label, values, props = {}) => ({
     type,
@@ -30,48 +30,59 @@ export function cashRows(cols, multi, indirect, hideZero) {
   });
   const total = (label, fn, type = 'result') => out.push(make(type, label, cols.map(fn)));
   const heading = (label) => out.push({ type: 'section', label });
-  function leaf(k, depth = 0, ind = false) {
-    const parts = cols.map((c) => (ind ? c.indirect.items : c.items)[k]);
-    if (hideZero && !parts.some((i) => i.amount !== 0)) return null;
-    return make(
-      'account',
-      parts[0].label,
-      parts.map((i) => i.amount),
-      { key: String(k), depth, parts, ind, code: '' },
-    );
-  }
-  function group(label, children, depth = 0) {
-    const rows = children.filter(Boolean);
-    if (!rows.length) return null;
-    return make(
-      'group',
-      label,
-      cols.map((_, j) => sum(rows.map((r) => r.values[j]))),
-      { key: label, depth, children: rows },
-    );
-  }
-  const leaves = (keys, depth = 0, ind = false) =>
-    keys.map((k) => leaf(k, depth, ind)).filter(Boolean);
-  function operating(label, groups) {
-    return group(
-      label,
-      groups.map(([name, keys]) => {
-        const rows = leaves(keys, 2);
-        return rows.length === 1 ? { ...rows[0], depth: 1 } : group(name, rows, 1);
-      }),
+  // Both views use the same classified journal amounts. A source document
+  // explains the type of payment, while the posting supplies its actual account.
+  function position(keys, label, ind = false, required = false) {
+    const key = String(keys[0]);
+    const buckets = cols.map((c) => keys.map((k) => (ind ? c.indirect.items : c.items)[k]));
+    const name = label || buckets[0][0].label;
+    const parts = buckets.map((items) => ({
+      amount: sum(items.map((i) => i.amount)),
+      rows: items.flatMap((i) => i.rows.map((r) => ({ ...r, position: i.label }))),
+    }));
+    const values = parts.map((p) => p.amount);
+    const codes = new Map();
+    for (const [index, part] of parts.entries()) {
+      for (const row of part.rows) {
+        const code = row.code || '—';
+        if (!codes.has(code))
+          codes.set(
+            code,
+            cols.map(() => ({ amount: 0, rows: [] })),
+          );
+        const account = codes.get(code)[index];
+        account.rows.push(row);
+        account.amount = cashAmount(account.amount + row.amount);
+      }
+    }
+    const visible = ([, accounts]) => !hideZero || accounts.some((a) => a.amount !== 0);
+    const entries = [...codes].filter(visible);
+    if (!required && hideZero && !entries.length && !values.some(Boolean)) return;
+    const children =
+      mode === 'Rinci' && entries.length
+        ? entries
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([code, accounts]) =>
+              make(
+                'account',
+                accountsByCode[code]?.name || 'Akun belum teridentifikasi',
+                accounts.map((a) => a.amount),
+                {
+                  code,
+                  key: key + '/' + code,
+                  parts: accounts,
+                  ind,
+                  parent: name,
+                },
+              ),
+            )
+        : undefined;
+    out.push(
+      make(children ? 'group' : 'account', name, values, { key, parts, ind, children, code: '' }),
     );
   }
   heading('A. Arus kas dari aktivitas operasi');
   if (indirect) {
-    out.push(
-      leaf('laba', 0, true) ||
-        make(
-          'account',
-          'Laba (rugi) sebelum pajak',
-          cols.map(() => 0),
-          { code: '' },
-        ),
-    );
     const adjustments = ['dep', 'amort', 'gain', 'noncash'];
     const capital = [
       'ar',
@@ -88,42 +99,46 @@ export function cashRows(cols, multi, indirect, hideZero) {
       'invest',
     ];
     const subtotal = (keys) => (c) => sum(keys.map((k) => c.indirect.items[k].amount));
-    const a = group('Penyesuaian nonkas dan reklasifikasi', leaves(adjustments, 1, true));
-    if (a) out.push(a);
+    position(['laba'], null, true, true);
+    for (const k of adjustments) position([k], null, true);
     total('Kas sebelum perubahan modal kerja', subtotal(['laba', ...adjustments]), 'total');
-    const wc = group('Perubahan modal kerja', leaves(capital, 1, true));
-    if (wc) out.push(wc);
+    for (const k of capital) position([k], null, true);
     total('Kas yang dihasilkan operasi', subtotal(['laba', ...adjustments, ...capital]), 'total');
-    out.push(...leaves(['tax', 'interest'], 0, true));
+    for (const k of ['tax', 'interest']) position([k], null, true);
   } else {
-    out.push(
-      ...[
-        operating('Penerimaan kas operasi', collections),
-        operating('Pembayaran kas operasi', payments),
-      ].filter(Boolean),
-    );
+    for (const [name, keys] of operatingGroups) position(keys, name);
   }
   total('Kas bersih dari aktivitas operasi', (c) =>
     indirect ? c.indirect.operasi : c.totals.operasi,
   );
   for (const [prefix, keys, i] of [
-    ['B', ids(72, 82), 1],
+    ['B', [], 1],
     ['C', [86, 88, 90, 87, 89, 91], 2],
   ]) {
     const s = cols[0].sections[i];
     heading(prefix + '. ' + s.label);
-    out.push(...leaves(keys));
+    if (prefix === 'B') {
+      position(ids(72, 79), 'Perolehan aset tetap');
+      position([80, 82], 'Perolehan aset lainnya');
+      position([81], 'Penjualan aset tetap');
+    } else for (const k of keys) position([k]);
     total(s.result, (c) => c.totals[s.key]);
   }
   if (cols.some((c) => c.items[92].rows.length || c.items[93].rows.length)) {
     heading('Aktivitas belum ditentukan');
-    out.push(...leaves([92, 93]));
+    position([92]);
+    position([93]);
   }
-  const net = (c) => c.totals.net + (indirect ? c.indirect.operasi - c.totals.operasi : 0);
+  const net = (c) =>
+    cashAmount(c.totals.net + (indirect ? c.indirect.operasi - c.totals.operasi : 0));
   total('Kenaikan (penurunan) bersih kas dan setara kas', net);
   total('Kas dan setara kas awal periode', (c) => c.opening, 'total');
-  out.push(...leaves([94]));
-  total('Kas dan setara kas akhir periode', (c) => c.opening + net(c) + c.totals.fx, 'grand');
+  position([94]);
+  total(
+    'Kas dan setara kas akhir periode',
+    (c) => cashAmount(c.opening + net(c) + c.totals.fx),
+    'grand',
+  );
   return out;
 }
 

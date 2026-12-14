@@ -5,7 +5,7 @@ const server = await createServer({
   appType: 'custom',
 });
 try {
-  const { cashFlow, isCashAccount } = await server.ssrLoadModule(
+  const { cashFlow, isCashAccount, buildLedger, accountsByCode } = await server.ssrLoadModule(
     '/src/pages/LaporanKeuangan/ledger.js',
   );
   const { cashRows, flatten } = await server.ssrLoadModule(
@@ -172,6 +172,116 @@ try {
           [86, 88, 90, 87, 89, 91],
         );
     }
+  const sample = run([
+    {
+      date,
+      lines: [dr(bank, 150), { ...cr('1-10108', 50), sourceCode: '4-10004' }, cr('4-10001', 100)],
+    },
+    { date, lines: [dr(bank, 20), { ...cr('1-10108', 20), sourceCode: '4-10004' }] },
+  ]);
+  const clients = cashRows([sample], false, false, true, 'Rinci').find(
+    (r) => r.label === 'Penerimaan dari pelanggan',
+  );
+  assert.equal(clients.a, 170);
+  assert.deepEqual(
+    clients.children.map((r) => [r.code, r.a]),
+    [
+      ['1-10108', 70],
+      ['4-10001', 100],
+    ],
+  );
+  assert.equal(clients.children[0].parts[0].rows.length, 2);
+  for (const indirect of [true, false])
+    for (const hide of [true, false])
+      for (const cols of [
+        [sample, report],
+        [blank, report, annual],
+      ]) {
+        const args = [cols, cols.length > 2, indirect, hide];
+        const recap = cashRows(...args);
+        const detail = cashRows(...args, 'Rinci');
+        const summary = (r) => [r.label, r.values];
+        assert.deepEqual(detail.map(summary), recap.map(summary));
+        assert.ok(recap.every((r) => !r.children));
+        for (const group of detail.filter((r) => r.children)) {
+          assert.equal(new Set(group.children.map((r) => r.code)).size, group.children.length);
+          group.values.forEach((v, index) => {
+            const sum = group.children.reduce((n, r) => n + r.values[index], 0);
+            assert.ok(Math.abs(v - sum) < 0.001, group.label + ' ' + v + ' vs ' + sum);
+          });
+        }
+      }
+  const { mapping } = await server.ssrLoadModule('/src/pages/LaporanKeuangan/cashMapping.js');
+  for (const [, codes] of Object.values(mapping))
+    for (const code of codes) assert.ok(accountsByCode[code], code);
+  const invoice = {
+    id: 'combined',
+    number: 'QA-1',
+    date: '2026-10-01',
+    items: [
+      { productId: 'pameran', qty: 1, price: 1000000 },
+      { productId: 'fitout', qty: 1, price: 10000000 },
+    ],
+  };
+  function receive(amount, salesReturns = [], sale = invoice) {
+    const sales = [{ ...sale, payments: [{ date, account: bank, amount }] }];
+    const ledger = buildLedger({ sales, salesReturns });
+    const cf = run(ledger);
+    assert.equal(cf.net, amount);
+    assert.equal(cf.indirect.operasi, amount);
+    assert.equal(ledger.find((e) => e.date === date).lines.length, 2);
+    return cf;
+  }
+  const combined = receive(11000000);
+  assert.equal(combined.items[16].amount, 1000000);
+  assert.equal(combined.items[27].amount, 10000000);
+  const split = flatten(cashRows([combined], false, false, true, 'Rinci'));
+  assert.deepEqual(
+    split.filter((r) => r.code === '1-10108').map((r) => r.a),
+    [1000000, 10000000],
+  );
+  const half = receive(5500000);
+  assert.equal(half.items[16].amount, 500000);
+  assert.equal(half.items[27].amount, 5000000);
+  const returned = receive(1000000, [
+    {
+      id: 'return',
+      invoiceId: invoice.id,
+      date: '2026-10-03',
+      lines: [{ index: 1, qty: 1 }],
+      settlement: 'deduct',
+      total: 10000000,
+      deducted: 10000000,
+    },
+  ]);
+  assert.equal(returned.items[27].amount, 0);
+  assert.equal(returned.items[16].amount, 1000000);
+  const taxed = receive(11110000, [], {
+    ...invoice,
+    items: [{ ...invoice.items[0], tax: 'ppn11' }, invoice.items[1]],
+  });
+  assert.equal(taxed.items[16].amount, 1110000);
+  assert.equal(taxed.items[27].amount, 10000000);
+  test(
+    'Biaya admin tetap saat PPh dipotong',
+    [dr('6-40001', 10000000), cr('2-50003', 200000), dr('8-10002', 6500), cr(bank, 9806500)],
+    { 50: -9800000, 68: -6500, operasi: -9806500 },
+  );
+  const decimals = run(
+    buildLedger({
+      journals: [
+        {
+          id: 'decimals',
+          date,
+          lines: [dr('6-40001', 100.4), dr('6-40002', 200.61), cr(bank, 301.01)],
+        },
+      ],
+    }),
+  );
+  assert.equal(decimals.items[50].amount, -100.4);
+  assert.equal(decimals.items[51].amount, -200.61);
+  assert.equal(decimals.closing, -301.01);
+  assert.equal(decimals.indirect.operasi, decimals.closing);
   console.log('Cash flow checks passed');
 } finally {
   await server.close();

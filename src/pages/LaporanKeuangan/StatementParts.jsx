@@ -17,13 +17,13 @@ export function AccountLink({ code, range, children, fz = 'sm', fw = 500 }) {
   );
 }
 export const MODULE_COLOR = { Penjualan: 'green', Pembelian: 'primary', Gudang: 'orange', 'Kas & Bank': 'teal', 'Jurnal Umum': 'grape' };
-export const money = (n) => (Math.round(n) < 0 ? `(${rupiah(-n)})` : rupiah(n));
+export const money = (n) => (Math.round(n * 100) < 0 ? `(${rupiah(-n)})` : rupiah(n));
 
 // Angka laporan: tanpa "Rp", minus dalam kurung, nol ditulis "-" seperti kertas kerja.
 const fmt = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const num = (n) => {
   if (n == null) return '';
-  const r = Math.round(n);
+  const r = Math.round(n * 100);
   if (r === 0) return '-';
   return r < 0 ? `(${fmt.format(-n)})` : fmt.format(n);
 };
@@ -33,7 +33,7 @@ export const times = (n) => `${n.toLocaleString('id-ID', { maximumFractionDigits
 
 // Dipakai modal rincian akun (dengan "Rp").
 export function Amount({ value, fw = 500, fz = 'sm' }) {
-  const neg = Math.round(value) < 0;
+  const neg = Math.round(value * 100) < 0;
   return (
     <Text fz={fz} fw={fw} c={neg ? 'red.8' : 'slate.9'} ta="right" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
       {money(value)}
@@ -48,7 +48,7 @@ const cellNum = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', text
 export function NumCells({ a, b, compare, fw = 500, c }) {
   const diff = compare && b != null ? a - b : null;
   const ratio = compare && b ? diff / Math.abs(b) : null;
-  const tone = (v) => c ?? (Math.round(v ?? 0) < 0 ? 'red.8' : 'slate.9');
+  const tone = (v) => c ?? (Math.round((v ?? 0) * 100) < 0 ? 'red.8' : 'slate.9');
   return (
     <>
       <Table.Td style={cellNum}><Text span fz="sm" fw={fw} c={tone(a)}>{num(a)}</Text></Table.Td>
@@ -74,20 +74,20 @@ export const num0 = (n) => {
 
 // Sel angka laporan per bulan: satu sel per kolom `vals` (bulan, lalu Total bila ada).
 // Kolom Total (`totalLast`) ditebalkan.
-export function MultiCells({ vals, fw = 500, totalLast = false }) {
+export function MultiCells({ vals, fw = 500, totalLast = false, precise = false }) {
   return vals.map((v, i) => {
     const total = totalLast && i === vals.length - 1;
     return (
       <Table.Td key={i} style={cellNum} className={total ? 'bs-mtotal' : undefined}>
-        <Text span fz="sm" fw={total ? Math.max(fw, 600) : fw} c={Math.round(v ?? 0) < 0 ? 'red.8' : 'slate.9'}>{num0(v)}</Text>
+        <Text span fz="sm" fw={total ? Math.max(fw, 600) : fw} c={Math.round((v ?? 0) * 100) < 0 ? 'red.8' : 'slate.9'}>{precise && !Number.isInteger(v) ? num(v) : num0(v)}</Text>
       </Table.Td>
     );
   });
 }
 
 // Sel angka satu baris: per bulan bila ada `vals`, selain itu nilai + pembanding.
-export function RowCells({ r, compare, fw, totalLast }) {
-  return r.vals ? <MultiCells vals={r.vals} fw={fw} totalLast={totalLast} /> : <NumCells a={r.a} b={r.b} compare={compare} fw={fw} />;
+export function RowCells({ r, compare, fw, totalLast, precise }) {
+  return r.vals ? <MultiCells vals={r.vals} fw={fw} totalLast={totalLast} precise={precise} /> : <NumCells a={r.a} b={r.b} compare={compare} fw={fw} />;
 }
 
 // Kepala kolom angka: per bulan bila ada `months`, selain itu periode + pembanding.

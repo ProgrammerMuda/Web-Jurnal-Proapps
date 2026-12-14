@@ -1,3 +1,4 @@
+import { cashAmount } from './cashFlow.js';
 import {
   ActionIcon,
   Badge,
@@ -43,19 +44,37 @@ const openHref = (href) => {
 };
 const numCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'right' };
 
-function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle, onDetail }) {
-  const cols = 1 + numColCount({ months, total: true, compare });
+function StatementTable({
+  detailed,
+  rows,
+  compare,
+  months,
+  labelA,
+  labelB,
+  closed,
+  toggle,
+  onDetail,
+}) {
+  const lead = detailed ? 2 : 1;
+  const cols = lead + numColCount({ months, total: true, compare });
   return (
     <Box className="bs-sheet">
       <Table
-        className={months ? 'bs-table bs-multi bs-onelead' : 'bs-table'}
+        className={['bs-table', months && 'bs-multi', !detailed && 'bs-onelead']
+          .filter(Boolean)
+          .join(' ')}
         horizontalSpacing="md"
         verticalSpacing="sm"
-        miw={months ? 360 + months.length * 128 + 140 : compare ? 920 : 550}
+        miw={months ? (detailed ? 420 : 360) + months.length * 128 + 140 : compare ? 920 : 550}
       >
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>Keterangan</Table.Th>
+            {detailed && (
+              <Table.Th className="bs-code" w={96}>
+                Kode
+              </Table.Th>
+            )}
+            <Table.Th>{detailed ? 'Nama akun' : 'Keterangan'}</Table.Th>
             <NumHeads
               months={months}
               total
@@ -80,12 +99,15 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
                 </Table.Tr>
               );
             const group = !!r.children;
-            const action = group
-              ? () => toggle(r.key)
-              : r.parts?.some((p) => p.rows.length)
-                ? () => onDetail(r)
-                : null;
+            const traceable = r.parts?.some((p) => p.rows.length);
+            const action = group ? () => toggle(r.key) : traceable ? () => onDetail(r) : null;
             const weight = group ? 650 : r.type === 'account' ? 500 : 700;
+            const handleRow = (event) => {
+              const column = event.target.closest('td')?.cellIndex - (detailed && r.code ? 2 : 1);
+              if (traceable && column >= 0 && column < r.parts.length)
+                onDetail({ ...r, initialIndex: column });
+              else action?.();
+            };
             return (
               <Table.Tr
                 key={rowKey}
@@ -99,9 +121,21 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
                         : 'bs-total'
                 }
                 style={{ cursor: action ? 'pointer' : undefined }}
-                onClick={action || undefined}
+                onClick={action ? handleRow : undefined}
               >
-                <Table.Td pl={16 + 20 * (r.depth || 0)}>
+                {detailed && r.code && (
+                  <Table.Td className="bs-code" style={{ whiteSpace: 'nowrap' }}>
+                    <Text size="sm" c="slate.7">
+                      {r.code}
+                    </Text>
+                  </Table.Td>
+                )}
+                <Table.Td colSpan={r.code ? 1 : lead} pl={16}>
+                  {detailed && r.code && (
+                    <Text hiddenFrom="sm" size="xs" c="slate.7">
+                      {r.code}
+                    </Text>
+                  )}
                   {action ? (
                     <UnstyledButton
                       aria-expanded={group ? !closed.has(r.key) : undefined}
@@ -109,7 +143,7 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
                         ev.stopPropagation();
                         action();
                       }}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left' }}
                     >
                       {group && (
                         <CaretDown
@@ -130,7 +164,7 @@ function StatementTable({ rows, compare, months, labelA, labelB, closed, toggle,
                     </Text>
                   )}
                 </Table.Td>
-                <RowCells r={r} compare={compare} fw={weight} totalLast />
+                <RowCells r={r} compare={compare} fw={weight} totalLast precise />
               </Table.Tr>
             );
           })}
@@ -206,8 +240,8 @@ export default function ArusKas({ onBack }) {
         const bs = cashInBalanceSheet(balanceSheet(ledger, c.to));
         const reviewCount = c.items[92].rows.length + c.items[93].rows.length;
         const comparable = bs - c.pendingMidtrans - c.clearing;
-        const diff = c.closing - comparable;
-        const gap = c.indirect.operasi - c.totals.operasi;
+        const diff = cashAmount(c.closing - comparable);
+        const gap = cashAmount(c.indirect.operasi - c.totals.operasi);
         return {
           ...c,
           reviewCount,
@@ -235,27 +269,26 @@ export default function ArusKas({ onBack }) {
   const current = reports[multi ? reports.length - 1 : 0];
   const [hideZero, setHideZero] = useState(true);
   const [method, setMethod] = useState('Langsung');
-  const [mode, setMode] = useState('Rinci');
-  const [exceptions, setExceptions] = useState(new Set());
+  const [mode, setMode] = useState('Rekap');
+  const [closed, setClosed] = useState(new Set());
   const [detail, setDetail] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const toggle = (k) =>
-    setExceptions((s) => {
+    setClosed((s) => {
       const n = new Set(s);
       if (n.has(k)) n.delete(k);
       else n.add(k);
       return n;
     });
   const t = cf.totals;
-  const rows = cashRows(reports, multi, method === 'Tidak langsung', hideZero);
+  const rows = useMemo(
+    () => cashRows(reports, multi, method === 'Tidak langsung', hideZero, mode),
+    [reports, multi, method, hideZero, mode],
+  );
   const labelA = shortLabel(range);
   const labelB = cmpRange ? shortLabel(cmpRange) : null;
   const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}`;
-  const groups = flatten(rows)
-    .filter((r) => r.children)
-    .map((r) => r.key);
-  const closed = new Set(groups.filter((k) => (mode === 'Ringkas') !== exceptions.has(k)));
   const labels = multi
     ? [...months.map((m) => m.label), 'Total periode']
     : [labelA, ...(compare ? [labelB] : [])];
@@ -270,6 +303,7 @@ export default function ArusKas({ onBack }) {
       labels,
       period: periodLine,
       method,
+      mode,
       range,
     });
 
@@ -324,12 +358,13 @@ export default function ArusKas({ onBack }) {
       {exporting && (
         <CashExportModal
           method={method}
+          mode={mode}
           period={periodLine}
           onClose={() => setExporting(false)}
           onExport={exportAs}
         />
       )}
-      {Math.round(t.closing) < 0 && (
+      {t.closing < 0 && (
         <Callout tone="info" title="Kas akhir minus">
           Pengeluaran kas lebih besar dari kas yang tersedia, jadi kas akhir {moneyShort(t.closing)}
           . Biasanya karena saldo awal kas atau penerimaan belum dicatat; di Neraca rekening yang
@@ -342,7 +377,7 @@ export default function ArusKas({ onBack }) {
           <Stat
             label="Kas awal periode"
             value={moneyShort(t.opening)}
-            negative={Math.round(t.opening) < 0}
+            negative={t.opening < 0}
             delta={`Per ${formatDate(addDays(range[0], -1))}`}
           />
           <Stat
@@ -389,7 +424,7 @@ export default function ArusKas({ onBack }) {
               data={['Langsung', 'Tidak langsung']}
               onChange={(v) => {
                 setMethod(v);
-                setExceptions(new Set());
+                setClosed(new Set());
               }}
             />
           </Group>
@@ -405,22 +440,23 @@ export default function ArusKas({ onBack }) {
               radius="md"
               aria-label="Tampilan"
               value={mode}
-              data={['Rinci', 'Ringkas']}
+              data={['Rekap', 'Rinci']}
               onChange={(v) => {
                 setMode(v);
-                setExceptions(new Set());
+                setClosed(new Set());
               }}
             />
           </Group>
         </Group>
         <SheetHead title={'Arus Kas · Metode ' + method.toLowerCase()} period={periodLine} />
         <StatementTable
+          detailed={mode === 'Rinci'}
           {...{ rows, compare, months, labelA, labelB, closed, toggle }}
           onDetail={setDetail}
         />
         <Foot>
-          Pilih pos berwarna biru untuk melihat jurnal. Angka dalam kurung mengurangi kas. Transfer
-          antar rekening sendiri tidak dihitung dalam aktivitas.
+          Pilih nominal pada pos atau akun untuk melihat jurnal pembentuknya. Angka dalam kurung
+          mengurangi kas. Transfer antar rekening sendiri tidak dihitung dalam aktivitas.
         </Foot>
       </Card>
 
@@ -543,7 +579,7 @@ export default function ArusKas({ onBack }) {
                         span
                         fz="sm"
                         fw={i === 3 ? 600 : 400}
-                        c={Math.round(v) < 0 ? 'red.8' : 'slate.9'}
+                        c={v < 0 ? 'red.8' : 'slate.9'}
                       >
                         {num(v)}
                       </Text>
@@ -574,7 +610,7 @@ export default function ArusKas({ onBack }) {
                     cf.accounts.reduce((n, a) => n + a.closing, 0),
                   ].map((v, i) => (
                     <Table.Td key={i} style={numCell}>
-                      <Text span fz="sm" fw={700} c={Math.round(v) < 0 ? 'red.8' : 'slate.9'}>
+                      <Text span fz="sm" fw={700} c={v < 0 ? 'red.8' : 'slate.9'}>
                         {num(v)}
                       </Text>
                     </Table.Td>

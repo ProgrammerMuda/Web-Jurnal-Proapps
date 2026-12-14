@@ -1,4 +1,4 @@
-import { computeCashFlow } from './cashFlow.js';
+import { computeCashFlow, cashAmount } from './cashFlow.js';
 // Buku besar prototype: semua jurnal otomatis dari modul transaksi dikumpulkan di satu tempat,
 // lalu dipakai laporan (Neraca, nanti Laba Rugi / Buku Besar).
 //
@@ -12,6 +12,8 @@ import { listMoves, MOVE_TYPE } from '@/pages/Gudang/stock.js';
 import { invoiceJournal as pbInvoiceJournal, invoiceReversal, priceAdjustJournals, receiptJournal, refundJournal, returnJournal, voucherJournal } from '@/pages/Pembelian/journal.js';
 import { formatHash as pembelianHash } from '@/pages/Pembelian/routes.js';
 import { isDpInvoice, isExpense, isPendingExpense, receiptConfirmed } from '@/pages/Pembelian/utils.js';
+import { netTaxRate, taxRate, lineAmount } from '@/pages/Penjualan/utils.js';
+import { deductPart } from '@/pages/Penjualan/returns.js';
 import { productAccounts, saleJournals } from '@/pages/Penjualan/journal.js';
 import { asetLedger } from '@/pages/Aset/calc.js';
 import { formatHash as asetHash } from '@/pages/Aset/routes.js';
@@ -25,13 +27,38 @@ const norm = (l) => ({
   code: l.code ?? l.account ?? null,
   name: l.name,
   ...(l.sourceCode ? { sourceCode: l.sourceCode } : {}),
-  debit: Math.round(l.debit || 0),
-  credit: Math.round(l.credit || 0),
+  ...(l.sourceWeights ? { sourceWeights: l.sourceWeights } : {}),
+  debit: cashAmount(l.debit || 0),
+  credit: cashAmount(l.credit || 0),
   memo: l.memo ?? l.note ?? null,
   // Bagian baris ini yang membayar pembelian aset tetap (hanya di pelunasan PV), untuk Arus Kas.
-  ...(l.invest ? { invest: Math.round(l.invest) } : {}),
+  ...(l.invest ? { invest: cashAmount(l.invest) } : {}),
 });
 const entry = (e) => ({ ...e, date: (e.date ?? '').slice(0, 10), lines: e.lines.map(norm).filter((l) => l.debit || l.credit) });
+
+// Beberapa produk dapat memakai piutang yang sama. Simpan bobot per sumber
+// untuk arus kas tanpa memecah atau mengganti baris jurnal pelunasan.
+function receiptSources(sale, returns, payment, line) {
+  if (!line.credit) return line;
+  const weights = new Map();
+  const priorReturns = returns.filter((r) =>
+    r.invoiceId === sale.id && !r.draft && !r.cancelledAt && r.date < payment.date && deductPart(r) > 0
+  );
+  sale.items.forEach((item, index) => {
+    const { receivable, revenue } = productAccounts(item.productId);
+    if (receivable !== line.code) return;
+    const returned = priorReturns.reduce((total, r) =>
+      total + r.lines.reduce((n, l) => n + (l.index === index ? Number(l.qty) : 0), 0), 0);
+    const qty = Math.max(0, Number(item.qty) - returned);
+    // Diskon faktur proporsional tidak mengubah perbandingan antaritem.
+    const base = lineAmount({ ...item, qty }) / (sale.taxInclusive ? 1 + taxRate(item.tax) : 1);
+    const value = base * (1 + netTaxRate(item.tax));
+    if (value > 0) weights.set(revenue, (weights.get(revenue) || 0) + value);
+  });
+  if (!weights.size) return line;
+  if (weights.size === 1) return { ...line, sourceCode: weights.keys().next().value };
+  return { ...line, sourceWeights: Object.fromEntries(weights) };
+}
 
 function penjualanEntries({ sales = [], salesReturns = [], contactsById }) {
   return sales.flatMap((sale) =>
@@ -46,11 +73,9 @@ function penjualanEntries({ sales = [], salesReturns = [], contactsById }) {
         title: j.title,
         ref: retur ? ret?.number ?? sale.number : sale.number,
         href: retur && ret ? penjualanHash({ name: 'return', id: ret.id }) : penjualanHash({ name: 'invoice', id: sale.id }),
-        lines: j.id.startsWith('pay-') ? j.lines.map(line => {
-          const sources = new Set(sale.items.map(item => productAccounts(item.productId))
-            .filter(a => a.receivable === line.code).map(a => a.revenue));
-          return sources.size === 1 ? { ...line, sourceCode: [...sources][0] } : line;
-        }) : j.lines,
+        lines: j.id.startsWith('pay-')
+          ? j.lines.map((line) => receiptSources(sale, salesReturns, j, line))
+          : j.lines,
       });
     }),
   );
@@ -346,7 +371,7 @@ export function balanceSheet(ledger, asOf) {
   }
 
   const rows = [...sums.values()].map((r) => (
-    r.category === 'Kas & Bank' && Math.round(r.debit - r.credit) < 0 ? { ...r, category: OVERDRAFT_CAT, overdraft: true } : r
+    r.category === 'Kas & Bank' && cashAmount(r.debit - r.credit) < 0 ? { ...r, category: OVERDRAFT_CAT, overdraft: true } : r
   ));
   const unmapped = rows.filter((r) => !groupOfCat[r.category]).map((r) => ({ ...r, balance: r.debit - r.credit }));
   const sections = BS_SECTIONS.map((s) => {

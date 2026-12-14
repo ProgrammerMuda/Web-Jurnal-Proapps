@@ -95,7 +95,40 @@ function isInterest(l, e, settings) {
   );
 }
 const change = (l) => (l.credit || 0) - (l.debit || 0);
-const sum = (arr) => arr.reduce((n, v) => n + v, 0);
+export const cashAmount = (value) => Math.round(value * 100) / 100 || 0;
+const sum = (arr) => arr.reduce((n, v) => n + Math.round(v * 100), 0) / 100;
+
+// Alokasikan dalam sen. Biaya admin bank sudah final, jadi potongan pajak
+// dan penyesuaian nilai hanya diterapkan pada bagian selain biaya admin.
+function allocate(flow, parts) {
+  const fees = parts.filter((p) => p.l.code === '8-10002');
+  const fixed = sum(fees.map((p) => p.weight));
+  const separate = flow < 0 && fees.length > 0 && fixed <= -flow && fees.length < parts.length;
+  const flexible = separate ? parts.filter((p) => p.l.code !== '8-10002') : parts;
+  const cents = Math.round((separate ? flow + fixed : flow) * 100);
+  const total = flexible.reduce((n, p) => n + p.weight, 0);
+  let used = 0,
+    weight = 0;
+  if (separate) for (const p of fees) p.amount = -p.weight;
+  for (const part of flexible) {
+    weight += part.weight;
+    const allocated = weight === total ? cents : Math.round(cents * (weight / total));
+    part.amount = (allocated - used) / 100;
+    used = allocated;
+  }
+}
+
+function splitSources(line) {
+  if (!line.sourceWeights) return [line];
+  const sources = Object.entries(line.sourceWeights);
+  const total = sources.reduce((n, [, weight]) => n + weight, 0);
+  if (!total) return [line];
+  return sources.map(([sourceCode, weight]) => ({
+    ...line,
+    sourceCode,
+    credit: line.credit * (weight / total),
+  }));
+}
 function classify(code, v, cat, e) {
   const incoming = v > 0;
   const note = e.title || '';
@@ -132,9 +165,9 @@ Object.assign(extra, { 101: 'Penerimaan IPL', 102: 'Penerimaan air', 103: 'Pener
 const bucket = (key, label) => ({ key, label, rows: [], amount: 0, inflow: 0, outflow: 0 });
 function post(item, entry, amount, line) {
   if (!amount) return;
-  item.amount += amount;
-  if (amount > 0) item.inflow += amount;
-  else item.outflow -= amount;
+  item.amount = cashAmount(item.amount + amount);
+  if (amount > 0) item.inflow = cashAmount(item.inflow + amount);
+  else item.outflow = cashAmount(item.outflow - amount);
   item.rows.push({ entry, amount, code: line?.code, memo: line?.memo });
 }
 
@@ -174,7 +207,7 @@ export function computeCashFlow(
       other = [];
     for (const l of e.lines) {
       const code = l.code;
-      if (code === '1-10099') clearing -= change(l);
+      if (code === '1-10099') clearing = cashAmount(clearing - change(l));
       if (isCashAccount(code) && !(onSettlement && code === '1-10005')) {
         if (!accounts.has(code))
           accounts.set(code, { code, name: coa[code].name, opening: 0, inflow: 0, outflow: 0 });
@@ -206,7 +239,7 @@ export function computeCashFlow(
       0,
       sum(cash.map((l) => l.credit || 0)) - sum(clearingLines.map((l) => l.debit || 0)),
     );
-    const net = incoming - outgoing;
+    const net = cashAmount(incoming - outgoing);
     const internal = Math.min(
       incoming,
       outgoing,
@@ -216,8 +249,8 @@ export function computeCashFlow(
         outgoing - sum(external.map((l) => l.debit || 0)),
       ),
     );
-    const cashIn = incoming - internal;
-    const cashOut = outgoing - internal;
+    const cashIn = cashAmount(incoming - internal);
+    const cashOut = cashAmount(outgoing - internal);
     const hasFlow = !!(cashIn || cashOut);
     const cat = (l) => coa[l.code]?.category;
     const capital = other.filter((l) => asset(cat(l)) || finance(cat(l)));
@@ -326,7 +359,7 @@ export function computeCashFlow(
       if (candidates.some((l) => !['1-10407', '2-50006', '8-10002'].includes(l.code)))
         candidates = candidates.filter((l) => l.code !== (flow > 0 ? '2-50006' : '1-10407'));
       const direction = flow > 0 ? 'in' : 'out';
-      const parts = candidates.flatMap((l) => {
+      const parts = candidates.flatMap(splitSources).flatMap((l) => {
         const c =
             l.sourceCode && (codes[l.sourceCode] || asset(coa[l.sourceCode]?.category))
               ? l.sourceCode
@@ -347,23 +380,17 @@ export function computeCashFlow(
           { l, k: items[rule] ? rule : investment, weight: inv, base: investment },
         ].filter((x) => x.weight);
       });
-      const total = sum(parts.map((x) => x.weight));
-      if (!total) {
+      if (!parts.length) {
         post(items[flow > 0 ? 92 : 93], e, flow, other[0]);
         continue;
       }
-      let used = 0,
-        weight = 0;
-      for (const { l, k, weight: w, base } of parts) {
-        weight += w;
-        const allocated = weight === total ? flow : Math.round((flow * weight) / total);
-        const amount = allocated - used;
+      allocate(flow, parts);
+      for (const { l, k, amount, base } of parts) {
         if (base && k !== base) {
           const delta = Number(sectionOf(k) === 'operasi') - Number(sectionOf(base) === 'operasi');
           if (delta) post(adj.reclass, e, delta * amount, l);
         }
         post(items[k], e, amount, l);
-        used = allocated;
       }
     }
   }
@@ -379,13 +406,13 @@ export function computeCashFlow(
   });
   const totals = Object.fromEntries(sections.map((s) => [s.key, s.total]));
   const list = [...accounts.values()]
-    .map((a) => ({ ...a, closing: a.opening + a.inflow - a.outflow }))
+    .map((a) => ({ ...a, closing: cashAmount(a.opening + a.inflow - a.outflow) }))
     .sort((a, b) => a.code.localeCompare(b.code));
   const opening = sum(list.map((a) => a.opening)),
     review = items[92].amount + items[93].amount,
     fx = items[94].amount;
-  const net = sum(sections.map((s) => s.total)) + review,
-    closing = opening + net + fx;
+  const net = cashAmount(sum(sections.map((s) => s.total)) + review),
+    closing = cashAmount(opening + net + fx);
   const movements = Object.values(items).filter((i) => i.key !== '94');
   const operasi = sum(Object.values(adj).map((i) => i.amount));
   return {

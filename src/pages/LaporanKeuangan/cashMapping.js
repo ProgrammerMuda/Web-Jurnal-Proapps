@@ -18,7 +18,7 @@ export const mapping = {
   22: ['Penerimaan kerja sama internet', ['4-20010']],
   23: ['Penerimaan kerja sama TIKI/PAXEL', ['4-20011']],
   24: ['Penerimaan sewa lahan / ruang', ['4-20013', '2-20001']],
-  25: ['Penerimaan pendapatan lain-lain dan denda', ['7-10002', '7-10003', '7-10004']],
+  25: ['Penerimaan pendapatan lain-lain dan denda', ['7-10002', '7-10003']],
   26: ['Penerimaan jasa giro', ['7-10001']],
   27: ['Penerimaan deposit fit out', ['2-30001']],
   28: ['Penerimaan deposit IPL / DC / utilities', ['2-30002', '2-30003', '2-30004']],

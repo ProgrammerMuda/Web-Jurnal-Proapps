@@ -22,7 +22,7 @@ export const journalHead = [
   'Keterangan',
   'Nilai',
 ];
-export function journalValues({ entry: e, code, memo, amount, excludeMidtrans }) {
+export function journalValues({ entry: e, code, memo, amount, excludeMidtrans, position }) {
   return [
     e.date,
     '#' + e.no,
@@ -30,7 +30,7 @@ export function journalValues({ entry: e, code, memo, amount, excludeMidtrans })
     e.party || '',
     bankName(e, excludeMidtrans),
     code || '',
-    [e.title, memo].filter(Boolean).join(' · '),
+    [position, e.title, memo].filter(Boolean).join(' · '),
     amount,
   ];
 }
@@ -73,12 +73,18 @@ export function exportCash({
   labels,
   period,
   method,
+  mode = 'Rekap',
   range,
 }) {
   const multi = !!months;
   const periods = multi ? cols.slice(0, -1) : cols;
-  const lines = flatten(rows).map((r) => ({ ...r, code: '', label: r.label }));
-  const headers = ['', 'Keterangan', ...labels, ...(compare ? ['Perubahan', '%'] : [])];
+  const lines = flatten(rows);
+  const headers = [
+    mode === 'Rinci' ? 'Kode' : '',
+    mode === 'Rinci' ? 'Nama akun' : 'Keterangan',
+    ...labels,
+    ...(compare ? ['Perubahan', '%'] : []),
+  ];
   const extraSheets = [];
   function append(name, head, records) {
     if (format === 'xlsx') {
@@ -180,12 +186,20 @@ export function exportCash({
     );
   const spec = {
     filename:
-      'arus-kas-' + method.toLowerCase().replace(' ', '-') + '-' + range.join('_') + '.' + format,
-    title: 'Arus Kas · ' + method,
+      'arus-kas-' +
+      mode.toLowerCase() +
+      '-' +
+      method.toLowerCase().replace(' ', '-') +
+      '-' +
+      range.join('_') +
+      '.' +
+      format,
+    title: 'Arus Kas · ' + method + ' · ' + mode,
     company: COMPANY.name,
     period,
     headers,
-    pdfWidths: multi ? undefined : compare ? [8, 214, 85, 85, 85, 38] : [8, 357, 150],
+    pdfWidths:
+      multi || mode === 'Rinci' ? undefined : compare ? [8, 214, 85, 85, 85, 38] : [8, 357, 150],
     compare,
     monthly: multi,
     lines,

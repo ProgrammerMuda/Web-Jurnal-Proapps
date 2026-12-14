@@ -24,12 +24,13 @@ import { formatDate, rupiah } from '../Penjualan/utils.js';
 export function CashDetails({ row, cols, labels, onClose }) {
   const [index, pick] = useState(
     String(
-      row.vals
-        ? cols.length - 1
-        : Math.max(
-            0,
-            row.parts.findIndex((part) => part.rows.length),
-          ),
+      row.initialIndex ??
+        (row.vals
+          ? cols.length - 1
+          : Math.max(
+              0,
+              row.parts.findIndex((part) => part.rows.length),
+            )),
     ),
   );
   const [query, setQuery] = useState('');
@@ -48,12 +49,18 @@ export function CashDetails({ row, cols, labels, onClose }) {
       size="min(880px, 100vw)"
       title={
         <Text fw={700} size="lg">
+          {row.code && row.code + ' · '}
           {row.label}
         </Text>
       }
       padding="lg"
     >
       <Stack>
+        {row.parent && (
+          <Text size="sm" c="dimmed">
+            {row.parent}
+          </Text>
+        )}
         {cols.length > 1 && (
           <Select
             label="Periode"
@@ -176,10 +183,10 @@ export function CashDetails({ row, cols, labels, onClose }) {
   );
 }
 
-export function CashExportModal({ onClose, onExport, method, period }) {
+export function CashExportModal({ onClose, onExport, method, mode, period }) {
   const [opts, set] = useState({
     format: 'xlsx',
-    full: true,
+    full: false,
     bank: true,
     checks: true,
     noncash: false,
@@ -189,7 +196,7 @@ export function CashExportModal({ onClose, onExport, method, period }) {
     <Modal opened onClose={onClose} centered title={<Text fw={700}>Ekspor laporan arus kas</Text>}>
       <Stack>
         <Text size="sm">
-          {method} · {period}
+          {method} · {mode} · {period}
         </Text>
         <SegmentedControl
           aria-label="Format ekspor"
@@ -207,8 +214,11 @@ export function CashExportModal({ onClose, onExport, method, period }) {
           onChange={(v) => update('full', v === 'full')}
         >
           <Stack gap="xs" mt="xs">
-            <Radio value="summary" label="Ringkasan laporan" />
-            <Radio value="full" label="Laporan dan rincian transaksi" />
+            <Radio
+              value="summary"
+              label={mode === 'Rinci' ? 'Laporan rinci per akun' : 'Rekap per kelompok'}
+            />
+            <Radio value="full" label="Sertakan rincian jurnal transaksi" />
           </Stack>
         </Radio.Group>
         <Text fw={600} size="sm">
