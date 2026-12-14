@@ -1,3 +1,4 @@
+import { computeCashFlow } from './cashFlow.js';
 // Buku besar prototype: semua jurnal otomatis dari modul transaksi dikumpulkan di satu tempat,
 // lalu dipakai laporan (Neraca, nanti Laba Rugi / Buku Besar).
 //
@@ -11,7 +12,7 @@ import { listMoves, MOVE_TYPE } from '@/pages/Gudang/stock.js';
 import { invoiceJournal as pbInvoiceJournal, invoiceReversal, priceAdjustJournals, receiptJournal, refundJournal, returnJournal, voucherJournal } from '@/pages/Pembelian/journal.js';
 import { formatHash as pembelianHash } from '@/pages/Pembelian/routes.js';
 import { isDpInvoice, isExpense, isPendingExpense, receiptConfirmed } from '@/pages/Pembelian/utils.js';
-import { saleJournals } from '@/pages/Penjualan/journal.js';
+import { productAccounts, saleJournals } from '@/pages/Penjualan/journal.js';
 import { asetLedger } from '@/pages/Aset/calc.js';
 import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
@@ -23,6 +24,7 @@ export const accountsByCode = Object.fromEntries(accounts.map((a) => [a.code, a]
 const norm = (l) => ({
   code: l.code ?? l.account ?? null,
   name: l.name,
+  ...(l.sourceCode ? { sourceCode: l.sourceCode } : {}),
   debit: Math.round(l.debit || 0),
   credit: Math.round(l.credit || 0),
   memo: l.memo ?? l.note ?? null,
@@ -31,7 +33,7 @@ const norm = (l) => ({
 });
 const entry = (e) => ({ ...e, date: (e.date ?? '').slice(0, 10), lines: e.lines.map(norm).filter((l) => l.debit || l.credit) });
 
-function penjualanEntries({ sales = [], salesReturns = [] }) {
+function penjualanEntries({ sales = [], salesReturns = [], contactsById }) {
   return sales.flatMap((sale) =>
     saleJournals(sale, salesReturns).map((j) => {
       const retur = j.id.startsWith('ret');
@@ -39,11 +41,16 @@ function penjualanEntries({ sales = [], salesReturns = [] }) {
       return entry({
         id: `pj-${j.id}`,
         module: 'Penjualan',
+        party: contactsById?.[sale.customerId]?.displayName,
         date: j.date,
         title: j.title,
         ref: retur ? ret?.number ?? sale.number : sale.number,
         href: retur && ret ? penjualanHash({ name: 'return', id: ret.id }) : penjualanHash({ name: 'invoice', id: sale.id }),
-        lines: j.lines,
+        lines: j.id.startsWith('pay-') ? j.lines.map(line => {
+          const sources = new Set(sale.items.map(item => productAccounts(item.productId))
+            .filter(a => a.receivable === line.code).map(a => a.revenue));
+          return sources.size === 1 ? { ...line, sourceCode: [...sources][0] } : line;
+        }) : j.lines,
       });
     }),
   );
@@ -103,6 +110,7 @@ function pembelianEntries(rawPb, ctx) {
       date: inv.date,
       title: isExpense(inv) ? 'Biaya' : isDpInvoice(inv) ? 'Faktur uang muka' : 'Faktur pembelian',
       ref: inv.number,
+      party: pb.vendorsById[inv.vendorId]?.name,
       href: pembelianHash({ name: isExpense(inv) ? 'expense' : 'invoice', id: inv.id }),
       lines: pbInvoiceJournal(inv, pb, ctx),
     }));
@@ -159,8 +167,9 @@ function pembelianEntries(rawPb, ctx) {
   (pb.vouchers ?? []).forEach((v) => {
     const lines = voucherJournal(v, pb).map((l) => {
       const inv = l.debit && invByNumber[(l.memo ?? '').match(/^Pelunasan (\S+)$/)?.[1]];
-      const share = inv ? shareOf(inv) : 0;
-      return share ? { ...l, invest: l.debit * share } : l;
+      const {share, account} = inv ? shareOf(inv) : {share:0};
+      const sourceCode = account;
+      return { ...l, sourceCode, invest: l.debit * share };
     });
     if (!lines.length) return;
     list.push(entry({
@@ -168,6 +177,7 @@ function pembelianEntries(rawPb, ctx) {
       module: 'Pembelian',
       date: v.journalPostedAt || v.paidAt || v.date,
       title: 'Pembayaran vendor',
+      party: pb.vendorsById[v.vendorId]?.name,
       ref: v.number,
       href: pembelianHash({ name: 'voucher', id: v.id }),
       lines,
@@ -181,7 +191,8 @@ function pembelianEntries(rawPb, ctx) {
 // Faktur uang muka dan pelepasan retensi dianggap pembayaran pemasok biasa.
 const INVEST_CATS = ['Aktiva Tetap', 'Aktiva Lainnya'];
 function investShare(inv, pb, ctx) {
-  if (isDpInvoice(inv) || !inv.lines?.length) return 0;
+  if (isDpInvoice(inv) || !inv.lines?.length) return {share:0};
+  const sources = new Set();
   let all = 0;
   let aset = 0;
   for (const l of inv.lines) {
@@ -189,11 +200,16 @@ function investShare(inv, pb, ctx) {
     all += dpp;
     const receipt = l.receiptId ? pb.receiptsById?.[l.receiptId] : null;
     const rl = receipt?.lines.find((x) => x.itemId === l.itemId);
-    if (!rl) continue;
+    if (!rl) {
+      sources.add(l.account);
+      if (INVEST_CATS.includes(accountsByCode[l.account]?.category)) aset += dpp;
+      continue;
+    }
     const debit = receiptJournal({ ...receipt, lines: [rl] }, pb, ctx).filter((x) => x.debit > 0);
+    sources.add(debit[0]?.code ?? debit[0]?.account);
     if (debit.some((x) => INVEST_CATS.includes(accountsByCode[x.code ?? x.account]?.category))) aset += dpp;
   }
-  return all > 0 ? aset / all : 0;
+  return {share: all > 0 ? aset / all : 0, account: sources.size === 1 ? [...sources][0] : null};
 }
 
 // Mutasi stok. Penerimaan barang dan retur pembelian yang sudah dijurnal lewat dokumennya di
@@ -639,184 +655,9 @@ export function accountBalances(ledger, asOf) {
   return out;
 }
 
-// --- Arus Kas -----------------------------------------------------------------------------------
-// Laporan arus kas metode langsung (PSAK 2): setiap jurnal yang menyentuh akun Kas & Bank,
-// dikelompokkan menurut akun lawannya. Kas dan setara kas = semua akun Kas & Bank, termasuk
-// rekening yang bersaldo minus (cerukan yang bisa ditagih sewaktu-waktu adalah bagian dari kas,
-// PSAK 2 par. 8). Pindah dana antar rekening sendiri tidak dihitung sebagai arus kas.
-export const isCashAccount = (code) => accountsByCode[code]?.category === 'Kas & Bank';
 
-export const CF_SECTIONS = [
-  { key: 'operasi', label: 'Arus kas dari aktivitas operasi', result: 'Kas bersih dari aktivitas operasi' },
-  { key: 'investasi', label: 'Arus kas dari aktivitas investasi', result: 'Kas bersih dari aktivitas investasi' },
-  { key: 'pendanaan', label: 'Arus kas dari aktivitas pendanaan', result: 'Kas bersih dari aktivitas pendanaan' },
-];
-const CF_ITEMS = [
-  { key: 'pelanggan', section: 'operasi', label: 'Penerimaan dari pelanggan' },
-  { key: 'pemasok', section: 'operasi', label: 'Pembayaran kepada pemasok' },
-  { key: 'beban', section: 'operasi', label: 'Pembayaran beban operasional' },
-  { key: 'pajak', section: 'operasi', label: 'Pembayaran pajak' },
-  { key: 'lainOp', section: 'operasi', label: 'Penerimaan (pembayaran) lain-lain' },
-  { key: 'asetBeli', section: 'investasi', label: 'Perolehan aset tetap dan aset lainnya' },
-  { key: 'asetJual', section: 'investasi', label: 'Hasil pelepasan aset tetap dan aset lainnya' },
-  { key: 'modalMasuk', section: 'pendanaan', label: 'Setoran modal' },
-  { key: 'modalKeluar', section: 'pendanaan', label: 'Pengambilan modal (prive / dividen)' },
-  { key: 'pinjamMasuk', section: 'pendanaan', label: 'Penerimaan pinjaman jangka panjang' },
-  { key: 'pinjamKeluar', section: 'pendanaan', label: 'Pembayaran pinjaman jangka panjang' },
-];
-const CF_INVEST = ['Aktiva Tetap', 'Aktiva Lainnya', 'Depresiasi & Amortisasi'];
-const CF_FINANCE = ['Ekuitas', 'Kewajiban Jangka Panjang'];
-const isTaxCode = (c = '') => INCOME_TAX_CODES.includes(c) || c.startsWith('2-5') || /^1-1040[4-8]$/.test(c) || c.startsWith('8-2');
-
-// Pos arus kas untuk satu baris lawan kas. `amount` = efek ke kas (+ masuk, − keluar).
-function cfItem(code, amount, module) {
-  const c = code ?? '';
-  if (isTaxCode(c)) return 'pajak';
-  // Piutang di jurnal Pembelian adalah tagihan ke vendor (refund retur), bukan ke pelanggan.
-  if (module === 'Pembelian' && accountsByCode[c]?.category === 'Akun Piutang') return 'pemasok';
-  switch (accountsByCode[c]?.category) {
-    case 'Akun Piutang':
-    case 'Pendapatan':
-      return 'pelanggan';
-    case 'Akun Hutang':
-    case 'Persediaan':
-    case 'Harga Pokok Penjualan':
-      return 'pemasok';
-    case 'Beban':
-    case 'Aktiva Lancar Lainnya':
-      return 'beban';
-    // Uang muka & deposit pelanggan (2-2…, 2-3…) atau biaya yang masih harus dibayar (2-4…).
-    case 'Kewajiban Lancar Lainnya':
-      return c.startsWith('2-4') ? 'beban' : 'pelanggan';
-    case 'Aktiva Tetap':
-    case 'Aktiva Lainnya':
-    case 'Depresiasi & Amortisasi':
-      return amount < 0 ? 'asetBeli' : 'asetJual';
-    case 'Ekuitas':
-      return amount < 0 ? 'modalKeluar' : 'modalMasuk';
-    case 'Kewajiban Jangka Panjang':
-      return amount < 0 ? 'pinjamKeluar' : 'pinjamMasuk';
-    default:
-      return 'lainOp';
-  }
+export const isCashAccount = code => code !== '1-10099' && accountsByCode[code]?.category === 'Kas & Bank';
+export function cashFlow(ledger,from,to,settings = {}) {
+  return computeCashFlow(ledger,from,to,{accountsByCode,isCashAccount,PL_CATS,INCOME_TAX_CODES,settings});
 }
-
-// Rekonsiliasi metode tidak langsung: laba bersih disesuaikan dengan perubahan akun neraca
-// operasi sampai ketemu kas bersih operasi.
-const CF_ADJ = [
-  { cat: 'Akun Piutang', label: '(Kenaikan) penurunan piutang' },
-  { cat: 'Persediaan', label: '(Kenaikan) penurunan persediaan' },
-  { cat: 'Aktiva Lancar Lainnya', label: '(Kenaikan) penurunan aset lancar lainnya' },
-  { cat: 'Akun Hutang', label: 'Kenaikan (penurunan) utang usaha' },
-  { cat: 'Kewajiban Lancar Lainnya', label: 'Kenaikan (penurunan) liabilitas lancar lainnya' },
-  { cat: null, label: 'Perubahan akun lainnya' },
-];
-
-export function cashFlow(ledger, from, to) {
-  const items = Object.fromEntries(CF_ITEMS.map((i) => [i.key, { ...i, amount: 0, inflow: 0, outflow: 0, rows: [] }]));
-  const accts = new Map();
-  const acc = (code) => {
-    if (!accts.has(code)) accts.set(code, { code, name: accountsByCode[code]?.name ?? code, opening: 0, inflow: 0, outflow: 0 });
-    return accts.get(code);
-  };
-  const adj = Object.fromEntries(CF_ADJ.map((a) => [a.cat ?? '', 0]));
-  const nonCash = { penyusutan: 0, investasi: 0, pendanaan: 0, rows: [] };
-  const transfers = [];
-  const modules = {};
-  let opening = 0;
-  let laba = 0;
-  let count = 0;
-  let investPaid = 0;
-
-  for (const e of ledger) {
-    if (!e.date || e.date > to) continue;
-    const cash = e.lines.filter((l) => isCashAccount(l.code));
-    // Saldo awal di dalam periode tetap dihitung sebagai kas awal: uangnya sudah ada sebelum
-    // pembukuan dimulai, bukan kas yang masuk di periode ini.
-    if (e.date < from || e.opening) {
-      cash.forEach((l) => { const v = l.debit - l.credit; opening += v; acc(l.code).opening += v; });
-      continue;
-    }
-    const other = e.lines.filter((l) => !isCashAccount(l.code));
-
-    // Rekonsiliasi (semua jurnal periode): laba, perubahan akun operasi, transaksi non-kas.
-    for (const l of other) {
-      const cat = accountsByCode[l.code]?.category;
-      const v = l.credit - l.debit;
-      if (PL_CATS.includes(cat)) laba += v;
-      else if (CF_INVEST.includes(cat) || CF_FINANCE.includes(cat)) {
-        if (cash.length) continue;
-        if (cat === 'Depresiasi & Amortisasi') nonCash.penyusutan += v;
-        else if (CF_INVEST.includes(cat)) nonCash.investasi += v;
-        else nonCash.pendanaan += v;
-      } else adj[CF_ADJ.some((a) => a.cat === cat) ? cat : ''] += v;
-    }
-    if (!cash.length) {
-      const inv = other.filter((l) => [...CF_INVEST, ...CF_FINANCE].includes(accountsByCode[l.code]?.category) && accountsByCode[l.code]?.category !== 'Depresiasi & Amortisasi');
-      if (inv.length) nonCash.rows.push({ entry: e, lines: inv });
-      continue;
-    }
-
-    count += 1;
-    modules[e.module] = (modules[e.module] ?? 0) + 1;
-    cash.forEach((l) => { const a = acc(l.code); a.inflow += l.debit; a.outflow += l.credit; });
-    if (!other.length) { transfers.push(e); continue; }
-
-    // Baris pajak ikut pos baris operasi terbesar di jurnal yang sama (PPN bagian dari tagihan
-    // pelanggan / pemasok); jurnal yang isinya pajak saja masuk "Pembayaran pajak".
-    const lines = other.flatMap((l) => {
-      const v = l.credit - l.debit;
-      if (!l.invest) return [{ l, v, item: cfItem(l.code, v, e.module) }];
-      // Pelunasan faktur aset tetap: bagian asetnya investasi, sisanya pembayaran pemasok.
-      investPaid += l.invest;
-      return [{ l, v: -l.invest, item: 'asetBeli' }, { l, v: v + l.invest, item: cfItem(l.code, v, e.module) }];
-    });
-    const main = lines
-      .filter((x) => !isTaxCode(x.l.code) && CF_ITEMS.find((i) => i.key === x.item).section === 'operasi')
-      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
-    const perItem = {};
-    lines.forEach((x) => {
-      const key = isTaxCode(x.l.code) && main ? main.item : x.item;
-      perItem[key] = (perItem[key] ?? 0) + x.v;
-    });
-    Object.entries(perItem).forEach(([key, v]) => {
-      if (!Math.round(v)) return;
-      const it = items[key];
-      it.amount += v;
-      if (v > 0) it.inflow += v; else it.outflow -= v;
-      it.rows.push({ entry: e, amount: v });
-    });
-  }
-
-  const sections = CF_SECTIONS.map((s) => {
-    const list = CF_ITEMS.filter((i) => i.section === s.key).map((i) => items[i.key]);
-    return { ...s, items: list, total: list.reduce((n, i) => n + i.amount, 0) };
-  });
-  const t = Object.fromEntries(sections.map((s) => [s.key, s.total]));
-  const net = t.operasi + t.investasi + t.pendanaan;
-  const accounts = [...accts.values()]
-    .map((a) => ({ ...a, closing: a.opening + a.inflow - a.outflow }))
-    .sort((a, b) => a.code.localeCompare(b.code));
-  const adjustments = [
-    { key: 'penyusutan', label: 'Penyusutan dan amortisasi', amount: nonCash.penyusutan },
-    ...CF_ADJ.map((a) => ({ key: a.cat ?? 'lain', label: a.label, amount: adj[a.cat ?? ''] })),
-    { key: 'nonkasInv', label: 'Perolehan aset tanpa pembayaran tunai', amount: nonCash.investasi },
-    { key: 'utangAset', label: 'Pelunasan utang pembelian aset (masuk aktivitas investasi)', amount: investPaid },
-    { key: 'nonkasFin', label: 'Transaksi ekuitas / pinjaman tanpa kas (mis. saldo awal)', amount: nonCash.pendanaan },
-  ];
-  return {
-    from,
-    to,
-    sections,
-    opening,
-    net,
-    closing: opening + net,
-    accounts,
-    transfers,
-    nonCash: nonCash.rows,
-    indirect: { laba, adjustments, operasi: laba + adjustments.reduce((n, a) => n + a.amount, 0) },
-    count,
-    modules,
-    totals: { ...t, net, opening, closing: opening + net, inflow: CF_ITEMS.reduce((n, i) => n + items[i.key].inflow, 0), outflow: CF_ITEMS.reduce((n, i) => n + items[i.key].outflow, 0) },
-  };
-}
+export { CF_SECTIONS } from './cashFlow.js';

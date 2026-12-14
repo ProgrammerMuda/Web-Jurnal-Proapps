@@ -11,7 +11,7 @@
 // mendatar dengan lebar kolom dibagi rata; angka yang tetap tidak muat diperkecil hurufnya.
 // Warna mengikuti tema biru ProApps: primary-9 #053079, primary-8 #1B4399, primary-0/1.
 
-import { buildPdf, line, PAGE, rect, saveBlob, text, textWidth } from '@/lib/pdf.js';
+import { buildPdf, line, PAGE, rect, saveBlob, text, textWidth, wrap } from '@/lib/pdf.js';
 import { BOTTOM, LANDSCAPE, MARGIN, reportFooter, reportHead } from './reportPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
 import { reportHeadRows } from './reportXlsx.js';
@@ -47,7 +47,7 @@ const diffOf = (l) => round2((l.a ?? 0) - (l.b ?? 0));
 const ratioOf = (l) => (l.b ? diffOf(l) / Math.abs(l.b) : null);
 
 // ---------------- Excel ----------------
-export function exportStatementXlsx({ filename, title, company, period, headers, groups, compare, monthly, lines, footnote, xlsxWidths }) {
+export function exportStatementXlsx({ filename, title, company, period, headers, groups, compare, monthly, lines, footnote, xlsxWidths, extraSheets, sheetName }) {
   const ncol = headers.length;
   const last = String.fromCharCode(64 + ncol);
   const NUM = '#,##0.00;[Red](#,##0.00);"-"';
@@ -148,7 +148,8 @@ export function exportStatementXlsx({ filename, title, company, period, headers,
   });
 
   downloadXlsx(filename, {
-    sheet: title,
+    sheet: sheetName ?? title,
+    extraSheets,
     title: `${title} ${company}`,
     columns: (xlsxWidths ?? (monthly ? [12, 40, ...headers.slice(2).map(() => 16)] : [12, 46, 20, ...(compare ? [20, 20, 9] : [])])).map((width) => ({ width })),
     rows,
@@ -240,7 +241,7 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
   const numbers = (l, opt) => {
     if (l.vals) {
       l.vals.forEach((v, i) => {
-        const s = num(v);
+        const s = l.type === 'cash-detail' && v == null ? '' : num(v);
         // Kolom Total laporan per bulan ditebalkan.
         const bold = opt.bold || (monthly && headers[2 + i] === 'Total');
         c += text(s, right(2 + i), y, { ...opt, bold, size: fitSize(s, valSize(opt.size), 2 + i), align: 'right', color: opt.color ?? ((v ?? 0) < -0.005 ? '#b91c1c' : undefined) });
@@ -270,6 +271,16 @@ export function exportStatementPdf({ filename, title, company, period, headers, 
       c += text(l.label, MARGIN + 6, y, { size: 8.5, bold: true, color: `#${NAVY}` });
       numbers(l, { size: 8.5, bold: true, color: `#${NAVY}` });
       y -= ROW;
+    } else if (l.type === 'cash-detail') {
+      const detail = wrap(l.label, widths[0] + widths[1] - 22, 8);
+      const height = ROW + 11 * (detail.length - 1);
+      ensure(height);
+      numbers(l, { size: 8 });
+      detail.forEach((part, index) => {
+        c += text(part, MARGIN + 8, y - index * 11, { size: 8, color: index ? '#475569' : '#0f172a' });
+      });
+      y -= height;
+      c += line(MARGIN, MARGIN + W, y + 11, '#e2e8f0');
     } else if (l.type === 'account') {
       ensure(ROW);
       colLines(y - 6, ROW);

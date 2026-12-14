@@ -37,6 +37,7 @@ import KasBank from '@/pages/KasBank/KasBank.jsx';
 import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
 import ParameterPajak from '@/pages/Pengaturan/ParameterPajak.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
+import PemetaanArusKas from '@/pages/Pengaturan/PemetaanArusKas.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
 import PublicInvoice from '@/pages/Penjualan/PublicInvoice.jsx';
 
@@ -58,6 +59,7 @@ const pages = {
   'syarat-pembayaran': { section: 'Pengaturan', title: 'Syarat Pembayaran', Component: SyaratPembayaran },
   'parameter-pajak': { section: 'Transaksi & Dokumen', title: 'Parameter Pajak', Component: ParameterPajak },
   'pajak-biaya': { section: 'Pengaturan', title: 'Biaya Perolehan', Component: PajakBiaya },
+  'pemetaan-arus-kas': { section: 'Pengaturan', title: 'Pemetaan Arus Kas', Component: PemetaanArusKas },
   'akun-opname': { section: 'Pengaturan', title: 'Akun Selisih Opname', Component: AkunOpname },
 };
 

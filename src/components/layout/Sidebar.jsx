@@ -167,6 +167,7 @@ const groups = [
         icon: Calculator,
         children: [
           { label: 'Pemetaan Akun', icon: TreeStructure },
+          { key: 'pemetaan-arus-kas', label: 'Pemetaan Arus Kas', icon: Money },
           { key: 'pajak-biaya', label: 'Biaya Perolehan', icon: Calculator },
           { key: 'akun-opname', label: 'Akun Selisih Opname', icon: ListChecks },
         ],

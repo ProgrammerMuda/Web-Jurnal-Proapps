@@ -180,17 +180,20 @@ function zip(files) {
   });
 }
 
-export function buildXlsx({ sheet = 'Sheet1', title, ...rest }) {
+export function buildXlsx({ sheet = 'Sheet1', title, extraSheets = [], ...rest }) {
   const styles = styleBook();
-  const ws = sheetXml(rest, styles);
-  const name = xmlEsc(sheet.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+  const sheets = [{sheet,...rest},...extraSheets].map((spec,i)=>({
+    name: xmlEsc(spec.sheet.replace(/[\\/?*[\]:]/g,' ').slice(0,31)),
+    id:i+1,
+    data:sheetXml(spec,styles)
+  }));
   return zip([
     { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+${sheets.map(({id})=>`<Override PartName="/xl/worksheets/sheet${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>` },
@@ -206,14 +209,14 @@ export function buildXlsx({ sheet = 'Sheet1', title, ...rest }) {
 </cp:coreProperties>` },
     { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets>
+<sheets>${sheets.map(({id,name})=>`<sheet name="${name}" sheetId="${id}" r:id="rId${id}"/>`).join('')}</sheets>
 </workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+${sheets.map(({id})=>`<Relationship Id="rId${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${id}.xml"/>`).join('')}
+<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>` },
-    { name: 'xl/worksheets/sheet1.xml', data: ws },
+    ...sheets.map(({id,data})=>({name:`xl/worksheets/sheet${id}.xml`, data})),
     { name: 'xl/styles.xml', data: styles.xml() },
   ]);
 }

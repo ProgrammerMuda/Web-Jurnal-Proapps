@@ -193,13 +193,14 @@ export function usePeriodFilter(initial) {
 // `noCompare`: laporan tanpa pembanding (Neraca Saldo) hanya menampilkan isian periode.
 // Saat "Per bulan" / "Per tahun", isian periode dikunci ke rentangnya dan sisi kanan berisi
 // pilihan bulan atau tahun.
-export function PeriodCard({ preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, monthRaw, setMonthRaw, yearRaw, setYearRaw, months, noCompare = false }) {
+export function PeriodCard({ wideDates = false, preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, monthRaw, setMonthRaw, yearRaw, setYearRaw, months, noCompare = false }) {
   const colMode = noCompare ? null : COLUMN_MODES[cmpMode];
   const monthly = !!colMode;
   return (
     <Card withBorder radius="lg" padding="lg" bg="white" className="no-print">
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
         <RangeField
+          wideDates={wideDates}
           label="Periode"
           data={PRESETS.map((o) => ({ value: o.value, label: o.label }))}
           value={preset}
@@ -212,7 +213,7 @@ export function PeriodCard({ preset, setPreset, rawRange, setCustomRange, cmpMod
         {monthly && (cmpMode === 'yearly'
           ? <ColumnField value={cmpMode} onChange={setCmpMode} raw={yearRaw} setRaw={setYearRaw} columns={months} options={YEAR_OPTIONS} mode={colMode} span={Math.abs(Number(yearRaw[1]) - Number(yearRaw[0])) + 1} names={['Dari tahun', 'Sampai tahun']} />
           : <ColumnField value={cmpMode} onChange={setCmpMode} raw={monthRaw} setRaw={setMonthRaw} columns={months} options={MONTH_OPTIONS} mode={colMode} span={Math.abs(ymIndex(monthRaw[1]) - ymIndex(monthRaw[0])) + 1} names={['Dari bulan', 'Sampai bulan']} />)}
-        {!noCompare && !monthly && <RangeField
+        {!noCompare && !monthly && <RangeField wideDates={wideDates}
           label="Dibandingkan dengan"
           data={COMPARE}
           value={cmpMode}
@@ -275,7 +276,7 @@ function ColumnField({ value, onChange, raw, setRaw, columns, options, mode, spa
   );
 }
 
-function RangeField({ label, data, value, onChange, range, onRange, disabled: off, locked, note }) {
+function RangeField({ wideDates, label, data, value, onChange, range, onRange, disabled: off, locked, note }) {
   const disabled = off || locked;
   const bad = invalid(range);
   return (
@@ -285,7 +286,7 @@ function RangeField({ label, data, value, onChange, range, onRange, disabled: of
         <Select
           size="sm"
           radius="md"
-          style={{ flex: '1 1 190px', minWidth: 0 }}
+          style={{ flex: wideDates ? '1 1 145px' : '1 1 190px', minWidth: 0 }}
           aria-label={label}
           allowDeselect={false}
           disabled={locked}
@@ -293,7 +294,7 @@ function RangeField({ label, data, value, onChange, range, onRange, disabled: of
           onChange={(v) => v && onChange(v)}
           data={data}
         />
-        <Group gap={6} wrap="nowrap" style={{ flex: '1 1 260px', minWidth: 0 }}>
+        <Group gap={6} wrap="nowrap" style={{ flex: wideDates ? '1 1 300px' : '1 1 260px', minWidth: 0 }}>
           <DateField
             size="sm"
             radius="md"
