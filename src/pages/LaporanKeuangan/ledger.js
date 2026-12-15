@@ -270,6 +270,9 @@ function manualEntries(journals = []) {
       ref: j.number,
       href: null,
       manual: true,
+      equityAction: j.equityAction,
+      closing: j.closing,
+      memo: j.memo,
       ...(j.kind === 'saldo-awal' ? { opening: true } : {}),
       lines: j.lines,
     }));
@@ -332,10 +335,7 @@ export const BS_SECTIONS = [
 ];
 export const PL_CATS = ['Pendapatan', 'Harga Pokok Penjualan', 'Beban', 'Pendapatan Lainnya', 'Beban Lainnya'];
 export const LABA_DITAHAN = '3-10002';
-// Rekening Kas & Bank yang saldonya kredit (minus) adalah cerukan (overdraft): utang ke bank yang
-// harus dibayar sewaktu-waktu. PSAK 1 tidak membolehkan aset dan liabilitas saling hapus, jadi
-// di neraca rekening itu pindah ke Liabilitas Jangka Pendek dengan kategori ini. Saldo akunnya
-// sendiri tidak berubah; hanya penyajiannya.
+// Hanya rekening bank yang dapat berpindah ke pos cerukan.
 export const OVERDRAFT_CAT = 'Cerukan Bank';
 
 const groupOfCat = Object.fromEntries(
@@ -371,7 +371,7 @@ export function balanceSheet(ledger, asOf) {
   }
 
   const rows = [...sums.values()].map((r) => (
-    r.category === 'Kas & Bank' && cashAmount(r.debit - r.credit) < 0 ? { ...r, category: OVERDRAFT_CAT, overdraft: true } : r
+    accountsByCode[r.code]?.isBank && cashAmount(r.debit - r.credit) < 0 ? { ...r, category: OVERDRAFT_CAT, overdraft: true } : r
   ));
   const unmapped = rows.filter((r) => !groupOfCat[r.category]).map((r) => ({ ...r, balance: r.debit - r.credit }));
   const sections = BS_SECTIONS.map((s) => {
@@ -393,7 +393,7 @@ export function balanceSheet(ledger, asOf) {
   });
   const by = Object.fromEntries(sections.map((s) => [s.key, s]));
   const g = (s, k) => by[s].groups.find((x) => x.key === k).total;
-  const aset = by.aset.total + unmapped.reduce((n, r) => n + r.balance, 0);
+  const aset = by.aset.total;
   const liab = by.liabilitas.total;
   const ekuitas = by.ekuitas.total;
   return {
@@ -402,6 +402,7 @@ export function balanceSheet(ledger, asOf) {
     unmapped,
     labaBerjalan,
     labaLalu,
+    negativeCash: rows.filter((r) => r.category === 'Kas & Bank' && cashAmount(r.debit - r.credit) < 0),
     overdrafts: rows.filter((r) => r.overdraft).map((r) => ({ code: r.code, name: r.name, balance: r.credit - r.debit })),
     count,
     modules,
@@ -470,18 +471,38 @@ export const PL_SECTIONS = [
 // jadi tetap di beban.
 export const INCOME_TAX_CODES = PL_SECTIONS.find((s) => s.key === 'pajak').codes;
 
-// Laba rugi rentang [from, to]. Seluruh hitungan memakai profitBreakdown (kredit − debit per
-// akun), fungsi yang sama dengan rincian Laba Tahun Berjalan di Neraca. Dengan begitu laba bersih
-// 1 Jan s.d. X selalu sama dengan Laba Tahun Berjalan di Neraca per X.
-export function incomeStatement(ledger, from, to) {
-  const rows = profitBreakdown(ledger, from, to);
-  let count = 0;
+export function closingAccounts(lines) {
+  const target = (l) => l.code === LABA_DITAHAN || l.code === '3-10001';
+  return lines.some(target) && lines.some((l) => !target(l)) &&
+    lines.every((l) => target(l) || PL_CATS.includes(accountsByCode[l.code]?.category));
+}
+
+// Jurnal lama belum menyimpan jenis mutasi. Hanya terima judul penutup yang eksplisit.
+export function isProfitClosing(e) {
+  if (!closingAccounts(e.lines)) return false;
+  if (e.equityAction) return e.equityAction === 'closing';
+  if (e.closing != null) return e.closing === true;
+  const title = (e.memo || e.title || '').replace(/^Transaksi jurnal\s*·\s*/i, '').trim();
+  return /^(?:jurnal\s+)?(?:penutup(?:an)?|tutup buku|closing)\b/i.test(title) &&
+    !/\b(koreksi|pembetulan|penyesuaian|revisi|pembatalan)\b/i.test(title);
+}
+
+// Neraca tetap membaca pemindahan ke laba ditahan. Laba Rugi menampilkan hasil sebelum penutupan.
+export function incomeStatement(ledger, from, to, includeLine) {
+  const activity = [];
   const modules = {};
   for (const e of ledger) {
-    if (!e.date || e.date > to || (from && e.date < from)) continue;
-    count += 1;
-    modules[e.module] = (modules[e.module] ?? 0) + 1;
+    if (!e.date || e.date > to || (from && e.date < from) || isProfitClosing(e)) continue;
+    const lines = e.lines.filter(l =>
+      PL_CATS.includes(accountsByCode[l.code]?.category) && l.credit !== l.debit &&
+      (!includeLine || includeLine(e, l)));
+    if (!lines.length) continue;
+    activity.push({ ...e, lines });
+    const source = e.module || 'Jurnal Umum';
+    modules[source] = (modules[source] ?? 0) + 1;
   }
+  const count = activity.length;
+  const rows = profitBreakdown(activity, from, to);
   const sections = PL_SECTIONS.map((s) => {
     const sign = s.normal === 'credit' ? 1 : -1;
     const accounts = rows
@@ -494,13 +515,14 @@ export function incomeStatement(ledger, from, to) {
   const labaOperasional = labaKotor - t.beban;
   const labaSebelumPajak = labaOperasional + t.lainMasuk - t.lainKeluar;
   const labaBersih = labaSebelumPajak - t.pajak;
+  const totalBeban = t.hpp + t.beban + t.lainKeluar + t.pajak;
   return {
     from,
     to,
     sections,
     count,
     modules,
-    totals: { ...t, labaKotor, labaOperasional, labaSebelumPajak, labaBersih },
+    totals: { ...t, totalBeban, labaKotor, labaOperasional, labaSebelumPajak, labaBersih },
   };
 }
 

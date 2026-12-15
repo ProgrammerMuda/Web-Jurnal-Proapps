@@ -16,7 +16,7 @@ export const reports = [
     title: 'Neraca',
     subtitle: 'Balance Sheet',
     description:
-      'Menampilkan posisi keuangan perusahaan yang mencakup total aset, liabilitas, dan ekuitas modal pada titik waktu tertentu.',
+      'Lihat aset, liabilitas, dan ekuitas perusahaan pada tanggal laporan.',
     category: 'keuangan',
     icon: 'scales',
   },
@@ -25,16 +25,16 @@ export const reports = [
     title: 'Laba Rugi',
     subtitle: 'Income Statement / Profit & Loss',
     description:
-      'Ringkasan pendapatan usaha dikurangi seluruh beban operasional untuk menghitung laba atau rugi bersih bisnis dalam periode terpilih.',
+      'Lihat pendapatan, beban langsung, beban operasional, dan pajak hingga laba atau rugi bersih periode ini.',
     category: 'keuangan',
     icon: 'chart',
   },
   {
     key: 'perubahan-ekuitas',
-    title: 'Perubahan Ekuitas',
+    title: 'Laporan Perubahan Modal',
     subtitle: 'Statement of Changes in Equity',
     description:
-      'Menganalisis pergerakan modal pemilik, tambahan modal disetor, penarikan prive, serta akumulasi laba ditahan selama periode berjalan.',
+      'Telusuri perubahan ekuitas dari saldo awal, setoran modal, laba atau rugi, hingga pembagian dividen.',
     category: 'keuangan',
     icon: 'transfer',
   },
@@ -111,3 +111,25 @@ export const reports = [
     icon: 'budget',
   },
 ];
+
+const nonprofitCards = {
+  'laba-rugi': {
+    title: 'Laporan Penghasilan Komprehensif',
+    subtitle: 'Statement of Comprehensive Income',
+    description: 'Bandingkan pendapatan dan beban untuk melihat surplus atau defisit dana dengan dan tanpa pembatasan.',
+  },
+  neraca: {
+    title: 'Laporan Posisi Keuangan',
+    subtitle: 'Statement of Financial Position',
+    description: 'Lihat aset, liabilitas, serta aset neto dengan dan tanpa pembatasan pada tanggal laporan.',
+  },
+  'perubahan-ekuitas': {
+    title: 'Laporan Perubahan Aset Neto',
+    subtitle: 'Statement of Changes in Net Assets',
+    description: 'Telusuri perubahan aset neto dari surplus atau defisit, alokasi dana, dan pelepasan pembatasan.',
+  },
+};
+
+export const nonprofitReports = reports.map(report =>
+  nonprofitCards[report.key] ? { ...report, ...nonprofitCards[report.key], alias: report.title } : report
+);

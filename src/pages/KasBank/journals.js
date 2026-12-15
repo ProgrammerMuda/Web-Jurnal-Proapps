@@ -169,3 +169,36 @@ export const journalsSeed = [
     ],
   },
 ];
+
+// Contoh untuk periode bawaan prototipe. Nomor dan ID tetap meskipun urutan berubah.
+export const equityExamples = import.meta.env.DEV ? [
+  ['00', '31', 'Penerimaan IPL Oktober', '1-10003', '4-10001', 65000000],
+  ['01', '01', 'Saldo awal rekening operasional hasil migrasi', '1-10003', '3-10000', 12500000],
+  ['02', '01', 'Setoran modal pemegang saham A', '1-10003', '3-10003', 40000000, 'owner'],
+  ['03', '01', 'Penerimaan IPL November', '1-10003', '4-10001', 32500000],
+  ['04', '02', 'Reklasifikasi saldo awal ke laba ditahan', '3-10000', '3-10002', 12500000],
+  ['05', '02', 'Setoran modal pemegang saham B', '1-10003', '3-10003', 15000000, 'owner'],
+  ['06', '02', 'Pembentukan cadangan dari saldo laba', '3-10002', '3-10001', 5000000, 'allocation'],
+  ['07', '02', 'Koreksi saldo bank periode lalu', '1-10003', '3-10002', 1750000, 'equityCorrection'],
+  ['08', '03', 'Dividen tunai pemegang saham A', '3-10002', '1-10003', 3000000, 'owner'],
+  ['09', '03', 'Dividen tunai pemegang saham B', '3-10002', '1-10003', 2000000, 'owner'],
+  ['10', '03', 'Pelepasan cadangan untuk perawatan gedung', '3-10001', '3-10002', 2250000, 'release'],
+  ['11', '03', 'Jasa kebersihan gedung', '6-40001', '1-10003', 2250000],
+  ['12', '04', 'Tambahan cadangan dari saldo laba', '3-10002', '3-10001', 1250000, 'allocation'],
+  ['13', '04', 'Koreksi biaya bank periode lalu', '3-10002', '1-10003', 250000, 'equityCorrection'],
+].map(([id, day, memo, debit, credit, amount, equityAction]) => {
+  const month = id === '00' ? '10' : '11';
+  return {
+    id: `qa-ekuitas-2026-${month}-${id}`,
+    kind: credit === '3-10000' ? 'saldo-awal' : 'umum',
+    number: `EQ-QA/2026/${month}/00${id}`,
+    date: `2026-${month}-${day}`,
+    createdAt: `2026-${month}-${day}T10:${id}:00`,
+    memo: `Contoh QA Ekuitas · ${memo}`,
+    equityAction,
+    lines: [
+      { code: debit, debit: amount, credit: 0, memo },
+      { code: credit, debit: 0, credit: amount, memo },
+    ],
+  };
+}) : [];

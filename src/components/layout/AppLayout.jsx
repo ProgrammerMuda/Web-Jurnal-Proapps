@@ -10,8 +10,9 @@ import {
   Text,
   UnstyledButton,
 } from '@mantine/core';
-import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { Bell, CalendarBlank, CaretDown, Plus, Scales, SidebarSimple } from '@/components/Icon.jsx';
+import { useDisclosure, useLocalStorage, useMediaQuery } from '@mantine/hooks';
+import { Bell, Buildings, CalendarBlank, CaretDown, Plus, Scales, SidebarSimple } from '@/components/Icon.jsx';
+import { EntityContext } from '@/lib/entity.js';
 import Sidebar from './Sidebar.jsx';
 import { FOOTER_HEIGHT, HEADER_HEIGHT } from './constants.js';
 import { useData } from '@/lib/store.jsx';
@@ -23,12 +24,12 @@ import { roles } from '@/pages/Pembelian/data.js';
 function RoleSwitch() {
   const { pbRole, setPbRole } = useData();
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
       <Text fz="xs" c="slate.6" visibleFrom="sm">Lihat sebagai</Text>
       <Select
         size="xs"
         radius="md"
-        w={190}
+        w={{ base: '100%', sm: 190 }}
         allowDeselect={false}
         aria-label="Lihat sebagai"
         leftSection={<Scales size={14} />}
@@ -42,6 +43,11 @@ function RoleSwitch() {
 }
 
 export default function AppLayout({ title, section, activeKey, onNavigate, children }) {
+  const [entity, setEntity] = useLocalStorage({
+    key: 'proapps.reportEntity',
+    defaultValue: 'commercial',
+    getInitialValueInEffect: false,
+  });
   const [collapsed, { toggle }] = useDisclosure(false);
   // Di layar sempit sidebar jadi laci: tertutup secara bawaan, dibuka lewat tombol di header,
   // dan menutup sendiri setelah menu dipilih atau area di luarnya disentuh.
@@ -159,18 +165,40 @@ export default function AppLayout({ title, section, activeKey, onNavigate, child
         <Overlay hiddenFrom="sm" fixed zIndex={99} backgroundOpacity={0.3} onClick={mobile.close} />
       )}
 
-      <AppShell.Main>{children}</AppShell.Main>
+      <AppShell.Main>
+        <EntityContext.Provider value={entity}>{children}</EntityContext.Provider>
+      </AppShell.Main>
 
       <AppShell.Footer withBorder bg="white">
-        <Group h="100%" px="lg" justify="space-between" wrap="nowrap">
-          <Text fz="xs" c="slate.6">
+        <Group h="100%" px={{ base: 'xs', sm: 'lg' }} justify="space-between" wrap="nowrap">
+          <Text fz="xs" c="slate.6" visibleFrom="lg">
             © 2026{' '}
             <Text span fw={700} inherit>
               ProApps
             </Text>{' '}
             · Jurnal Accounting
           </Text>
-          <RoleSwitch />
+          <Group gap={{ base: 'xs', sm: 'lg' }} wrap="nowrap" justify="flex-end" flex={1} miw={0}>
+            <Group gap="xs" wrap="nowrap" miw={0}>
+              <Text fz="xs" c="slate.6" visibleFrom="sm">Jenis entitas</Text>
+              <Select
+                size="xs"
+                radius="md"
+                w={{ base: '100%', sm: 150 }}
+                allowDeselect={false}
+                aria-label="Jenis entitas"
+                leftSection={<Buildings size={14} />}
+                data={[
+                  { value: 'commercial', label: 'Komersial' },
+                  { value: 'nonprofit', label: 'Nirlaba' },
+                ]}
+                value={entity}
+                onChange={setEntity}
+                comboboxProps={{ position: 'top' }}
+              />
+            </Group>
+            <RoleSwitch />
+          </Group>
         </Group>
       </AppShell.Footer>
     </AppShell>

@@ -1,5 +1,5 @@
 // Bagan akun (COA) — disalin dari jurnal.proapps.id/general-journal pada 4 Nov 2026.
-// 194 akun (+1 tambahan prototype: 3-10003 Modal Disetor): induk (parent: null) dan sub-akun (parent: kode induk). Urutan mengikuti aslinya.
+// Termasuk akun tambahan prototipe 3-10003 Modal Disetor dan 7-10004 Pembulatan. Akun induk (parent: null) dan sub-akun (parent: kode induk). Urutan mengikuti aslinya.
 // normal: posisi saldo; locked: dikunci periode tutup buku; allUsers: false = akses terbatas.
 
 export const accountCategories = [
@@ -63,6 +63,7 @@ export const accounts = [
   },
   {
     code: '1-10003',
+    isBank: true,
     name: 'Bank Mandiri A/C …....',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -76,6 +77,7 @@ export const accounts = [
   },
   {
     code: '1-10004',
+    isBank: true,
     name: 'BCA A/C ….....',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -115,6 +117,7 @@ export const accounts = [
   },
   {
     code: '1-10133',
+    isBank: true,
     name: 'Bank OCBC',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -128,6 +131,7 @@ export const accounts = [
   },
   {
     code: '1-10134',
+    isBank: true,
     name: 'Bank BTN',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -141,6 +145,7 @@ export const accounts = [
   },
   {
     code: '1-10135',
+    isBank: true,
     name: 'Bank Uji QA',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -297,6 +302,7 @@ export const accounts = [
   },
   {
     code: '1-10131',
+    isBank: true,
     name: 'Bank Aceh Nanggoro',
     category: 'Kas & Bank',
     normal: 'debit',
@@ -320,6 +326,19 @@ export const accounts = [
     tax: null,
     balance: 0,
     parent: null,
+  },
+  {
+    code: '1-10201',
+    name: 'Cadangan Kerugian Piutang',
+    category: 'Akun Piutang',
+    normal: 'kredit',
+    locked: false,
+    allUsers: true,
+    bankCash: false,
+    contra: true,
+    tax: null,
+    balance: 0,
+    parent: '1-10200',
   },
   {
     code: '1-10206',
@@ -2488,6 +2507,19 @@ export const accounts = [
   {
     code: '7-10003',
     name: 'Pendapatan Lainnya',
+    category: 'Pendapatan Lainnya',
+    normal: 'kredit',
+    locked: false,
+    allUsers: true,
+    bankCash: false,
+    contra: false,
+    tax: null,
+    balance: 0,
+    parent: '7-10000',
+  },
+  {
+    code: '7-10004',
+    name: 'Pembulatan',
     category: 'Pendapatan Lainnya',
     normal: 'kredit',
     locked: false,

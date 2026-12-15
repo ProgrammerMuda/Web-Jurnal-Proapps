@@ -9,7 +9,7 @@ import { FormModal } from '@/components/common.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { ArrowsLeftRight, CalendarBlank, CheckCircle, HandCoins, Notebook, PaperPlaneTilt, Plus, Trash } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
-import { accountsByCode, accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
+import { accountsByCode, accountBalances, buildLedger, closingAccounts, LABA_DITAHAN } from '@/pages/LaporanKeuangan/ledger.js';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { nowIso, rupiah } from '@/pages/Penjualan/utils.js';
 import { accountSelectData, cashAccounts, JOURNAL_KIND, nextJournalNumber } from './journals.js';
@@ -51,15 +51,28 @@ export function JournalFormModal({ opened, onClose, defaultAccount = null }) {
   const debit = lines.reduce((n, l) => n + (Number(l.debit) || 0), 0);
   const credit = lines.reduce((n, l) => n + (Number(l.credit) || 0), 0);
   const used = lines.filter((l) => l.debit || l.credit);
+  const [action, setAction] = useState(null);
+  const reserve = used.find((l) => l.code === '3-10001');
+  const retained = used.find((l) => l.code === LABA_DITAHAN);
+  const options = closingAccounts(used)
+    ? [['closing', 'Penutupan laba rugi'], ['adjustment', 'Koreksi laba rugi']]
+    : reserve && retained && ((reserve.credit && retained.debit) || (reserve.debit && retained.credit))
+      ? reserve.credit
+        ? [['allocation', 'Alokasi baru dari operasional'], ['transfer', 'Pemindahan hasil sinking fund yang sudah ditutup']]
+        : [['release', 'Penggunaan cadangan'], ['reverse', 'Pembalikan pemindahan hasil sinking fund']]
+      : retained && !reserve && used.every((l) => l.code !== '3-10000')
+        ? [['owner', 'Setoran atau penarikan pemilik / dividen'], ['equityCorrection', 'Penyesuaian saldo laba']]
+        : [];
+  const equityAction = options.find(([value]) => value === action)?.[0];
   const problem = !date
     ? 'Isi tanggal transaksi.'
     : used.length < 2
       ? 'Isi minimal dua baris: satu debit dan satu kredit.'
       : used.some((l) => !l.code)
         ? 'Pilih akun di setiap baris yang berisi nilai.'
-        : Math.round(debit) !== Math.round(credit)
+        : Math.round(debit * 100) !== Math.round(credit * 100)
           ? `Debit dan kredit belum seimbang, selisih ${rupiah(Math.abs(debit - credit))}.`
-          : null;
+          : options.length && !equityAction ? 'Pilih jenis mutasi ekuitas.' : null;
 
   const submit = () => {
     setTried(true);
@@ -67,6 +80,7 @@ export function JournalFormModal({ opened, onClose, defaultAccount = null }) {
     const j = {
       id: newId(),
       kind: 'umum',
+      equityAction,
       number: nextJournalNumber(journals, 'umum', date),
       date,
       memo: memo.trim(),
@@ -153,6 +167,17 @@ export function JournalFormModal({ opened, onClose, defaultAccount = null }) {
           </Table.Tr>
         </Table.Tfoot>
       </Table>
+      {options.length > 0 && (
+        <Select
+          label="Jenis mutasi ekuitas"
+          placeholder="Pilih tujuan pencatatan"
+          withAsterisk
+          radius="md"
+          value={equityAction ?? null}
+          data={options.map(([value, label]) => ({ value, label }))}
+          onChange={setAction}
+        />
+      )}
       {tried && problem && <Text fz="sm" c="red.7">{problem}</Text>}
     </FormModal>
   );

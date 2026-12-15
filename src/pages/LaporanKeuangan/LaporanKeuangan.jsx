@@ -32,7 +32,8 @@ import {
   TrendUp,
 } from '@/components/Icon.jsx';
 import { TabBar } from '@/pages/Pembelian/components.jsx';
-import { categories, reports } from './data.js';
+import { useNonprofit } from '@/lib/entity.js';
+import { categories, reports, nonprofitReports } from './data.js';
 import ArusKas from './ArusKas.jsx';
 import BukuBesar from './BukuBesar.jsx';
 import JurnalUmum from './JurnalUmum.jsx';
@@ -157,6 +158,7 @@ export default function LaporanKeuangan({ onNavigate }) {
 }
 
 function ReportHub({ onOpen }) {
+  const catalog = useNonprofit() ? nonprofitReports : reports;
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
 
@@ -173,12 +175,12 @@ function ReportHub({ onOpen }) {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return reports.filter(
+    return catalog.filter(
       (r) =>
         (category === 'all' || r.category === category) &&
-        (!q || `${r.title} ${r.subtitle} ${r.description}`.toLowerCase().includes(q)),
+        (!q || `${r.title} ${r.subtitle} ${r.description} ${r.alias ?? ''}`.toLowerCase().includes(q)),
     );
-  }, [category, query]);
+  }, [category, query, catalog]);
 
   return (
     <Stack gap="lg" p="lg" maw={1440} mx="auto">

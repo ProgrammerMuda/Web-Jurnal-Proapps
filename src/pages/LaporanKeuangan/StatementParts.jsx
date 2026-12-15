@@ -74,20 +74,20 @@ export const num0 = (n) => {
 
 // Sel angka laporan per bulan: satu sel per kolom `vals` (bulan, lalu Total bila ada).
 // Kolom Total (`totalLast`) ditebalkan.
-export function MultiCells({ vals, fw = 500, totalLast = false, precise = false }) {
+export function MultiCells({ vals, fw = 500, totalLast = false, precise = false, format }) {
   return vals.map((v, i) => {
     const total = totalLast && i === vals.length - 1;
     return (
       <Table.Td key={i} style={cellNum} className={total ? 'bs-mtotal' : undefined}>
-        <Text span fz="sm" fw={total ? Math.max(fw, 600) : fw} c={Math.round((v ?? 0) * 100) < 0 ? 'red.8' : 'slate.9'}>{precise && !Number.isInteger(v) ? num(v) : num0(v)}</Text>
+        <Text span fz="sm" fw={total ? Math.max(fw, 600) : fw} c={Math.round((v ?? 0) * 100) < 0 ? 'red.8' : 'slate.9'}>{format ? format(v) : precise && !Number.isInteger(v) ? num(v) : num0(v)}</Text>
       </Table.Td>
     );
   });
 }
 
 // Sel angka satu baris: per bulan bila ada `vals`, selain itu nilai + pembanding.
-export function RowCells({ r, compare, fw, totalLast, precise }) {
-  return r.vals ? <MultiCells vals={r.vals} fw={fw} totalLast={totalLast} precise={precise} /> : <NumCells a={r.a} b={r.b} compare={compare} fw={fw} />;
+export function RowCells({ r, compare, fw, totalLast, precise, format }) {
+  return r.vals ? <MultiCells vals={r.vals} fw={fw} totalLast={totalLast} precise={precise} format={format} /> : <NumCells a={r.a} b={r.b} compare={compare} fw={fw} />;
 }
 
 // Kepala kolom angka: per bulan bila ada `months`, selain itu periode + pembanding.
@@ -124,7 +124,7 @@ export const withVals = (o, arr, multi) => (multi
 export const numColCount = ({ months, total, compare }) => (months ? months.length + (total ? 1 : 0) : compare ? 4 : 1);
 
 // Baris punya angka bukan nol di salah satu kolomnya (untuk "Sembunyikan saldo nol").
-export const anyNonZero = (r) => (r.vals ? r.vals.some((v) => Math.round(v ?? 0) !== 0) : Math.round(r.a ?? 0) !== 0 || Math.round(r.b ?? 0) !== 0);
+export const anyNonZero = (r) => (r.vals ?? [r.a, r.b]).some((v) => Math.round((v ?? 0) * 100) !== 0);
 
 // Label kelompok & total mulai dari tepi kiri (melintasi kolom kode). Di ponsel kolom kode
 // disembunyikan, jadi labelnya cukup satu kolom supaya angka tetap di kolomnya.
@@ -133,8 +133,8 @@ export function LeadCell({ phone, children }) {
 }
 
 // Angka singkat (Rp 36,8 jt) dengan aturan yang sama seperti angka penuh: minus ditulis dalam kurung.
-export const moneyShort = (n) => (Math.round(n) < 0 ? `(${rupiahShort(-n)})` : rupiahShort(n));
-const shortOrDash = (v) => (Math.round(v) === 0 ? '–' : moneyShort(v));
+export const moneyShort = (n) => (Math.abs(n) < 1 && Math.round(n * 100) !== 0 ? `Rp ${num(n)}` : Math.round(n) < 0 ? `(${rupiahShort(-n)})` : rupiahShort(n));
+const shortOrDash = (v) => (Math.round(v * 100) === 0 ? '–' : moneyShort(v));
 
 // Satu sel statistik: label, angka besar, kalimat perubahan, lalu rincian label-angka.
 export function Stat({ label, value, negative, tone, delta, parts }) {

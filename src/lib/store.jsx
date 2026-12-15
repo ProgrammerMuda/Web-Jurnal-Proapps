@@ -17,7 +17,7 @@ import {
 import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
 import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
 import { budgetsSeed } from '@/pages/Anggaran/seed.js';
-import { journalsSeed } from '@/pages/KasBank/journals.js';
+import { journalsSeed, equityExamples } from '@/pages/KasBank/journals.js';
 import {
   productCategoriesSeed,
   productUnitsSeed,
@@ -41,18 +41,20 @@ const DataContext = createContext(null);
 // Jurnal manual, transaksi Kas & Bank, dan saldo awal (lihat pages/KasBank/journals.js).
 // Jurnal contoh yang belum ada di data tersimpan ditambahkan; isian pengguna tidak ditimpa.
 const JURNAL_KEY = 'proapps.jurnal.v1';
+const localJournalSeed = [...journalsSeed, ...equityExamples];
+const exampleEntries = new Set(equityExamples);
 function loadJournals() {
   try {
     const raw = JSON.parse(localStorage.getItem(JURNAL_KEY));
     if (Array.isArray(raw)) {
       const saved = raw.filter((j) => j.id !== 'sa-bank-uji-qa-2026');
       const have = new Set(saved.map((j) => j.id));
-      return [...journalsSeed.filter((j) => !have.has(j.id)), ...saved];
+      return [...localJournalSeed.filter((j) => !have.has(j.id)), ...saved];
     }
   } catch {
     /* abaikan: pakai data contoh */
   }
-  return journalsSeed;
+  return localJournalSeed;
 }
 
 // Master Produk & Jasa ikut disimpan di localStorage seperti data Pembelian, supaya
@@ -230,7 +232,7 @@ export function DataProvider({ children }) {
   const [journals, setJournals] = useState(loadJournals);
   useEffect(() => {
     try {
-      localStorage.setItem(JURNAL_KEY, JSON.stringify(journals));
+      localStorage.setItem(JURNAL_KEY, JSON.stringify(journals.filter((j) => !exampleEntries.has(j))));
     } catch {
       /* penyimpanan penuh / diblokir: abaikan */
     }
@@ -368,7 +370,7 @@ export function DataProvider({ children }) {
       journals,
       setJournals,
       addJournal: (j) => setJournals((list) => [...list, j]),
-      resetJournals: () => setJournals(journalsSeed),
+      resetJournals: () => setJournals(localJournalSeed),
       resetBudgets: () => setBudgets(budgetsSeed),
       companySettings,
       setCompanySettings,
