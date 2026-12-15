@@ -331,7 +331,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
                 </>
               ) : <Text fz="sm" fw={600} c="slate.9">{vendor(p.vendorId)}</Text>}
             </Table.Td>
-            <Table.Td fz="sm">{p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
+            <Table.Td fz="sm">{p.kind === 'refund' ? 'Refund kredit pelanggan' : p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
             <Table.Td fz="sm" c={p.scheduledPayDate ? 'slate.9' : 'slate.5'} style={{ whiteSpace: 'nowrap' }}>{p.scheduledPayDate ? formatDate(p.scheduledPayDate) : 'Belum dicatat'}</Table.Td>
             <Table.Td>
               <Tooltip label={p.note} disabled={p.status !== 'ditolak' || !p.note} withArrow fz="xs"><span><StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} /></span></Tooltip>

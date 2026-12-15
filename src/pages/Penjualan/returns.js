@@ -5,6 +5,8 @@ import { computeTotals, lineAmount, statusOf, salesTaxRows, taxNet, taxRate } fr
 
 export const CREDIT_ACCOUNT = '2-30008';
 
+// Pilihan alasan lama. Alasan sekarang teks bebas; daftar ini hanya untuk membaca retur
+// lama yang masih menyimpan kodenya.
 export const RETURN_REASONS = [
   { value: 'salah_tagih', label: 'Salah tagih' },
   { value: 'batal_jasa', label: 'Jasa tidak jadi dilaksanakan' },
@@ -14,7 +16,7 @@ export const RETURN_REASONS = [
 ];
 export const reasonLabel = (v) => RETURN_REASONS.find((r) => r.value === v)?.label ?? v;
 
-// R1: refund tunai belum dibuka — penyelesaian baru potong tagihan dan kredit pelanggan.
+
 export const SETTLEMENTS = [
   {
     value: 'deduct',
@@ -24,26 +26,29 @@ export const SETTLEMENTS = [
   {
     value: 'credit',
     label: 'Kredit pelanggan',
-    hint: 'Masuk saldo kredit, bisa dipakai di faktur lain',
+    hint: 'Masuk saldo kredit, bisa dipakai untuk membayar faktur atau dikembalikan',
   },
 ];
 export const settlementLabel = (v) => SETTLEMENTS.find((s) => s.value === v)?.label ?? v;
 
 export const RETURN_STATUS = {
   draft: { label: 'DRAF', color: 'gray' },
+  pending: { label: 'MENUNGGU CHIEF FINANCE', color: 'orange' },
+  rejected: { label: 'DITOLAK', color: 'red' },
   issued: { label: 'TERBIT', color: 'blue' },
   completed: { label: 'SELESAI', color: 'green' },
   void: { label: 'DIBATALKAN', color: 'red' },
 };
 
 export function returnStatus(ret) {
+  if (ret.review === 'pending' || ret.review === 'rejected') return ret.review;
   if (ret.draft) return 'draft';
   if (ret.cancelledAt) return 'void';
   // Porsi yang memotong tagihan tuntas begitu terbit. Yang tersisa adalah kredit,
   // dan retur baru selesai ketika kredit itu habis dipakai.
   const kredit = creditPart(ret);
   if (kredit <= 0) return 'completed';
-  return (ret.creditUsed ?? 0) >= kredit ? 'completed' : 'issued';
+  return (ret.creditUsed ?? 0) + (ret.refunded ?? 0) >= kredit ? 'completed' : 'issued';
 }
 
 // B1: satu retur bisa terbagi dua — memotong sisa tagihan sampai habis, lalu
@@ -62,12 +67,13 @@ export function splitSettlement(total, settlement, balance) {
   return { deducted, credited: total - deducted };
 }
 
-export const canEditReturn = (r) => returnStatus(r) === 'draft';
+export const canEditReturn = (r) => ['draft', 'rejected'].includes(returnStatus(r));
 export const canDeleteReturn = (r) => returnStatus(r) === 'draft';
-export const canIssueReturn = (r) => returnStatus(r) === 'draft';
+export const canSubmitReturn = (r, role) => returnStatus(r) === 'draft' && role !== 'cfo';
+export const canReviewReturn = (r, role) => returnStatus(r) === 'pending' && role === 'cfo' && r.submittedRole !== role;
 // Hanya boleh dibatalkan selama kreditnya belum dipakai sama sekali.
 export const canVoidReturn = (r) =>
-  ['issued', 'completed'].includes(returnStatus(r)) && !(r.creditUsed > 0);
+  ['issued', 'completed'].includes(returnStatus(r)) && !(r.creditUsed || r.refundPending || r.refunded);
 
 // R2: faktur yang bisa diretur — sudah terbit, belum dibatalkan.
 export const canReturnInvoice = (sale) =>
@@ -133,7 +139,7 @@ export function newReturnFrom(sale, number) {
     // Retur tidak boleh mendahului fakturnya: faktur bertanggal maju ikut menggeser
     // tanggal bawaan retur, supaya formnya tidak terbuka dalam keadaan salah.
     date: sale.date > TODAY ? sale.date : TODAY,
-    reason: 'salah_tagih',
+    reason: '',
     note: '',
     // B2: selama faktur masih punya sisa tagihan, retur memotong tagihan itu dulu.
     // Kredit pelanggan hanya menjadi bawaan untuk faktur yang sudah lunas.
@@ -194,13 +200,21 @@ export function revertReturnFromSale(sale, ret) {
 // jadi data awalnya kosong supaya tidak ada retur yang menggantung tanpa riwayat.
 export const seedReturns = [];
 
-// Saldo kredit pelanggan yang belum terpakai.
+// PR menahan kredit sampai ditolak atau dibayarkan melalui PV.
+export function withRefunds(ret, prs) {
+  let refundPending = 0;
+  let refunded = 0;
+  for (const pr of prs) {
+    if (pr.kind !== 'refund' || pr.refundReturnId !== ret.id) continue;
+    if (pr.status === 'dibayar') refunded += pr.amount;
+    else if (['diajukan', 'disetujui', 'diproses'].includes(pr.status)) refundPending += pr.amount;
+  }
+  return { ...ret, refundPending, refunded };
+}
+
+export const availableCredit = (r) => returnStatus(r) === 'issued'
+  ? Math.max(0, creditPart(r) - (r.creditUsed ?? 0) - (r.refundPending ?? 0) - (r.refunded ?? 0))
+  : 0;
+
 export const customerCredit = (returns, customerId) =>
-  returns
-    .filter(
-      (r) =>
-        r.customerId === customerId &&
-        creditPart(r) > 0 &&
-        ['issued', 'completed'].includes(returnStatus(r)),
-    )
-    .reduce((n, r) => n + creditPart(r) - (r.creditUsed ?? 0), 0);
+  returns.reduce((n, r) => n + (r.customerId === customerId ? availableCredit(r) : 0), 0);

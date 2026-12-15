@@ -128,7 +128,7 @@ export function prPdfBlob(pr, { invoicesById = {}, vendorsById = {}, posById = {
   const documents = (pr.invoiceIds ?? []).map((id) => invoicesById[id]).filter(Boolean);
   const hasExpense = documents.some(expenseDocument);
   const hasInvoice = documents.some((document) => !expenseDocument(document));
-  const paymentType = pr.kind === 'dp' ? 'Uang muka' : hasExpense && hasInvoice ? 'Biaya dan faktur' : hasExpense ? 'Pembayaran biaya' : 'Pelunasan faktur';
+  const paymentType = pr.kind === 'refund' ? 'Refund kredit pelanggan' : pr.kind === 'dp' ? 'Uang muka' : hasExpense && hasInvoice ? 'Biaya dan faktur' : hasExpense ? 'Pembayaran biaya' : 'Pelunasan faktur';
   const orders = [...new Set(documents.map((document) => posById[document.poId]?.number).filter(Boolean))];
   const poLabel = orders.length === 1 ? orders[0] : orders.length > 1 ? 'Beberapa pesanan' : posById[pr.poId]?.number ?? 'Tanpa pesanan';
   const pages = [];

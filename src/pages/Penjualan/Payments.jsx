@@ -304,7 +304,7 @@ export default function Payments() {
       ),
     );
     if (voidTarget.fromCredit) {
-      setSalesReturns((list) => releaseCredit(list, voidSale.customerId, voidTarget.amount, at));
+      setSalesReturns((list) => releaseCredit(list, voidSale.customerId, voidTarget.amount, at, voidTarget.creditAllocations));
     }
     setVoiding(null);
     notifications.show({

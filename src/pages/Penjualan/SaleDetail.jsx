@@ -10,13 +10,9 @@ import {
   Grid,
   Group,
   Menu,
-  Progress,
-  SimpleGrid,
   Stack,
   Table,
   Text,
-  ThemeIcon,
-  Title,
 } from '@mantine/core';
 import {
   ArrowCounterClockwise,
@@ -40,11 +36,21 @@ import {
   Tag,
   Trash,
   Warning,
-  User,
 } from '@/components/Icon.jsx';
-import { BackLink, CopyIcon, Field, PageIntro, StatusBadge } from './components.jsx';
+import { BackLink, CopyIcon, Field, StatusBadge } from './components.jsx';
+import { Section } from '../Pembelian/components.jsx';
+import {
+  SalesIdentity,
+  SalesInfo,
+  SalesItems,
+  SalesSummary,
+  SideCard,
+  PriceBreakdown,
+  SummaryRow,
+} from './DetailLayout.jsx';
 import { downloadInvoice } from './invoicePdf.js';
 import { formatHash } from './routes.js';
+import { useData } from '@/lib/store.jsx';
 import { depositAccounts, paymentTerms, products } from './data.js';
 import { canReturnInvoice } from './returns.js';
 import { downloadFile } from '@/lib/fileStore.js';
@@ -72,38 +78,11 @@ import {
   waiverPending,
 } from './utils.js';
 
-function SideCard({ icon: Icon, title, children }) {
-  return (
-    <Card withBorder radius="lg" padding="md" bg="white">
-      <Group gap="sm" mb="md">
-        <ThemeIcon variant="light" bg="slate.0" c="slate.7" size={32} radius="md">
-          <Icon size={16} />
-        </ThemeIcon>
-        <Text fw={600} fz="sm" c="slate.9">
-          {title}
-        </Text>
-      </Group>
-      {children}
-    </Card>
-  );
-}
-
-function SummaryRow({ label, value, strong, color }) {
-  return (
-    <Group justify="space-between" py={4}>
-      <Text fz={strong ? 'sm' : 'xs'} fw={strong ? 700 : 400} c={strong ? 'primary.9' : 'slate.7'}>
-        {label}
-      </Text>
-      <Text fz={strong ? 'md' : 'xs'} fw={700} c={color ?? (strong ? 'primary.9' : 'slate.9')}>
-        {value}
-      </Text>
-    </Group>
-  );
-}
-
 // Satu penerimaan pembayaran, lengkap dengan bukti transfer yang diunggah.
 function PaymentRow({ payment, onVoid }) {
-  const account = depositAccounts.find((a) => a.value === payment.account)?.label ?? payment.account;
+  const { salesReturns } = useData();
+  const account =
+    depositAccounts.find((a) => a.value === payment.account)?.label ?? payment.account;
   const proofs = payment.proofs ?? [];
   const batal = !!payment.cancelledAt;
   return (
@@ -126,9 +105,26 @@ function PaymentRow({ payment, onVoid }) {
               </Badge>
             )}
           </Group>
-          <Text fz={11} c="slate.6">
-            Disetor ke {account}
-          </Text>
+          {payment.fromCredit ? (
+            payment.creditAllocations?.map(({ returnId, amount }) => {
+              const ret = salesReturns.find((r) => r.id === returnId);
+              return (
+                ret && (
+                  <Text key={returnId} fz="xs" c="slate.7">
+                    Sumber kredit ·{' '}
+                    <Anchor fz="xs" fw={600} href={formatHash({ name: 'return', id: returnId })}>
+                      {ret.number}
+                    </Anchor>
+                    {payment.creditAllocations.length > 1 && ' · ' + rupiah(amount)}
+                  </Text>
+                )
+              );
+            })
+          ) : (
+            <Text fz={11} c="slate.6">
+              Disetor ke {account}
+            </Text>
+          )}
           {payment.memo && (
             <Text fz={11} c="slate.6">
               {payment.memo}
@@ -202,8 +198,6 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
   const customer = useCustomer(sale.customerId);
   const term = paymentTerms.find((p) => p.value === sale.term)?.label ?? '—';
   const sent = lastSend(sale);
-  // B7: dasar progres adalah tagihan setelah retur, bukan nilai faktur mula-mula.
-  const paidPct = t.billed > 0 ? Math.min(100, Math.round((t.paid / t.billed) * 100)) : 100;
   // B3: pembayaran batal tetap tampil di riwayat, tapi tidak ikut dihitung.
   const berlaku = activePayments(sale);
   const dibatalkan = (sale.payments ?? []).length - berlaku.length;
@@ -214,50 +208,23 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
   const policy = actions.lateFeePolicy(sale);
   const fee = actions.lateFeeOf(sale);
   const feeInvoices = feeFor ? [] : actions.lateFeeInvoices(sale);
-  const showFeeCard = !feeFor && !sale.draft && !sale.cancelledAt && (fee.amount > 0 || fee.inGrace || feeInvoices.length > 0);
+  const showFeeCard =
+    !feeFor &&
+    !sale.draft &&
+    !sale.cancelledAt &&
+    (fee.amount > 0 || fee.inGrace || feeInvoices.length > 0);
   const waived = sale.waiver?.status === 'disetujui';
-  const returnsDeducted = docReturns
-    .filter((r) => r.settlement === 'deduct')
-    .reduce((n, r) => n + r.amount, 0);
+  const returnsDeducted = t.returned;
 
   return (
-    <Stack gap="lg" p="lg" maw={1440} mx="auto">
-      <BackLink label="Daftar faktur" onClick={onBack} />
-
-      <PageIntro
-        icon={Invoice}
-        title="Detail penjualan"
-        description="Rincian faktur, pembayaran, dan dokumen penjualan."
-      />
-
-      {/* Ringkasan faktur */}
+    <Stack gap="lg" p="lg" maw={1440} mx="auto" className="pb-form">
+      <BackLink label="Kembali ke daftar faktur penjualan" onClick={onBack} />
       <Card withBorder radius="lg" padding="lg" bg="white">
-        <Group justify="space-between" align="flex-start" gap="md">
-          <Box>
-            <Text fz={11} fw={600} c="slate.7" tt="uppercase" style={{ letterSpacing: 0.5 }}>
-              Nomor Faktur
-            </Text>
-            <Group gap={6} wrap="nowrap">
-              <Title
-                order={2}
-                fz={{ base: 22, md: 26 }}
-                c="slate.9"
-                style={{ wordBreak: 'break-all' }}
-              >
-                {sale.number}
-              </Title>
-              <CopyIcon value={sale.number} size={16} />
-            </Group>
-            <Box my={6}>
-              <StatusBadge status={badge} />
-            </Box>
-            <Text fz="xs" c="slate.7">
-              {customer?.name}
-            </Text>
-          </Box>
-          {/* Satu tombol utama sesuai keadaan faktur, satu tombol unduh, sisanya di menu.
-              Sebelumnya sampai lima tombol berjajar dan tidak ada yang menonjol. */}
-          <Group gap="xs" wrap="nowrap">
+        <Group justify="space-between" align="center" gap="md">
+          <SalesIdentity doc={sale} type="invoice" icon={Invoice} label="Faktur Penjualan">
+            <StatusBadge status={badge} size="sm" />
+          </SalesIdentity>
+          <Group gap="xs">
             <Button
               variant="default"
               radius="md"
@@ -380,40 +347,35 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
           </Group>
         </Group>
 
-        <Divider my="md" color="gray.3" />
-
-        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
-          <Box py="sm">
-            <Field label="Tanggal transaksi">{formatDate(sale.date)}</Field>
-          </Box>
-          <Box py="sm">
-            <Field label="Jatuh tempo">{formatDate(sale.dueDate)}</Field>
-          </Box>
-          <Box py="sm">
-            <Field label="Total faktur">{rupiah(t.total)}</Field>
-          </Box>
-          <Box p="sm" bg="slate.0" style={{ borderRadius: 'var(--mantine-radius-md)' }}>
-            <Text fz={11} fw={600} c="primary.9">
-              Sisa tagihan
-            </Text>
-            <Text fz="lg" fw={700} c="primary.9">
-              {rupiah(t.balance)}
-            </Text>
-          </Box>
-        </SimpleGrid>
-
         {waiverPending(sale) && (
-          <Alert variant="light" color="orange" radius="md" icon={<HandCoins size={16} />} mt="md" title="Penghapusan denda menunggu persetujuan">
+          <Alert
+            variant="light"
+            color="orange"
+            radius="md"
+            icon={<HandCoins size={16} />}
+            mt="md"
+            title="Penghapusan denda menunggu persetujuan"
+          >
             <Text fz="xs">
-              Diajukan {sale.waiver.by} pada {formatDateTime(sale.waiver.at)} — {sale.waiver.reason}. Selama menunggu,
-              faktur denda ini tetap menagih.
+              Diajukan {sale.waiver.by} pada {formatDateTime(sale.waiver.at)} — {sale.waiver.reason}
+              . Selama menunggu, faktur denda ini tetap menagih.
             </Text>
             {actions.canDecideWaiver(sale) && (
               <Group gap="xs" mt="sm">
-                <Button size="xs" radius="md" leftSection={<Check size={14} />} onClick={() => actions.approveWaiver(sale)}>
+                <Button
+                  size="xs"
+                  radius="md"
+                  leftSection={<Check size={14} />}
+                  onClick={() => actions.approveWaiver(sale)}
+                >
                   Setujui penghapusan
                 </Button>
-                <Button size="xs" radius="md" variant="default" onClick={() => actions.rejectWaiver(sale)}>
+                <Button
+                  size="xs"
+                  radius="md"
+                  variant="default"
+                  onClick={() => actions.rejectWaiver(sale)}
+                >
                   Tolak
                 </Button>
               </Group>
@@ -423,16 +385,25 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
         {sale.waiver?.status === 'ditolak' && !sale.cancelledAt && (
           <Alert variant="light" color="slate" radius="md" icon={<HandCoins size={16} />} mt="md">
             <Text fz="xs">
-              Penghapusan denda ditolak {sale.waiver.decidedBy} pada {formatDateTime(sale.waiver.decidedAt)}
+              Penghapusan denda ditolak {sale.waiver.decidedBy} pada{' '}
+              {formatDateTime(sale.waiver.decidedAt)}
               {sale.waiver.note ? ` — ${sale.waiver.note}` : ''}. Denda tetap ditagih.
             </Text>
           </Alert>
         )}
         {status === 'cancelled' && waived && (
-          <Alert variant="light" color="green" radius="md" icon={<HandCoins size={16} />} mt="md" title="Denda dihapuskan">
+          <Alert
+            variant="light"
+            color="green"
+            radius="md"
+            icon={<HandCoins size={16} />}
+            mt="md"
+            title="Denda dihapuskan"
+          >
             <Text fz="xs">
-              Disetujui {sale.waiver.decidedBy} pada {formatDateTime(sale.waiver.decidedAt)}. Alasan: {sale.waiver.reason}.
-              Jurnalnya dibalik dan periode dendanya dianggap selesai, jadi tidak ditagih ulang.
+              Disetujui {sale.waiver.decidedBy} pada {formatDateTime(sale.waiver.decidedAt)}.
+              Alasan: {sale.waiver.reason}. Jurnalnya dibalik dan periode dendanya dianggap selesai,
+              jadi tidak ditagih ulang.
             </Text>
           </Alert>
         )}
@@ -445,146 +416,97 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
             </Text>
           </Alert>
         )}
-
-        {/* Progres pembayaran: menggantikan baris "Sudah dibayar" yang dulu diulang
-            di kaki tabel, dan sekaligus menunjukkan seberapa jauh tagihan tertutup. */}
-        {!['draft', 'cancelled'].includes(status) && (
-          <Box mt="md">
-            <Group justify="space-between" gap="sm" mb={6}>
-              <Text fz={11} fw={600} c="slate.7">
-                Progres pembayaran
-              </Text>
-              <Text fz={11} c="slate.6">
-                {paidPct}% terbayar
-              </Text>
-            </Group>
-            <Progress value={paidPct} size="sm" radius="xl" color={paidPct >= 100 ? 'green' : 'primary.9'} />
-            <Text fz={11} c="slate.6" mt={6}>
-              {rupiah(t.paid)} diterima dari {rupiah(t.billed)}
-              {t.returned > 0 && ` (setelah retur ${rupiah(t.returned)})`}
-            </Text>
-          </Box>
-        )}
       </Card>
-
-      <Grid gutter="md" align="flex-start">
-        {/* Barang dan jasa */}
-        <Grid.Col span={{ base: 12, lg: 8 }}>
-          <Card withBorder radius="lg" padding="lg" bg="white">
-            <Group gap="sm" mb="md" wrap="nowrap">
-              <ThemeIcon variant="light" bg="slate.0" c="slate.7" size={32} radius="md">
-                <Invoice size={16} />
-              </ThemeIcon>
-              <Box>
-                <Text fw={700} fz="sm" c="slate.9">
-                  Barang dan jasa
-                </Text>
-                <Text fz={11} c="slate.6">
-                  {sale.items.length} baris ditagihkan
-                </Text>
-              </Box>
-            </Group>
-
-            {/* Kolom dan bingkainya disamakan dengan tabel baris di form faktur,
-                supaya rincian terbaca sebagai tabel yang sama dalam keadaan terkunci. */}
-            <Box
-              className="table-frame"
-              style={{
-                border: '1px solid var(--mantine-color-gray-3)',
-                borderRadius: 'var(--mantine-radius-md)',
-                overflow: 'auto',
-              }}
+      <Grid gutter="lg" align="flex-start">
+        <Grid.Col span={{ base: 12, lg: 8.5 }}>
+          <Stack gap="lg">
+            <SalesInfo
+              title="Informasi faktur"
+              description="Pelanggan, penagihan, dan jatuh tempo"
+              cells={[
+                ['Pelanggan', customer?.name],
+                ['Email penagihan', customer?.email],
+                ['Termin pembayaran', term],
+                ['Jatuh tempo', formatDate(sale.dueDate)],
+                ['Alamat penagihan', sale.billingAddress],
+              ]}
+            />
+            <SalesItems
+              icon={Invoice}
+              title="Item difaktur"
+              description="Jumlah dan harga yang ditagihkan kepada pelanggan"
+              count={sale.items.length}
             >
-              <Table
-                verticalSpacing="sm"
-                horizontalSpacing="md"
-                miw={620}
-                styles={{
-                  th: {
-                    fontSize: 'var(--mantine-font-size-xs)',
-                    color: 'var(--mantine-color-slate-7)',
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                  },
-                }}
+              {sale.items.map((line, i) => (
+                <Table.Tr key={i}>
+                  <Table.Td fz="xs" c="slate.6">
+                    {i + 1}
+                  </Table.Td>
+                  <Table.Td>
+                    <Text fz="sm" fw={600} c="slate.9">
+                      {productName(line)}
+                    </Text>
+                    {line.description && line.description !== productName(line) && (
+                      <Text fz={11} c="slate.6">
+                        {line.description}
+                      </Text>
+                    )}
+                    {line.returnedQty > 0 && (
+                      <Text fz={11} c="orange.8" fw={600}>
+                        {line.returnedQty} diretur
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm">
+                    {line.qty}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm" style={{ whiteSpace: 'nowrap' }}>
+                    {rupiah(line.price)}
+                  </Table.Td>
+                  <Table.Td fz="xs" c={line.tax ? 'slate.8' : 'slate.5'}>
+                    {taxLabel(line.tax) ?? 'Tanpa pajak'}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>
+                    {rupiah(lineAmount(line))}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </SalesItems>
+            {sale.payments.length > 0 && (
+              <Section
+                divided
+                icon={HandCoins}
+                title="Riwayat pembayaran"
+                description={
+                  berlaku.length +
+                  ' pembayaran · ' +
+                  rupiah(t.paid) +
+                  (dibatalkan ? ' · ' + dibatalkan + ' dibatalkan' : '')
+                }
               >
-                <Table.Thead bg="slate.0">
-                  <Table.Tr>
-                    <Table.Th w={40}>No</Table.Th>
-                    <Table.Th>Produk / jasa</Table.Th>
-                    <Table.Th w={80} ta="right">
-                      Qty
-                    </Table.Th>
-                    <Table.Th w={140} ta="right">
-                      Harga satuan
-                    </Table.Th>
-                    <Table.Th w={110}>Pajak</Table.Th>
-                    <Table.Th w={150} ta="right">
-                      Total
-                    </Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {sale.items.map((line, i) => (
-                    <Table.Tr key={i}>
-                      <Table.Td fz="xs" c="slate.6">
-                        {i + 1}
-                      </Table.Td>
-                      <Table.Td>
-                        <Text fz="sm" fw={600} c="slate.9">
-                          {productName(line)}
-                        </Text>
-                        {line.description && line.description !== productName(line) && (
-                          <Text fz={11} c="slate.6">
-                            {line.description}
-                          </Text>
-                        )}
-                        {line.returnedQty > 0 && (
-                          <Text fz={11} c="orange.8" fw={600}>
-                            {line.returnedQty} diretur
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm">
-                        {line.qty}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm" style={{ whiteSpace: 'nowrap' }}>
-                        {rupiah(line.price)}
-                      </Table.Td>
-                      <Table.Td fz="xs" c={line.tax ? 'slate.8' : 'slate.5'}>
-                        {taxLabel(line.tax) ?? 'Tanpa pajak'}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>
-                        {rupiah(lineAmount(line))}
-                      </Table.Td>
-                    </Table.Tr>
+                <Stack gap="xs">
+                  {sale.payments.map((p, i) => (
+                    <PaymentRow
+                      key={i}
+                      payment={p}
+                      onVoid={actions?.voidPayment && (() => actions.voidPayment(sale, i))}
+                    />
                   ))}
-                </Table.Tbody>
-              </Table>
-            </Box>
-
-            {/* Berhenti di Total faktur. Sudah dibayar dan sisa tagihan sudah ada di
-                kartu atas, jadi tidak diulang lagi di sini. */}
-            <Box
-              ml="auto"
-              mt="md"
-              p="md"
-              bg="slate.0"
-              w={{ base: '100%', sm: 340 }}
-              style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                </Stack>
+              </Section>
+            )}
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 3.5 }}>
+          <Stack gap="lg">
+            <SalesSummary
+              title="Ringkasan tagihan"
+              description="Nilai faktur dan sisa piutang"
+              label="Sisa tagihan"
+              tone={status === 'cancelled' ? 'slate' : t.balance ? 'primary' : 'green'}
+              value={status === 'cancelled' ? 'Dibatalkan' : rupiah(t.balance)}
             >
-              <SummaryRow label="Subtotal" value={rupiah(t.subtotal)} />
-              {t.discount > 0 && (
-                <SummaryRow label="Diskon" value={`-${rupiah(t.discount)}`} color="red.7" />
-              )}
-              {t.taxRows.map(tax => <SummaryRow key={tax.label} label={tax.label} value={(tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount)} />)}
-              {t.withholding > 0 && (
-                <SummaryRow
-                  label="Potongan (PPh)"
-                  value={`-${rupiah(t.withholding)}`}
-                  color="red.7"
-                />
-              )}
+              <PriceBreakdown totals={t} />
               <Divider my={8} color="gray.3" />
               <SummaryRow strong label="Total faktur" value={rupiah(t.total)} />
               {/* Retur yang memotong tagihan mengurangi sisa, bukan total fakturnya:
@@ -603,82 +525,70 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
                   />
                 </>
               )}
-            </Box>
-          </Card>
-
-          {sale.payments.length > 0 && (
-            <Card withBorder radius="lg" padding="lg" bg="white" mt="md">
-              <Group gap="sm" mb="md" wrap="nowrap">
-                <ThemeIcon variant="light" bg="slate.0" c="slate.7" size={32} radius="md">
-                  <HandCoins size={16} />
-                </ThemeIcon>
-                <Box>
-                  <Text fw={700} fz="sm" c="slate.9">
-                    Riwayat pembayaran
-                  </Text>
-                  <Text fz={11} c="slate.6">
-                    {berlaku.length} penerimaan · {rupiah(t.paid)} diterima
-                    {dibatalkan > 0 ? ` · ${dibatalkan} dibatalkan` : ''}
-                  </Text>
-                </Box>
-              </Group>
-              <Stack gap="xs">
-                {sale.payments.map((p, i) => (
-                  <PaymentRow
-                    key={i}
-                    payment={p}
-                    onVoid={actions?.voidPayment && (() => actions.voidPayment(sale, i))}
-                  />
-                ))}
-              </Stack>
-            </Card>
-          )}
-        </Grid.Col>
-
-        {/* Sisi kanan */}
-        <Grid.Col span={{ base: 12, lg: 4 }}>
-          <Stack gap="md">
-            <SideCard icon={User} title="Pelanggan dan penagihan">
-              <Stack gap="sm">
-                <Field label="Pelanggan">{customer?.name}</Field>
-                <Field label="Email penagihan">{customer?.email || '—'}</Field>
-                <Field label="Alamat penagihan">{sale.billingAddress || '—'}</Field>
-                <Field label="Termin pembayaran">{term}</Field>
-              </Stack>
-            </SideCard>
+              {!['draft', 'cancelled'].includes(status) && (
+                <SummaryRow label="Sudah dibayar" value={rupiah(t.paid)} color="green.8" />
+              )}
+            </SalesSummary>
 
             {showFeeCard && (
               <SideCard icon={Warning} title="Denda keterlambatan">
                 <Stack gap="sm">
                   <Field label="Aturan">
                     {lateFeePolicyLabel(policy)}
-                    {policy && <Text span fz={11} c="slate.6">{policy.custom ? ' · sesuai kontrak' : ' · aturan bawaan'}</Text>}
+                    {policy && (
+                      <Text span fz={11} c="slate.6">
+                        {policy.custom ? ' · sesuai kontrak' : ' · aturan bawaan'}
+                      </Text>
+                    )}
                   </Field>
                   {fee.inGrace && (
-                    <Text fz="xs" c="slate.7">Masih dalam masa tenggang sampai {formatDate(fee.graceEnds)}. Kalau lunas sebelum itu, tidak ada denda.</Text>
+                    <Text fz="xs" c="slate.7">
+                      Masih dalam masa tenggang sampai {formatDate(fee.graceEnds)}. Kalau lunas
+                      sebelum itu, tidak ada denda.
+                    </Text>
                   )}
                   {fee.amount > 0 && (
                     <Box p="sm" bg="orange.0" style={{ borderRadius: 'var(--mantine-radius-md)' }}>
-                      <Text fz={11} fw={600} c="orange.9">Belum ditagih</Text>
-                      <Text fz="lg" fw={700} c="orange.9">{rupiah(fee.amount)}</Text>
+                      <Text fz={11} fw={600} c="orange.9">
+                        Belum ditagih
+                      </Text>
+                      <Text fz="lg" fw={700} c="orange.9">
+                        {rupiah(fee.amount)}
+                      </Text>
                       <Text fz={11} c="slate.7">
                         {fee.days} hari · {formatDate(fee.from)} – {formatDate(fee.until)}
-                        {fee.segments.length > 1 ? ` · ${fee.segments.length} porsi sisa tagihan` : ''}
+                        {fee.segments.length > 1
+                          ? ` · ${fee.segments.length} porsi sisa tagihan`
+                          : ''}
                       </Text>
-                      <Button size="xs" radius="md" mt="xs" leftSection={<Warning size={14} />} onClick={() => actions.lateFee(sale)}>
+                      <Button
+                        size="xs"
+                        radius="md"
+                        mt="xs"
+                        leftSection={<Warning size={14} />}
+                        onClick={() => actions.lateFee(sale)}
+                      >
                         Buat faktur denda
                       </Button>
                     </Box>
                   )}
                   {feeInvoices.length > 0 && (
                     <Stack gap={4}>
-                      <Text fz={11} fw={600} c="slate.6">Sudah ditagih</Text>
+                      <Text fz={11} fw={600} c="slate.6">
+                        Sudah ditagih
+                      </Text>
                       {feeInvoices.map((f) => (
                         <Group key={f.id} justify="space-between" gap="xs" wrap="nowrap">
-                          <Anchor fz="xs" fw={600} onClick={() => actions.open(f.id)}>{f.number}</Anchor>
+                          <Anchor fz="xs" fw={600} onClick={() => actions.open(f.id)}>
+                            {f.number}
+                          </Anchor>
                           <Text fz={11} c="slate.6" ta="right">
                             {formatDate(f.lateFeeFor.from)} – {formatDate(f.lateFeeFor.until)}
-                            {f.draft ? ' · draf' : f.waiver?.status === 'disetujui' ? ' · dihapuskan' : ''}
+                            {f.draft
+                              ? ' · draf'
+                              : f.waiver?.status === 'disetujui'
+                                ? ' · dihapuskan'
+                                : ''}
                           </Text>
                         </Group>
                       ))}
@@ -692,10 +602,22 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
               <SideCard icon={Warning} title="Denda atas faktur">
                 <Stack gap="sm">
                   <Field label="Faktur asal">
-                    <Anchor fz="sm" fw={600} onClick={() => actions.open(feeFor.saleId)}>{feeFor.saleNumber}</Anchor>
+                    <Anchor fz="sm" fw={600} onClick={() => actions.open(feeFor.saleId)}>
+                      {feeFor.saleNumber}
+                    </Anchor>
                   </Field>
-                  <Field label="Periode denda">{formatDate(feeFor.from)} – {formatDate(feeFor.until)} ({feeFor.days} hari)</Field>
-                  <Field label="Tarif">{lateFeePolicyLabel({ rate: feeFor.rate, basis: feeFor.basis, grace: 0 }).split(' · ')[0]}</Field>
+                  <Field label="Periode denda">
+                    {formatDate(feeFor.from)} – {formatDate(feeFor.until)} ({feeFor.days} hari)
+                  </Field>
+                  <Field label="Tarif">
+                    {
+                      lateFeePolicyLabel({
+                        rate: feeFor.rate,
+                        basis: feeFor.basis,
+                        grace: 0,
+                      }).split(' · ')[0]
+                    }
+                  </Field>
                 </Stack>
               </SideCard>
             )}
@@ -828,9 +750,7 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
                 {sale.taxInvoiceNumber && (
                   <Field label="Nomor seri faktur pajak">{sale.taxInvoiceNumber}</Field>
                 )}
-                {sale.dppOther > 0 && (
-                  <Field label="DPP Nilai Lain">{rupiah(sale.dppOther)}</Field>
-                )}
+                {sale.dppOther > 0 && <Field label="DPP Nilai Lain">{rupiah(sale.dppOther)}</Field>}
                 {sale.message && <Field label="Pesan di faktur">{sale.message}</Field>}
                 {sale.memo && <Field label="Memo internal">{sale.memo}</Field>}
                 <Field label="Dibuat">{formatDateTime(sale.createdAt)}</Field>

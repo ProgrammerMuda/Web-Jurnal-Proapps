@@ -190,7 +190,7 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
                   {prs.map((p) => (
                     <Table.Tr key={p.id}>
                       <Table.Td><DocNumber onClick={() => go({ name: 'pr', id: p.id })}>{p.number}</DocNumber></Table.Td>
-                      <Table.Td fz="sm">{p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
+                      <Table.Td fz="sm">{p.kind === 'refund' ? 'Refund kredit pelanggan' : p.kind === 'dp' ? 'Di muka' : 'Pelunasan'}</Table.Td>
                       {variedSchedule && <Table.Td fz="sm" style={{ whiteSpace: 'nowrap' }}>{p.scheduledPayDate ? formatDate(p.scheduledPayDate) : 'Belum dicatat'}</Table.Td>}
                       <Table.Td><StatusPill map={PR_STATUS} status={p.status} size="xs" approval={{ doc: p, kind: 'pr' }} /></Table.Td>
                       <Table.Td ta="right" fz="sm" fw={700}>{rupiah(p.amount)}</Table.Td>
@@ -302,7 +302,7 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
               onDetail={() => go({ name: 'journal', kind: 'pv', id: v.id })}
               empty="Jurnal kas keluar terbentuk saat pembayaran PV ini dicatat."
             />
-            <PurchaseFlow pb={pb} go={go} current={{ kind: 'voucher', id: v.id }} />
+            {!prs.some(p => p.kind === 'refund') && <PurchaseFlow pb={pb} go={go} current={{ kind: 'voucher', id: v.id }} />}
           </Stack>
         </Grid.Col>
       </Grid>

@@ -3,6 +3,7 @@
 // jadi halaman ini membacanya dari sana supaya tidak ada dua sumber kebenaran.
 import { depositAccounts, paymentMethods } from './data.js';
 import { withholdingType } from './journal.js';
+import { availableCredit } from './returns.js';
 
 // Satu baris pembayaran = satu penerimaan pada satu faktur.
 // Kuncinya "<id faktur>#<urutan>" karena pembayaran tidak punya id sendiri.
@@ -50,10 +51,37 @@ export const voidPayment = (payment, reason, at) => ({
   cancelReason: reason || null,
 });
 
-// B3: kredit pelanggan yang dipakai pembayaran ini dikembalikan ke retur asalnya.
-// Urutannya kebalikan dari pemakaian — yang terakhir memakai dikembalikan lebih dulu —
-// supaya retur lama tidak "hidup lagi" sementara retur baru tetap tercatat terpakai.
-export function releaseCredit(returns, customerId, amount, at) {
+// Dari detail retur gunakan hanya nota yang dipilih. Dari faktur gunakan FIFO.
+export const oldestCreditFirst = (a, b) =>
+  a.date.localeCompare(b.date) ||
+  String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) ||
+  String(a.number ?? '').localeCompare(String(b.number ?? ''), 'id', { numeric: true });
+
+export function allocateCredit(returns, customerId, amount, date, preferredId) {
+  if (!Number.isFinite(amount) || amount <= 0) return [];
+  const sources = returns.filter(r => r.customerId === customerId && (!preferredId || r.id === preferredId)
+    && r.date <= date && availableCredit(r) > 0).sort(oldestCreditFirst);
+  const allocations = [];
+  let remaining = amount;
+  for (const r of sources) {
+    const used = Math.min(availableCredit(r), remaining);
+    allocations.push({ returnId: r.id, amount: used });
+    remaining -= used;
+    if (remaining === 0) return allocations;
+  }
+  return [];
+}
+
+export function applyCredit(returns, allocations, at, direction = 1) {
+  return returns.map(r => {
+    const entry = allocations.find(x => x.returnId === r.id);
+    return entry ? { ...r, creditUsed: (r.creditUsed ?? 0) + direction * entry.amount, updatedAt: at } : r;
+  });
+}
+
+export function releaseCredit(returns, customerId, amount, at, allocations) {
+  if (allocations?.length) return applyCredit(returns, allocations, at, -1);
+  // Pembayaran lama belum menyimpan alokasi per retur.
   let sisa = amount;
   const hasil = [...returns];
   for (let i = hasil.length - 1; i >= 0 && sisa > 0; i -= 1) {

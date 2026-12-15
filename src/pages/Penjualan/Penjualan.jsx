@@ -13,8 +13,8 @@ import Returns from './Returns.jsx';
 import ReturnForm from './ReturnForm.jsx';
 import SaleForm from './SaleForm.jsx';
 import {
-  applyReturnToSale,
   canEditReturn,
+  canReturnInvoice,
   nextReturnNumber,
   newReturnFrom,
 } from './returns.js';
@@ -340,11 +340,9 @@ function OrderPage({ view }) {
   );
 }
 
-// Halaman form retur. Fakturnya ditentukan dari rute (?from=invoice:<id>) karena
-// retur tidak pernah berdiri sendiri; retur yang langsung diterbitkan sekalian
-// menempel ke fakturnya di sini, sama seperti saat diterbitkan dari daftar.
+// Faktur hanya berubah setelah keputusan Chief Finance di detail retur.
 function ReturnPage({ view }) {
-  const { salesReturns, setSalesReturns, sales, setSales } = useData();
+  const { salesReturns, setSalesReturns, sales } = useData();
   const editing = view.name === 'return-edit' ? salesReturns.find((r) => r.id === view.id) : null;
   const sumberId = (view.from ?? '').split(':')[1];
   const sale = sales.find((s) => s.id === (editing ? editing.invoiceId : sumberId));
@@ -353,7 +351,7 @@ function ReturnPage({ view }) {
   );
 
   // Rute tanpa faktur yang sah, atau retur yang sudah terbit: kembali ke daftarnya.
-  if (!sale || !draft || (editing && !canEditReturn(editing))) {
+  if (!sale || !draft || !canReturnInvoice(sale) || (editing && !canEditReturn(editing))) {
     return <Returns params={editing ? { returnId: editing.id } : null} />;
   }
 
@@ -363,16 +361,11 @@ function ReturnPage({ view }) {
         ? list.map((r) => (r.id === ret.id ? ret : r))
         : [ret, ...list],
     );
-    if (!ret.draft) {
-      setSales((list) =>
-        list.map((s) => (s.id === ret.invoiceId ? { ...applyReturnToSale(s, ret), updatedAt: nowIso() } : s)),
-      );
-    }
     notifications.show({
       color: 'green',
       icon: <CheckCircle size={18} />,
       title: editing ? 'Retur diperbarui' : 'Retur tersimpan',
-      message: `${ret.number} ${ret.draft ? 'disimpan sebagai draf' : 'diterbitkan'}.`,
+      message: `${ret.number} ${ret.review === 'pending' ? 'menunggu persetujuan Chief Finance' : 'disimpan sebagai draf'}.`,
       autoClose: 5000,
       withBorder: true,
       radius: 'md',

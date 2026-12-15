@@ -30,10 +30,10 @@ import { FormModal } from '@/components/common.jsx';
 
 export { BackLink, blockedProps, CopyIcon, Field, FormModal, PageIntro } from '@/components/common.jsx';
 
-export function CopyDetailLink({ view, number }) {
+export function CopyDetailLink({ view, number, hash }) {
   const copy = async () => {
     const url = new URL(window.location.href);
-    url.hash = formatHash(view);
+    url.hash = hash ?? formatHash(view);
     try {
       await navigator.clipboard.writeText(url.href);
       toast(`Tautan ${number} disalin.`);

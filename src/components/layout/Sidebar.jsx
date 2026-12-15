@@ -326,7 +326,7 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
     () => ({
       ...Object.fromEntries(Object.entries(actionCountsByMenu(pb.role, pb)).map(([k, n]) => [`pembelian:${k}`, n])),
       ...Object.fromEntries(
-        Object.entries(actionCountsByTab({ sales, quotes, orders, salesReturns })).map(([k, n]) => [`penjualan:${k}`, n]),
+        Object.entries(actionCountsByTab({ sales, quotes, orders, salesReturns, pbRole: pb.role })).map(([k, n]) => [`penjualan:${k}`, n]),
       ),
       // Aset: satu badge berisi pekerjaan peran ini. Accounting: aset yang menunggu aktivasi.
       // Chief Finance lalu Building Manager: berita acara yang menunggu gilirannya. Superadmin: keduanya.

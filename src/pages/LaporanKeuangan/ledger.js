@@ -197,12 +197,13 @@ function pembelianEntries(rawPb, ctx) {
       return { ...l, sourceCode, invest: l.debit * share };
     });
     if (!lines.length) return;
+    const request = pb.prsById[v.prIds?.[0]];
     list.push(entry({
       id: `pb-pv-${v.id}`,
       module: 'Pembelian',
       date: v.journalPostedAt || v.paidAt || v.date,
-      title: 'Pembayaran vendor',
-      party: pb.vendorsById[v.vendorId]?.name,
+      title: request?.kind === 'refund' ? 'Refund kredit pelanggan' : 'Pembayaran vendor',
+      party: request?.recipientSnapshot?.name ?? pb.vendorsById[v.vendorId]?.name,
       ref: v.number,
       href: pembelianHash({ name: 'voucher', id: v.id }),
       lines,

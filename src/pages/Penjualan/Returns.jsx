@@ -1,4 +1,4 @@
-// Daftar Retur Penjualan. Alurnya: draf → terbit → (kredit terpakai) selesai.
+// Retur Penjualan: draf → persetujuan Chief Finance → terbit → selesai.
 // Retur selalu lahir dari faktur, jadi tombol "Buat Retur" memilih fakturnya dulu.
 import {
   ActionIcon,
@@ -45,6 +45,7 @@ import { JournalModal, ReasonModal } from './Dialogs.jsx';
 import { FormModal } from '@/components/common.jsx';
 import { returnJournals } from './journal.js';
 import ReturnDetail from './ReturnDetail.jsx';
+import { approvalBlock, approveReturn, rejectReturn, submitReturn } from './returnApproval.js';
 import { formatHash } from './routes.js';
 import {
   applyReturnToSale,
@@ -52,7 +53,8 @@ import {
   creditPart,
   deductPart,
   canEditReturn,
-  canIssueReturn,
+  canSubmitReturn,
+  canReviewReturn,
   canReturnInvoice,
   canVoidReturn,
   customerCredit,
@@ -61,10 +63,10 @@ import {
   returnStatus,
   revertReturnFromSale,
   settlementLabel,
-  splitSettlement,
 } from './returns.js';
 import {
   computeTotals,
+  statusOf,
   formatDate,
   logActivity,
   nowIso,
@@ -77,13 +79,15 @@ import {
 // tersembunyi di tab yang menamai dirinya lain.
 const tabs = [
   { value: 'draft', label: 'Draf', match: (r) => returnStatus(r) === 'draft' },
+  { value: 'pending', label: 'Menunggu persetujuan', match: (r) => returnStatus(r) === 'pending' },
+  { value: 'rejected', label: 'Ditolak', match: (r) => returnStatus(r) === 'rejected' },
   { value: 'issued', label: 'Terbit', match: (r) => returnStatus(r) === 'issued' },
   { value: 'completed', label: 'Selesai', match: (r) => returnStatus(r) === 'completed' },
   { value: 'void', label: 'Dibatalkan', match: (r) => returnStatus(r) === 'void' },
 ];
 // Tab pembuka: yang pertama ada isinya, supaya daftar tidak terbuka dalam keadaan kosong.
 const firstFilledTab = (list) =>
-  ['issued', 'completed', 'draft', 'void'].find((v) =>
+  ['pending', 'issued', 'completed', 'draft', 'rejected', 'void'].find((v) =>
     list.some(tabs.find((t) => t.value === v).match),
   ) ?? 'issued';
 
@@ -174,11 +178,22 @@ function PickInvoiceModal({ sales, contactsById, onClose, onPick }) {
                   return (
                     <Table.Tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => onPick(s)}>
                       <Table.Td>
-                        <Text fz="sm" fw={700} c="primary.9">
-                          {s.number}
-                        </Text>
+                        <Group gap={6} wrap="nowrap">
+                          <Text fz="sm" fw={700} c="primary.9">
+                            {s.number}
+                          </Text>
+                          <StatusBadge status={statusOf(s)} size="xs" />
+                        </Group>
                         <Text fz={11} c="slate.6">
                           {c?.name} · {formatDate(s.date)}
+                        </Text>
+                        {/* Status bayar menentukan penyelesaian retur nanti, jadi disebut sejak memilih. */}
+                        <Text fz={11} c="slate.6">
+                          {t.paid <= 0
+                            ? 'Retur memotong tagihan'
+                            : t.balance <= 0
+                              ? 'Retur jadi kredit pelanggan'
+                              : 'Retur memotong sisa tagihan, lebihnya jadi kredit'}
                         </Text>
                       </Table.Td>
                       <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
@@ -271,13 +286,13 @@ function ReturnRow({ ret, onOpen, onOpenInvoice, actions }) {
             <Menu.Item fz="xs" leftSection={<InvoiceIcon size={14} />} onClick={onOpenInvoice}>
               Buka Faktur Sumber
             </Menu.Item>
-            <Menu.Item
+            {!ret.draft && <Menu.Item
               fz="xs"
               leftSection={<Notebook size={14} />}
               onClick={() => actions.journal(ret)}
             >
               Lihat Jurnal
-            </Menu.Item>
+            </Menu.Item>}
             {canEditReturn(ret) && (
               <Menu.Item
                 fz="xs"
@@ -287,13 +302,13 @@ function ReturnRow({ ret, onOpen, onOpenInvoice, actions }) {
                 Ubah Retur
               </Menu.Item>
             )}
-            {canIssueReturn(ret) && (
+            {canSubmitReturn(ret, actions.role) && (
               <Menu.Item
                 fz="xs"
                 leftSection={<Check size={14} />}
-                onClick={() => actions.issue(ret)}
+                onClick={() => actions.submit(ret)}
               >
-                Terbitkan Retur
+                Ajukan retur
               </Menu.Item>
             )}
             {(canVoidReturn(ret) || canDeleteReturn(ret)) && <Menu.Divider />}
@@ -325,7 +340,7 @@ function ReturnRow({ ret, onOpen, onOpenInvoice, actions }) {
 }
 
 export default function Returns({ params }) {
-  const { salesReturns, setSalesReturns, sales, setSales, contactsById } = useData();
+  const { salesReturns, setSalesReturns, sales, setSales, contactsById, pbRole } = useData();
   const detailId = params?.returnId ?? null;
   const [dialog, setDialog] = useState(null);
   const [tab, setTab] = useState(() => firstFilledTab(salesReturns));
@@ -338,16 +353,31 @@ export default function Returns({ params }) {
   const closeDetail = () => goForm({ name: 'tab', tab: 'returns' });
   const openInvoice = (id) => goForm({ name: 'invoice', id });
 
-  // Penerbitan retur: nilainya baru menempel ke faktur di sini, bukan saat draf disimpan.
-  const issue = (ret) => {
-    // Sisa tagihan bisa berubah sejak drafnya disimpan, jadi pembagian nilainya
-    // dihitung ulang terhadap keadaan faktur saat retur benar-benar terbit.
+  const saveDecision = (doc) => {
+    setSalesReturns(list => list.map(r => r.id === doc.id ? doc : r));
+    setTab(returnStatus(doc));
+    setPage(1);
+    closeDialog();
+  };
+  const submit = (ret) => {
+    const pending = submitReturn(ret, pbRole);
+    if (!pending) return;
+    const error = approvalBlock(ret, saleOf(ret));
+    if (error) return toast('Periksa draf retur', 'Ubah draf dan periksa kembali jumlah serta sisa tagihan faktur.', 'red');
+    saveDecision(pending);
+    toast('Retur diajukan', ret.number + ' menunggu persetujuan Chief Finance.');
+  };
+  const reject = (ret, reason) => {
+    const rejected = rejectReturn(ret, pbRole, reason);
+    if (!rejected) return;
+    saveDecision(rejected);
+    toast('Retur ditolak', ret.number + ' dapat diperbaiki dan diajukan kembali.', 'red');
+  };
+  const approve = (ret) => {
     const sale = sales.find((s) => s.id === ret.invoiceId);
-    const bagi = splitSettlement(ret.total, ret.settlement, sale ? computeTotals(sale).balance : 0);
-    const terbit = { ...ret, ...bagi, draft: false, updatedAt: nowIso() };
-    setSalesReturns((list) =>
-      list.map((r) => (r.id === ret.id ? logActivity(terbit, 'issued') : r)),
-    );
+    const terbit = approveReturn(ret, sale, pbRole);
+    if (!terbit) return;
+    saveDecision(terbit);
     setSales((list) =>
       list.map((s) =>
         s.id !== ret.invoiceId ? s : { ...applyReturnToSale(s, terbit), updatedAt: nowIso() },
@@ -387,7 +417,10 @@ export default function Returns({ params }) {
 
   const actions = {
     edit: (ret) => goForm({ name: 'return-edit', id: ret.id }),
-    issue,
+    role: pbRole,
+    submit,
+    approve,
+    reject: (ret) => setDialog({ type: 'reject', id: ret.id }),
     journal: (ret) => setDialog({ type: 'journal', id: ret.id }),
     void: (ret) => setDialog({ type: 'void', id: ret.id }),
     remove: (ret) => setDialog({ type: 'delete', id: ret.id }),
@@ -402,7 +435,7 @@ export default function Returns({ params }) {
       (n, id) => n + customerCredit(salesReturns, id),
       0,
     );
-    const draf = salesReturns.filter((r) => returnStatus(r) === 'draft');
+    const pending = salesReturns.filter((r) => returnStatus(r) === 'pending');
     return [
       {
         label: 'Retur bulan ini',
@@ -419,9 +452,9 @@ export default function Returns({ params }) {
         color: 'blue',
       },
       {
-        label: 'Menunggu diterbitkan',
-        value: String(draf.length),
-        hint: `${rupiahShort(draf.reduce((n, r) => n + r.total, 0))} masih berupa draf`,
+        label: 'Menunggu Chief Finance',
+        value: String(pending.length),
+        hint: `${rupiahShort(pending.reduce((n, r) => n + r.total, 0))} diajukan untuk persetujuan`,
         icon: Receipt,
         color: 'slate',
       },
@@ -467,6 +500,17 @@ export default function Returns({ params }) {
           word="Retur"
           journals={returnJournals(dialogReturn, saleOf(dialogReturn), salesReturns)}
           onClose={closeDialog}
+        />
+      )}
+      {dialogReturn && dialog.type === 'reject' && canReviewReturn(dialogReturn, pbRole) && (
+        <ReasonModal
+          title="Tolak retur"
+          subtitle={dialogReturn.number + ' akan dikembalikan ke pengaju.'}
+          label="Alasan penolakan"
+          options={['Jumlah retur tidak sesuai', 'Faktur asal tidak sesuai', 'Penyelesaian perlu diperbaiki', 'Dokumen belum lengkap']}
+          confirmLabel="Tolak retur"
+          onClose={closeDialog}
+          onConfirm={(reason) => reject(dialogReturn, reason)}
         />
       )}
       {dialogReturn && dialog.type === 'void' && (

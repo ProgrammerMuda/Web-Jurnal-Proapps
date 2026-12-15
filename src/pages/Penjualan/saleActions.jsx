@@ -4,9 +4,9 @@
 import { notifications } from '@mantine/notifications';
 import { CheckCircle, Trash } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
-import { creditPart, returnStatus } from './returns.js';
+import { allocateCredit, applyCredit } from './payments.js';
 import { invoiceLinkFor } from './routes.js';
-import { logActivity, nextInvoiceNumber, nowIso, rupiah } from './utils.js';
+import { computeTotals, statusOf, logActivity, nextInvoiceNumber, nowIso, rupiah } from './utils.js';
 
 export const toast = (title, message, color = 'green') =>
   notifications.show({
@@ -20,14 +20,24 @@ export const toast = (title, message, color = 'green') =>
   });
 
 export function useSaleActions() {
-  const { sales, setSales, setSalesReturns } = useData();
+  const { sales, setSales, salesReturns, setSalesReturns } = useData();
 
   const updateSale = (id, fn) =>
     setSales((list) => list.map((s) => (s.id === id ? { ...fn(s), updatedAt: nowIso() } : s)));
 
   // Pembayaran menempel di fakturnya. Saldo kredit yang terpakai dicatat di returnya,
   // diambil dari retur terlama lebih dulu supaya kredit tidak menggantung tanpa pemilik (B3).
-  const recordPayment = (sale, payment) => {
+  const recordPayment = (sale, payment, returnId) => {
+    if (payment.fromCredit) {
+      const current = sales.find(s => s.id === sale.id);
+      const allocations = allocateCredit(salesReturns, sale.customerId, payment.amount, payment.date, returnId);
+      if (!current || current.customerId !== sale.customerId || !['issued', 'partial'].includes(statusOf(current))
+        || current.date > payment.date || payment.amount > computeTotals(current).balance || !allocations.length) {
+        toast('Kredit tidak dapat digunakan', 'Periksa tanggal, saldo kredit, dan sisa tagihan faktur.', 'red');
+        return false;
+      }
+      payment = { ...payment, creditAllocations: allocations };
+    }
     updateSale(sale.id, (s) =>
       logActivity(
         { ...s, payments: [...s.payments, payment] },
@@ -36,19 +46,10 @@ export function useSaleActions() {
       ),
     );
     if (payment.fromCredit) {
-      let sisa = payment.amount;
-      setSalesReturns((list) =>
-        list.map((r) => {
-          if (sisa <= 0 || r.customerId !== sale.customerId) return r;
-          if (!['issued'].includes(returnStatus(r))) return r;
-          const tersedia = creditPart(r) - (r.creditUsed ?? 0);
-          if (tersedia <= 0) return r;
-          const pakai = Math.min(tersedia, sisa);
-          sisa -= pakai;
-          return { ...r, creditUsed: (r.creditUsed ?? 0) + pakai, updatedAt: nowIso() };
-        }),
-      );
+      const at = nowIso();
+      setSalesReturns((list) => applyCredit(list, payment.creditAllocations, at));
     }
+    return true;
   };
 
   // mode: 'send' menerbitkan draf; 'resend' dan 'reminder' hanya menambah catatan kirim.

@@ -38,7 +38,6 @@ import {
   receivableSummary,
   upcomingOrders,
 } from './receivables.js';
-import { customerCredit } from './returns.js';
 import { formatHash } from './routes.js';
 import { toast, useSaleActions } from './saleActions.jsx';
 import { canPay, formatDate, formatDateTime, lastSend, lateFeePolicy, lateFeeQuote, rupiah, rupiahShort } from './utils.js';
@@ -470,10 +469,9 @@ export default function Piutang({ onNavigate }) {
       )}
       <PaymentModal
         sale={dialog?.type === 'pay' ? dialogSale : null}
-        credit={dialog?.type === 'pay' && dialogSale ? customerCredit(salesReturns, dialogSale.customerId) : 0}
         onClose={() => setDialog(null)}
-        onSave={(payment) => {
-          recordPayment(dialogSale, payment);
+        onSave={(payment, returnId) => {
+          if (!recordPayment(dialogSale, payment, returnId)) return;
           setDialog(null);
         }}
       />

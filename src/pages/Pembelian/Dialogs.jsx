@@ -1448,6 +1448,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
         id: uid('pv'),
         number: nextNumber('PV', list),
         prIds: [pr.id],
+        ...(pr.kind === 'refund' ? { refundReturnId: pr.refundReturnId } : {}),
         vendorId: v.id,
         date,
         scheduledPayDate: pr.scheduledPayDate || null,
@@ -1495,7 +1496,7 @@ export function VoucherModal({ opened, onClose, pr, pb, onSaved }) {
         <Group justify="space-between" align="center" gap="sm" wrap="wrap" px="md" py="md">
           <Box>
             <Text fz="xs" c="slate.6">Total perintah bayar</Text>
-            <Text fz="xs" c="slate.7">{pr.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
+            <Text fz="xs" c="slate.7">{pr.kind === 'refund' ? 'Refund kredit pelanggan' : pr.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
           </Box>
           <Text fz={22} fw={700} c="slate.9" style={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{rupiah(pr.amount)}</Text>
         </Group>
@@ -1895,7 +1896,7 @@ export function PayModal({ opened, onClose, voucher: v, pb }) {
       >
         <Box>
           <Text fz={11} fw={600} c="primary.9">Dibayar ke penerima</Text>
-          <Text fz={11} c="slate.6">{pr?.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
+          <Text fz={11} c="slate.6">{pr?.kind === 'refund' ? 'Refund kredit pelanggan' : pr?.kind === 'dp' ? 'Uang muka / CBD' : 'Pelunasan faktur'}</Text>
         </Box>
         <Text fz={22} fw={700} c="primary.9">{rupiah(v.amount)}</Text>
       </Group>
@@ -2844,7 +2845,7 @@ export function DetailModal({ opened, onClose, kind, doc, pb, onRefund }) {
         {retur && doc.settlement === 'kredit' && <Field label="Sisa kredit vendor">{rupiah(returnCreditLeft(doc, pb))}</Field>}
         {retur && doc.refund && <Field label="Refund diterima">{`${formatDate(doc.refund.date)} · ${doc.refund.source ?? ''}`}</Field>}
         {kind === 'prs' && <Field label="Nominal">{rupiah(doc.amount)}</Field>}
-        {kind === 'prs' && <Field label="Jenis">{doc.kind === 'dp' ? 'DP / CBD' : 'Pelunasan'}</Field>}
+        {kind === 'prs' && <Field label="Jenis">{doc.kind === 'refund' ? 'Refund kredit pelanggan' : doc.kind === 'dp' ? 'DP / CBD' : 'Pelunasan'}</Field>}
       </SimpleGrid>
       {showLines && (
         <Box style={tableFrame}>

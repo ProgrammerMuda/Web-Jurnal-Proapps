@@ -79,9 +79,13 @@ export function approvalState(doc, kind, { settled = false } = {}) {
   return { chain, got, done, next, complete: !next, total: chain.length };
 }
 
-// Giliran peran ini atau tidak. Superadmin boleh mengisi slot mana pun yang kosong.
+// Pengembalian dana pelanggan harus ditandatangani masing-masing peran.
+const refundApproval = (doc, kind) =>
+  (kind === 'pr' && doc?.kind === 'refund') || (kind === 'pv' && !!doc?.refundReturnId);
 export const isApproverTurn = (role, doc, kind) =>
-  isSuperadmin(role) ? !approvalState(doc, kind).complete : approvalState(doc, kind).next === role;
+  isSuperadmin(role) && !refundApproval(doc, kind)
+    ? !approvalState(doc, kind).complete
+    : !!role && approvalState(doc, kind).next === role;
 
 // --- Log approval & verifikasi ------------------------------------------------------------------
 // Setiap ajukan / verifikasi / kembalikan / setujui / tolak dicatat sebagai satu baris log pada
@@ -101,6 +105,7 @@ export const withLog = (doc, entry) => ({ ...doc, log: [...(doc?.log ?? []), ent
 // Satu tanda tangan dibubuhkan. Mengembalikan dokumen baru + apakah approval-nya sudah genap.
 export function signApproval(doc, kind, role) {
   const { next } = approvalState(doc, kind);
+  if (refundApproval(doc, kind) && (!next || role !== next)) return { doc, complete: false };
   const slot = isSuperadmin(role) ? next : role;
   if (!slot) return { doc, complete: true };
   const at = nowStamp();

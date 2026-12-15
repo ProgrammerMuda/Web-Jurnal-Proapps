@@ -45,7 +45,7 @@ import SaleDetail from './SaleDetail.jsx';
 import { downloadInvoice } from './invoicePdf.js';
 import { formatHash } from './routes.js';
 import { initialSale, LATE_FEE_WAIVER_APPROVER, paymentTerms, products } from './data.js';
-import { canReturnInvoice, customerCredit } from './returns.js';
+import { canReturnInvoice } from './returns.js';
 import { PAYMENT_VOID_REASONS, releaseCredit, voidPayment } from './payments.js';
 import { saleJournals } from './journal.js';
 import {
@@ -370,8 +370,8 @@ export default function Invoices({ params }) {
 
   const createLink = copyLink;
 
-  const savePayment = (payment) => {
-    recordPayment(paying, payment);
+  const savePayment = (payment, returnId) => {
+    if (!recordPayment(paying, payment, returnId)) return;
     setPayId(null);
   };
 
@@ -393,7 +393,7 @@ export default function Invoices({ params }) {
       ),
     );
     if (payment.fromCredit) {
-      setSalesReturns((list) => releaseCredit(list, sale.customerId, payment.amount, at));
+      setSalesReturns((list) => releaseCredit(list, sale.customerId, payment.amount, at, payment.creditAllocations));
     }
     setDialog(null);
     toast(
@@ -697,7 +697,6 @@ export default function Invoices({ params }) {
       )}
       <PaymentModal
         sale={paying}
-        credit={paying ? customerCredit(salesReturns, paying.customerId) : 0}
         onClose={() => setPayId(null)}
         onSave={savePayment}
       />

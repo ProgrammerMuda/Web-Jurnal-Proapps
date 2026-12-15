@@ -18,8 +18,8 @@ export function paymentPdfRows(pr, invoicesById, vendorsById, { vendorId, posByI
     return [{
       contact: vendor?.name ?? 'Penerima tidak ditemukan',
       bank: bank?.number || 'Belum dicatat', bankName: bank?.bank,
-      cost: pr.kind === 'dp' ? `Uang muka ${order?.number ?? 'pesanan'}` : 'Uraian belum dicatat',
-      invoice: 'Belum ada faktur',
+      cost: pr.kind === 'refund' ? 'Refund kredit pelanggan' : pr.kind === 'dp' ? `Uang muka ${order?.number ?? 'pesanan'}` : 'Uraian belum dicatat',
+      invoice: pr.returnNumber ?? 'Belum ada faktur',
       documentId: null,
       documentType: null,
       amount: pr.amount,

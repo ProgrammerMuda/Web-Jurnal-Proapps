@@ -9,7 +9,6 @@ import {
   Group,
   Modal,
   Radio,
-  Select,
   SimpleGrid,
   Stack,
   Stepper,
@@ -37,7 +36,7 @@ import { BackLink, blockedProps, Field, PageIntro } from './components.jsx';
 import { lockedMessage, periodLocked, products } from './data.js';
 import {
   netUnitPrice,
-  RETURN_REASONS,
+  reasonLabel,
   returnableQty,
   returnTotals,
   SETTLEMENTS,
@@ -52,6 +51,9 @@ import {
   taxLabel,
   useCustomer,
 } from './utils.js';
+import { useData } from '@/lib/store.jsx';
+import { personLabel } from '../Pembelian/data.js';
+import { submitReturn } from './returnApproval.js';
 
 const STEPS = [
   { value: 'info', label: 'Informasi', description: 'Faktur, tanggal, alasan', icon: User },
@@ -62,9 +64,17 @@ const STEPS = [
 const productName = (l) => products.find((p) => p.id === l.productId)?.name ?? l.description;
 
 export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave }) {
+  const { pbRole } = useData();
   const [active, setActive] = useState(0);
   const [reached, setReached] = useState(0);
-  const [form, setForm] = useState(draft);
+  // Alasan kini teks bebas. Draf lama menyimpan kode pilihan (mis. salah_tagih), jadi
+  // dibuka dengan labelnya supaya yang terbaca kalimat, bukan kode.
+  const [form, setForm] = useState(() => ({
+    ...draft,
+    reason: reasonLabel(draft.reason ?? ''),
+    lines: sale.items.map((_, index) =>
+      draft.lines.find(line => line.index === index) ?? { index, qty: 0 }),
+  }));
   const [submitted, setSubmitted] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const customer = useCustomer(draft.customerId);
@@ -87,15 +97,17 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
   const returAll = () =>
     set({ lines: form.lines.map((l) => ({ ...l, qty: returnableQty(sale.items[l.index]) })) });
 
-  const required = {
-    info:
+  const reasonError = !form.reason.trim() && 'Alasan retur wajib diisi';
+  const dateError =
       (!form.date && 'Tanggal retur wajib diisi') ||
       (form.date < sale.date && 'Tanggal retur tidak boleh sebelum tanggal faktur') ||
       (periodLocked(form.date) && lockedMessage(form.date)) ||
       (form.number.trim() &&
         numberTaken(form.number, form.id) &&
         `Nomor retur ${form.number.trim()} sudah dipakai`) ||
-      null,
+      null;
+  const required = {
+    info: dateError || reasonError || null,
     lines:
       (!form.lines.some((l) => Number(l.qty) > 0) && 'Isi qty retur pada minimal satu baris') ||
       (form.lines.some((l) => Number(l.qty) > returnableQty(sale.items[l.index])) &&
@@ -115,6 +127,7 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
     const bagi = splitSettlement(t.total, form.settlement, faktur.balance);
     const dokumen = {
       ...form,
+      reason: form.reason.trim(),
       lines: form.lines.filter((l) => Number(l.qty) > 0),
       subtotal: t.subtotal,
       tax: t.tax, taxRows: t.taxRows,
@@ -122,11 +135,15 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
       // B1: porsi yang memotong tagihan dikunci di sini, memakai sisa tagihan faktur
       // saat retur disimpan — bukan dihitung ulang belakangan.
       ...bagi,
-      draft: asDraft,
+      draft: true,
+      review: null,
+      rejectionReason: null,
       createdAt: form.createdAt ?? now,
       updatedAt: now,
     };
-    onSave(logActivity(dokumen, asDraft ? 'created' : 'issued'));
+    const saved = logActivity(dokumen, form.createdAt ? 'updated' : 'created', '', personLabel(pbRole));
+    const result = asDraft ? saved : submitReturn(saved, pbRole);
+    if (result) onSave(result);
   };
 
   const last = active === STEPS.length - 1;
@@ -242,17 +259,17 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
                   leftSection={<CalendarBlank size={14} />}
                   min={sale.date}
                   value={form.date}
-                  error={submitted && required.info}
+                  error={submitted && dateError}
                   onChange={(e) => set({ date: e.currentTarget.value })}
                 />
-                <Select
+                <TextInput
                   label="Alasan Retur"
                   withAsterisk
                   radius="md"
-                  allowDeselect={false}
-                  data={RETURN_REASONS}
+                  placeholder="Contoh: barang rusak"
                   value={form.reason}
-                  onChange={(v) => set({ reason: v })}
+                  error={submitted && reasonError}
+                  onChange={(e) => set({ reason: e.currentTarget.value })}
                 />
               </SimpleGrid>
               <Textarea
@@ -452,8 +469,8 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
 
               <Alert variant="light" color="gray" radius="md" icon={<Warning size={16} />}>
                 <Text fz="xs">
-                  Pengembalian uang tunai belum tersedia. Retur diselesaikan dengan memotong
-                  tagihan atau menjadi saldo kredit pelanggan.
+                  {pbRole === 'cfo' ? 'Simpan sebagai draf untuk diajukan oleh Accounting.' :
+                    'Retur terbit setelah disetujui Chief Finance. Setelah itu, sistem memperbarui tagihan atau saldo kredit dan mencatat jurnal.'}
                 </Text>
               </Alert>
             </Stack>
@@ -526,7 +543,7 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
                 Simpan sebagai Draf
               </Button>
             </Tooltip>
-            {last ? (
+            {last ? pbRole !== 'cfo' && (
               <Tooltip label={saveBlock} disabled={!saveBlock} withArrow fz="xs" position="top">
                 <Button
                   radius="md"
@@ -534,7 +551,7 @@ export default function ReturnForm({ draft, sale, numberTaken, onCancel, onSave 
                   onClick={() => save(false)}
                   {...blockedProps(saveBlock, () => setSubmitted(true))}
                 >
-                  Terbitkan Retur
+                  Ajukan retur
                 </Button>
               </Tooltip>
             ) : (

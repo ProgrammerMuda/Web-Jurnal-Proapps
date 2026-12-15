@@ -263,6 +263,9 @@ export function lateFeeQuote(sale, sales, policy, until = TODAY) {
 // #31: jejak aktivitas dokumen. Ditambahkan, tidak pernah diubah atau dihapus,
 // supaya riwayatnya bisa dipercaya sebagai jejak audit.
 export const ACTIVITY = {
+  returnSubmitted: 'Diajukan ke Chief Finance',
+  returnApproved: 'Disetujui dan diterbitkan',
+  returnRejected: 'Retur ditolak',
   created: 'Dibuat',
   updated: 'Diubah',
   issued: 'Diterbitkan',

@@ -225,7 +225,7 @@ export function actionsFor(role, pb) {
     pb.prs
       .filter((p) => p.status === 'diajukan' && isApproverTurn(role, p, 'pr') && !prBlockedBySoD(role, p))
       .forEach((p) =>
-        add(hotTask({ id: `ar-${p.id}`, title: `Approval Payment Request ${p.kind === 'dp' ? 'DP' : 'pelunasan'} (${approvalState(p, 'pr').done.length + 1}/${approvalState(p, 'pr').total})`, sub: p.number, cta: 'Tinjau', to: { name: 'pr', id: p.id }, since: p.submittedAt ?? p.date, limit: SLA.prApprove }, p.kind === 'dp' ? prPo(p) : null)),
+        add(hotTask({ id: `ar-${p.id}`, title: `Approval Payment Request ${p.kind === 'refund' ? 'refund' : p.kind === 'dp' ? 'DP' : 'pelunasan'} (${approvalState(p, 'pr').done.length + 1}/${approvalState(p, 'pr').total})`, sub: p.number, cta: 'Tinjau', to: { name: 'pr', id: p.id }, since: p.submittedAt ?? p.date, limit: SLA.prApprove }, p.kind === 'dp' ? prPo(p) : null)),
       );
   }
   if (canApprove(role, 'pv')) {

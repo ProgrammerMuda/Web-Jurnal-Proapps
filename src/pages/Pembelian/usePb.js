@@ -23,7 +23,7 @@ export function usePb() {
       archived: !!c.archived,
     }));
     const savedPayees = [...pb.invoices].reverse().map((i) => i.recipientSnapshot).filter(Boolean);
-    const vendorsById = Object.fromEntries([...savedPayees, ...pb.vendors, ...contactPayees].map((v) => [v.id, v]));
+    const vendorsById = Object.fromEntries([...pb.prs.map(p => p.recipientSnapshot).filter(Boolean), ...savedPayees, ...pb.vendors, ...contactPayees].map((v) => [v.id, v]));
     const expensePayees = [
       ...contactPayees.filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name, 'id')),
       ...pb.vendors.map((v) => ({ ...v, source: 'vendor' })),

@@ -12,7 +12,7 @@ import { TODAY } from './data.js';
 import { orderStatus } from './orders.js';
 import { isExpired, quoteStatus } from './quotes.js';
 import { futureNote, openSales, receivableSummary, salesAgingRows } from './receivables.js';
-import { creditPart, returnStatus } from './returns.js';
+import { availableCredit } from './returns.js';
 import { formatHash } from './routes.js';
 import { actionsOf, isLate, sum, unsent } from './selectors.js';
 import { activePayments, addDays, computeTotals, formatDate, rupiah, rupiahShort, statusOf } from './utils.js';
@@ -41,7 +41,7 @@ const prevMonth = (ym) => {
 const monthName = (ym) => formatDate(`${ym}-01`).replace(/^1 /, '');
 
 export default function Overview() {
-  const { sales, quotes, orders, salesReturns, contactsById } = useData();
+  const { sales, quotes, orders, salesReturns, contactsById, pbRole } = useData();
   const nameOf = (id) => contactsById[id]?.displayName ?? 'Pelanggan';
 
   // --- Piutang dan komposisinya menurut jatuh tempo ---
@@ -62,7 +62,7 @@ export default function Overview() {
   ];
 
   // --- Antrean kerja ---
-  const todo = actionsOf({ sales, quotes, orders, salesReturns }, nameOf);
+  const todo = actionsOf({ sales, quotes, orders, salesReturns, pbRole }, nameOf);
   const telat = todo.filter(isLate);
   const berlarut = todo.filter((a) => a.level === 'stale');
   const belumKirim = open.filter((x) => unsent(x.s));
@@ -142,8 +142,8 @@ export default function Overview() {
 
   // --- Kredit pelanggan dari retur yang belum terpakai ---
   const kreditRetur = salesReturns
-    .filter((r) => returnStatus(r) === 'issued' && creditPart(r) > (r.creditUsed ?? 0))
-    .map((r) => ({ r, sisa: creditPart(r) - (r.creditUsed ?? 0) }));
+    .filter((r) => availableCredit(r) > 0)
+    .map((r) => ({ r, sisa: availableCredit(r) }));
   const kreditTotal = sum(kreditRetur, (x) => x.sisa);
 
   // --- Penjualan bulan ini vs periode sama bulan lalu (DPP faktur terbit) ---

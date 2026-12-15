@@ -1,3 +1,4 @@
+import { CREDIT_ACCOUNT } from '../Penjualan/returns.js';
 import { amountTaxes } from './itemTaxes.js';
 // Jurnal modul Pembelian — model tiga titik:
 //
@@ -459,6 +460,7 @@ export function voucherJournal(v, pb) {
   const adminFee = Math.max(0, Math.round(Number(v.adminFee) || 0));
   const kas = cr(sourceAccountOf(v), v.amount + adminFee, v.source ? `Dibayar dari ${v.source}` : undefined);
   const feeLine = adminFee ? [dr(AKUN.biayaAdminBank, adminFee, 'Biaya admin bank')] : [];
+  if (pr?.kind === 'refund') return finish([dr(CREDIT_ACCOUNT, v.amount, 'Refund ' + pr.returnNumber), ...feeLine, kas]);
   if (dpTanpaFaktur) return finish([dr(AKUN.uangMuka, v.amount, `Uang muka ${pb.posById?.[pr.poId]?.number ?? ''}`.trim()), ...feeLine, kas]);
   // Satu baris debit per faktur yang dilunasi, sebesar alokasinya di PR. PR multi-vendor
   // menerbitkan satu PV per vendor, jadi hanya faktur vendor PV ini yang diambil.
@@ -480,6 +482,7 @@ export function journalNote(v, pb) {
   const vendor = pb.vendorsById?.[v?.vendorId]?.name ?? 'vendor';
   if (!pr) return `Pembayaran ke ${vendor} ${rupiah(v?.amount ?? 0)}`;
   const inv = (pr.invoiceIds ?? []).map((id) => pb.invoicesById?.[id]).filter(Boolean);
+  if (pr.kind === 'refund') return 'Refund ' + pr.returnNumber + ' ke ' + pr.recipientSnapshot.name;
   if (pr.kind === 'dp') {
     const po = pb.posById?.[pr.poId];
     return `Uang muka ke ${vendor} atas ${inv[0]?.number ?? po?.number ?? 'pesanan'}`;

@@ -16,7 +16,7 @@ const levelOf = (late) => (late > 30 ? 'stale' : late > 0 ? 'warn' : 'ok');
 // Faktur terbit yang belum pernah dikirim ke email pelanggan.
 export const unsent = (sale) => !(sale.sends ?? []).length;
 
-export function actionsOf({ sales, quotes, orders, salesReturns }, nameOf) {
+export function actionsOf({ sales, quotes, orders, salesReturns, pbRole }, nameOf) {
   const list = [];
   const push = (a) => {
     const late = a.due ? days(a.due) : 0;
@@ -55,7 +55,10 @@ export function actionsOf({ sales, quotes, orders, salesReturns }, nameOf) {
     if (['confirmed', 'partial'].includes(st)) push({ id: `oc-${o.id}`, title: st === 'partial' ? 'Fakturkan sisa pesanan' : 'Fakturkan pesanan', sub, due: o.dueDate, to: { name: 'order', id: o.id } });
   });
   salesReturns.forEach((r) => {
-    if (returnStatus(r) === 'draft') push({ id: `r-${r.id}`, title: 'Terbitkan retur draf', sub: `${r.number} · ${nameOf(r.customerId)}`, waiting: days(r.date), to: { name: 'return', id: r.id } });
+    const title = pbRole === 'cfo'
+      ? (returnStatus(r) === 'pending' && 'Tinjau pengajuan retur')
+      : ({ draft:'Ajukan retur draf', rejected:'Perbaiki retur yang ditolak' })[returnStatus(r)];
+    if (title) push({ id: `r-${r.id}`, title, sub: `${r.number} · ${nameOf(r.customerId)}`, waiting: days(r.date), to: { name: 'return', id: r.id } });
   });
   // Yang paling lama terlambat di atas; yang belum punya batas diurutkan dari lama menunggu.
   return list.sort((a, b) => (b.late || b.waiting || 0) - (a.late || a.waiting || 0));

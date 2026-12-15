@@ -31,6 +31,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const needsPv = (pr.vendorIds?.length ? pr.vendorIds : [pr.vendorId]).some((id) => id && !activeVendorIds.has(id));
   const po = pb.posById[pr.poId];
   const cancelledPo = PR_ACTIVE.includes(pr.status) ? prCancelledPo(pr, pb.calc) : null;
+  const refund = pr.kind === 'refund';
   const isDp = pr.kind === 'dp';
   const invoices = (pr.invoiceIds ?? []).map((id) => pb.invoicesById[id]).filter(Boolean);
   // PV diterbitkan Finance setelah approval; bukti transfer menempel saat dibayar.
@@ -84,10 +85,10 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   };
 
   const cells = [
-    ['Jenis pembayaran', isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
+    ['Jenis pembayaran', refund ? 'Refund kredit pelanggan' : isDp ? `Di muka · ${termText(po?.term)}` : 'Pelunasan faktur'],
     ['Tanggal pengajuan', formatDate(pr.date)],
     ['Jadwal pembayaran', pr.scheduledPayDate ? formatDate(pr.scheduledPayDate) : 'Belum dicatat'],
-    poList.length > 1
+    refund ? ['Retur penjualan', <a key="ret" href={'#penjualan/return/' + pr.refundReturnId}>{pr.returnNumber}</a>] : poList.length > 1
       ? ['Pesanan', <Group key="po" gap={6} wrap="wrap">{poList.map((p) => <DocNumber key={p.id} onClick={() => go({ name: 'po', id: p.id })}>{p.number}</DocNumber>)}</Group>]
       : [po ? poDocLabel(po) : 'Pesanan', po ? <DocNumber onClick={() => go({ name: 'po', id: po.id })}>{po.number}</DocNumber> : '—'],
     ['Tanggal bayar', pr.paidAt ? formatDate(pr.paidAt) : 'Belum dibayar'],
@@ -177,7 +178,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
       {pr.status === 'ditolak' && (
         <Callout tone="stop" title={`Payment Request ditolak: ${prRejectKind(pr).label.toLowerCase()}`}>
           {pr.note || 'Tanpa catatan.'}{' '}
-          {prRejectKind(pr).value === 'batal'
+          {refund ? 'Saldo kredit tersedia kembali di retur penjualan.' : prRejectKind(pr).value === 'batal'
             ? 'Tagihannya diminta dibatalkan. Hutangnya masih tercatat sampai biaya atau fakturnya dibatalkan.'
             : 'Hutangnya tetap terbuka. Accounting mengajukan payment request baru dari faktur atau biayanya.'}
         </Callout>
@@ -217,7 +218,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
               )}
             </Card>
 
-            {isDp ? (
+            {refund ? null : isDp ? (
               <Section divided flush icon={Receipt} title="Dasar pembayaran" description="Nilai yang ditagih di muka, dihitung dari nilai pesanan">
                 {po ? (
                   <Stack gap={6} p="lg">
@@ -388,10 +389,10 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
                   {rupiah(pr.amount)}
                 </Text>
                 <Text fz="xs" c="slate.6" mt="xs">
-                  {isDp ? (po ? `Uang muka ${advancePct(po.term)}% dari ${poDocLabel(po)}` : 'Uang muka') : `${invoices.length} faktur · ${payees.length} vendor`}
+                  {refund ? pr.returnNumber : isDp ? (po ? `Uang muka ${advancePct(po.term)}% dari ${poDocLabel(po)}` : 'Uang muka') : `${invoices.length} faktur · ${payees.length} vendor`}
                 </Text>
               </Box>
-              {isDp ? (
+              {refund ? null : isDp ? (
                 <Box px="lg" py="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
                   <Text fz="xs" fw={700} c="slate.8" mb="sm">Dasar uang muka</Text>
                   {po ? (
@@ -428,7 +429,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
               steps={chainSteps(pr, 'pr', { settled: pr.status !== 'diajukan' && pr.status !== 'ditolak', rejected: pr.status === 'ditolak' })}
               log={legacyLog(pr)}
             />
-            <PurchaseFlow pb={pb} go={go} current={{ kind: 'pr', id: pr.id }} />
+            {!refund && <PurchaseFlow pb={pb} go={go} current={{ kind: 'pr', id: pr.id }} />}
           </Stack>
         </Grid.Col>
       </Grid>

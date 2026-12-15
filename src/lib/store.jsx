@@ -5,7 +5,8 @@ import { seedContacts, seedGroups } from '@/pages/Kontak/data.js';
 import { seedSales } from '@/pages/Penjualan/data.js';
 import { seedOrders } from '@/pages/Penjualan/orders.js';
 import { seedQuotes } from '@/pages/Penjualan/quotes.js';
-import { seedReturns } from '@/pages/Penjualan/returns.js';
+import { loadCreditSales, saveCreditSales } from '@/pages/Penjualan/creditStorage.js';
+import { seedReturns, withRefunds } from '@/pages/Penjualan/returns.js';
 import { LATE_TERM_STARTERS, paymentTermsSeed } from '@/pages/Pembelian/paymentTerms.js';
 import { warehouseLogsSeed, warehousesSeed } from '@/pages/Gudang/data.js';
 import { defaultCompanySettings } from '@/pages/Pengaturan/settings.js';
@@ -258,10 +259,12 @@ function loadPb() {
 export function DataProvider({ children }) {
   const [contacts, setContacts] = useState(seedContacts);
   const [groups, setGroups] = useState(seedGroups);
-  const [sales, setSales] = useState(seedSales);
+  const [savedSales] = useState(loadCreditSales);
+  const [sales, setSales] = useState(savedSales?.sales ?? seedSales);
   const [orders, setOrders] = useState(seedOrders);
   const [quotes, setQuotes] = useState(seedQuotes);
-  const [salesReturns, setSalesReturns] = useState(seedReturns);
+  const [salesReturns, setSalesReturns] = useState(savedSales?.salesReturns ?? seedReturns);
+  useEffect(() => saveCreditSales(sales, salesReturns), [sales, salesReturns]);
   // Modul Pembelian: semua dokumen dalam satu state agar tahap-tahapnya saling terhubung.
   const [pb, setPb] = useState(loadPb);
   const [produk, setProduk] = useState(loadProduk);
@@ -344,7 +347,7 @@ export function DataProvider({ children }) {
       setOrders,
       quotes,
       setQuotes,
-      salesReturns,
+      salesReturns: salesReturns.map((ret) => withRefunds(ret, pb.prs)),
       setSalesReturns,
       products: produk.products,
       productCategories: produk.categories,
