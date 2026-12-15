@@ -37,10 +37,10 @@ import NumberField from '@/components/NumberField.jsx';
 import AttachmentList from './Attachments.jsx';
 import { Callout, CopyIcon, Field, FormModal, StatusPill, blockedProps } from './components.jsx';
 import TermBreakdown from './TermBreakdown.jsx';
-import GoodsPlanFields, { initialGoodsPlan, validGoodsPlan } from './GoodsPlanFields.jsx';
+import GoodsPlanFields, { initialGoodsPlan, maxGoodsStages, validGoodsPlan } from './GoodsPlanFields.jsx';
 import { periodOptions, personLabel, TODAY } from './data.js';
 import { logEntry, receiptKind, signApproval } from './permissions.js';
-import { snapshotTerm, termFields } from './paymentTerms.js';
+import { snapshotTerm, termFields, termMechanics } from './paymentTerms.js';
 import {
   REJECT_KINDS,
   RETURN_STATUS,
@@ -98,6 +98,10 @@ import {
   pvPaid,
   pvCanPay,
   pvStatus,
+  SHIPPING_MODES,
+  shippingBillingText,
+  shippingMode,
+  shippingRowLabel,
 } from './utils.js';
 import { toast } from './usePb.js';
 import { useData } from '@/lib/store.jsx';
@@ -172,12 +176,20 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const isJasa = poAllJasa(fppbj);
   const hasJasa = fppbj.items.some((i) => i.kind === 'jasa');
   const hasBarang = fppbj.items.some((i) => i.kind !== 'jasa');
+  // Barang yang dilacak stoknya wajib lewat FPB: faktur langsung dari PO mendebit Persediaan
+  // tanpa menambah stok di Gudang, jadi buku besar dan kartu stok tidak lagi cocok.
+  const { products } = useData();
+  const stockItems = fppbj.items.filter((i) => i.kind !== 'jasa' && productOfItem(products ?? [], i)?.tracked);
   // Katalog syarat pembayaran datang dari Pengaturan, bukan daftar tetap di kode.
   // Hanya termin aktif yang berlaku untuk jenis permintaan ini yang ditawarkan.
+  // Termin bertahap untuk barang butuh minimal 2 qty: kirim 1 pcs tidak bisa dipecah.
+  const goodsStageMax = maxGoodsStages(fppbj.items);
+  const stagedGoods = (t) => hasBarang && (t.split === 'terms' || t.split === 'periods');
   const termCatalog = (pb.paymentTerms ?? []).filter(
     (t) => t.active !== false && (t.scope === 'both' || (!(hasJasa && hasBarang) && t.scope === (isJasa ? 'jasa' : 'barang'))),
   );
-  const defaultTerm = termCatalog.find((t) => t.id === editing?.term?.type) ?? termCatalog[0] ?? null;
+  const qtyBlocked = (t) => stagedGoods(t) && goodsStageMax < 2;
+  const defaultTerm = termCatalog.find((t) => t.id === editing?.term?.type) ?? termCatalog.find((t) => !qtyBlocked(t)) ?? termCatalog[0] ?? null;
   const d0 = defaultTerm?.defaults ?? {};
   const initialPlanCount = defaultTerm?.split === 'terms' ? d0.goodsTerms : defaultTerm?.split === 'periods' ? d0.periods : 1;
 
@@ -203,6 +215,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     // Ongkir dan diskon sifatnya opsional: penawaran tanpa keduanya tetap sah.
     // Diskon disimpan sebagai mode + nilai supaya diskon persen tetap persen.
     shipping: editing?.shipping ?? 0,
+    shippingMode: shippingMode(editing),
     discMode: editing?.discount?.mode ?? 'rp',
     discValue: editing?.discount?.value ?? 0,
     // Apakah barang/jasanya melewati serah terima. Bawaannya ya — itu keadaan normal,
@@ -223,9 +236,33 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const set = (p) => { setSub(true); setF((x) => ({ ...x, ...p })); };
   const setLine = (id, p) => { setSub(true); setLines((l) => ({ ...l, [id]: { ...l[id], ...p } })); };
 
+  // Dasar tagihan: barang selalu lewat FPB. Jasa boleh lewat BAPP atau langsung dari SPK.
+  // Permintaan campuran barang + jasa tetap lewat FPB dan BAPP; yang murni barang atau murni
+  // jasa boleh ditagih langsung dari PO/SPK (barang habis pakai, lisensi, langganan, sewa).
+  const canSkipReceipt = isJasa || !hasJasa;
+  const poBlocked = !isJasa && stockItems.length > 0;
+  const noReceipt = canSkipReceipt && !f.withReceipt;
+  const docRcv = isJasa ? 'BAPP' : 'FPB';
+  // Termin yang bergantung pada bukti serah terima butuh FPB/BAPP: milestone progres, tahap
+  // kirim barang, dan pelepasan retensi. Tagihan berkala jasa tidak.
+  const needsBapp = (t) => t.split === 'terms' || (hasBarang && t.split === 'periods') || !!t.retention;
+  const blockReason = (t) => (qtyBlocked(t) ? 'qty' : noReceipt && needsBapp(t) ? 'bapp' : null);
+  const termBlocked = (t) => !!blockReason(t);
+  const pickDasar = (withReceipt) => {
+    if (!withReceipt && poBlocked) return;
+    set({ withReceipt });
+    // Termin yang sedang dipilih jadi tidak sah tanpa BAPP: pindah ke termin pertama yang sah.
+    const cur = termCatalog.find((t) => t.id === f.termType);
+    if (!withReceipt && cur && needsBapp(cur)) {
+      const next = termCatalog.find((t) => !qtyBlocked(t) && !needsBapp(t));
+      if (next) pickTerm(next.id);
+    }
+  };
+
   // Spesifikasi termin yang sedang dipilih; `fields` menentukan isian tambahan yang wajib.
   const selectedSpec = termCatalog.find((t) => t.id === f.termType) ?? defaultTerm;
-  const spec = selectedSpec ? { ...selectedSpec, ...(!hasJasa && { scope: 'barang', split: 'receipt' }), ...(hasBarang && { dpOutOfSchedule: false }) } : null;
+  // Tanpa serah terima tidak ada tanggal penerimaan, jadi jatuh tempo dihitung sejak faktur.
+  const spec = selectedSpec ? { ...selectedSpec, ...(!hasJasa && { scope: 'barang', split: 'receipt' }), ...(hasBarang && { dpOutOfSchedule: false }), ...(noReceipt && { dueFrom: 'invoice' }) } : null;
   const needsGoodsPlan = hasBarang && (selectedSpec?.split === 'terms' || selectedSpec?.split === 'periods');
   const needs = (key) => termFields(spec).includes(key);
   // Ganti termin = pakai nilai awal termin yang baru, supaya definisi di Pengaturan terasa.
@@ -259,7 +296,20 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
           quoteGross,
         )
       : 0;
-  const shipRp = Math.max(0, Number(f.shipping) || 0);
+  const shipInput = Math.max(0, Number(f.shipping) || 0);
+  // Jumlah termin yang menanggung ongkir: tahap kirim untuk barang, termin progres/periode
+  // untuk jasa. Bayar penuh di muka hanya punya satu tagihan, jadi tidak ada yang dibagi.
+  const termNow = buildTerm(f, spec);
+  const shipStops = termMechanics(termNow).advance === 'full' ? 1
+    : hasBarang ? (needsGoodsPlan ? deliveryPlan.length : 1)
+      : needs('terms') ? Number(f.terms) || 1 : needs('period') ? Number(f.periods) || 1 : 1;
+  const shipModeNow = shipInput > 0 && shipStops > 1 ? f.shippingMode : 'once';
+  const shipRp = shipModeNow === 'perTerm' ? shipInput * shipStops : shipInput;
+  // Teks cara tagih ongkir ditulis untuk barang; jasa memakai BAPP, dan tanpa BAPP acuannya tagihan.
+  const shipWords = (txt) => (noReceipt
+    ? txt.replace('di termin pertama setelah barang diterima', 'di tagihan pertama').replace('Dibagi ke termin penerimaan', 'Dibagi ke semua tagihan').replace(/termin penerimaan/g, 'tagihan').replace('Per termin', 'Per tagihan')
+    : hasBarang ? txt
+      : txt.replace('barang diterima', 'BAPP').replace(/termin penerimaan/g, 'termin BAPP'));
   const offer = offerAmounts(fppbj.items.map(i => ({ ...lines[i.id], qty: i.qty, ppnIncluded: ppnIncl })), discRp, shipRp);
   const quoteNet = quoteGross - discRp + shipRp;
   // Termin dibagi dari nilai yang benar-benar ditagih vendor, jadi sesudah diskon dan ongkir.
@@ -297,6 +347,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
   const errors = {
     deliveryPlan: needsGoodsPlan && !validGoodsPlan(fppbj.items, deliveryPlan) && 'Total qty setiap barang harus sama dengan permintaan dan setiap termin harus berisi barang.',
     vendor: !vendorId && 'Vendor wajib dipilih',
+    receipt: noReceipt && poBlocked && 'Barang yang dilacak stoknya harus lewat FPB. Pilih "Setelah barang diterima (FPB)".',
     no: !f.no.trim() && 'No. penawaran wajib diisi',
     file: !f.file && 'Berkas penawaran wajib diunggah',
     validUntil: !f.validUntil && 'Masa berlaku wajib diisi',
@@ -305,7 +356,9 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
     terms: needs('terms') && !(f.terms >= 2) && 'Termin progres minimal 2',
     pcts: needs('terms') && f.terms >= 2 && Math.abs(pctSum - 100) > 0.05 && `Total bobot termin harus 100% (sekarang ${pctSum}%)`,
     retention: needs('retention') && !(f.retentionPct > 0 && f.retentionMonths > 0) && 'Retensi dan masa pemeliharaan wajib diisi',
-    termType: termCatalog.length === 0 && 'Belum ada syarat pembayaran yang bisa dipilih',
+    termType: (termCatalog.length === 0 && 'Belum ada syarat pembayaran yang bisa dipilih')
+      || (selectedSpec && blockReason(selectedSpec) === 'qty' && `Termin ini butuh minimal 2 qty barang; permintaan ini hanya ${goodsStageMax}`)
+      || (selectedSpec && blockReason(selectedSpec) === 'bapp' && `Termin ini butuh ${docRcv}. Ubah dasar tagihan atau ganti termin.`),
     periods: needs('period') && !(f.periods >= 1) && 'Jumlah periode minimal 1',
     taxes: offer.payable < 0 && 'Potongan pajak melebihi jumlah tagihan',
     prices: fppbj.items.some((i) => !(lines[i.id].price > 0)) && 'Isi harga untuk semua item',
@@ -331,9 +384,11 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
       deliveryPlan: hasBarang ? (needsGoodsPlan ? deliveryPlan : initialGoodsPlan(fppbj.items, 1)) : [],
       lead: Number(f.lead),
       warranty: f.warrantyValue > 0 ? `${f.warrantyValue} ${f.warrantyUnit}` : '',
-      withReceipt: hasBarang || f.withReceipt,
+      withReceipt: !canSkipReceipt || f.withReceipt,
       // Keduanya opsional: 0 / null berarti vendor tidak menagih ongkir dan tidak memberi diskon.
-      shipping: shipRp,
+      shipping: shipInput,
+      shippingMode: shipModeNow,
+      shippingStops: shipStops,
       discount: Number(f.discValue) > 0 ? { mode: f.discMode, value: Number(f.discValue) } : null,
       lines: fppbj.items.map((i) => ({
         itemId: i.id,
@@ -460,7 +515,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               <NumberField
-                label="Ongkos kirim"
+                label={shipModeNow === 'perTerm' ? 'Ongkos kirim per termin' : 'Ongkos kirim'}
                 size="sm"
                 radius="md"
                 money
@@ -520,32 +575,26 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
               </Box>
             </SimpleGrid>
             {/* Ringkasan nilai penawaran, supaya pengaruh diskon dan ongkir langsung terlihat. */}
-            <Box style={{ borderTop: '1px solid var(--mantine-color-gray-2)', paddingTop: 8 }}>
-              <Group justify="space-between" gap="xs">
-                <Text fz="xs" c="slate.6">Subtotal item</Text>
-                <Text fz="xs" fw={600} c="slate.8">{rupiah(quoteGross)}</Text>
-              </Group>
-              {discRp > 0 && (
-                <Group justify="space-between" gap="xs" mt={2}>
-                  <Text fz="xs" c="slate.6">Diskon{f.discMode === 'pct' ? ` ${Number(f.discValue)}%`.replace('.', ',') : ''}</Text>
-                  <Text fz="xs" fw={600} c="green.8">-{rupiah(discRp)}</Text>
+            <Stack gap={4} style={{ borderTop: '1px solid var(--mantine-color-gray-2)', paddingTop: 8, fontVariantNumeric: 'tabular-nums' }}>
+              {[
+                discRp > 0 && ['Subtotal item', rupiah(quoteGross)],
+                discRp > 0 && [`Diskon${f.discMode === 'pct' ? ` ${Number(f.discValue)}%`.replace('.', ',') : ''}`, `−${rupiah(discRp)}`, 'red.7'],
+                ['Nilai sebelum pajak', rupiah(offer.dpp)],
+                ...[...offer.taxRows]
+                  .sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1))
+                  .map((t) => [taxLabel(t), `${t.effect === 'deduct' ? '−' : '+'}${rupiah(t.amount)}`, t.effect === 'deduct' ? 'red.7' : undefined]),
+                shipRp > 0 && [shippingRowLabel({ shipping: shipInput, shippingMode: shipModeNow, shippingStops: shipStops }), `+${rupiah(shipRp)}`],
+              ].filter(Boolean).map(([label, value, color]) => (
+                <Group key={label} justify="space-between" gap="xs" wrap="nowrap">
+                  <Text fz="xs" c="slate.6">{label}</Text>
+                  <Text fz="xs" fw={600} c={color ?? 'slate.8'}>{value}</Text>
                 </Group>
-              )}
-              {shipRp > 0 && (
-                <Group justify="space-between" gap="xs" mt={2}>
-                  <Text fz="xs" c="slate.6">Ongkos kirim</Text>
-                  <Text fz="xs" fw={600} c="slate.8">{rupiah(shipRp)}</Text>
-                </Group>
-              )}
-              {offer.taxRows.filter(t => t.effect === 'add').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="xs">{taxLabel(t)}</Text><Text fz="xs">{t.effect === 'deduct' ? '−' : ''}{rupiah(t.amount)}</Text></Group>)}
-              <Group justify="space-between" gap="xs" mt={4}>
-                <Text fz="xs" fw={700} c="slate.9">Nilai penawaran</Text>
-                <Text fz="sm" fw={700} c="slate.9">{rupiah(offer.total)}</Text>
+              ))}
+              <Group justify="space-between" gap="xs" pt={6} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                <Text fz="xs" fw={700} c="slate.9">{offer.pph > 0 ? 'Dibayar ke vendor' : 'Nilai penawaran'}</Text>
+                <Text fz="sm" fw={700} c="slate.9">{rupiah(offer.pph > 0 ? offer.payable : offer.total)}</Text>
               </Group>
-
-              {offer.taxRows.filter(t => t.effect === 'deduct').map(t => <Group key={taxLabel(t)} justify="space-between"><Text fz="xs">{taxLabel(t)}</Text><Text fz="xs">{t.effect === 'deduct' ? '−' : ''}{rupiah(t.amount)}</Text></Group>)}
-              {offer.pph > 0 && <Group justify="space-between"><Text fz="xs" fw={600}>Dibayar ke vendor</Text><Text fz="xs" fw={700}>{rupiah(offer.payable)}</Text></Group>}
-            </Box>
+            </Stack>
           </Stack>
         </Box>
 
@@ -558,17 +607,54 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                 Dokumen → Syarat Pembayaran</strong>, minimal satu yang berlaku untuk {isJasa ? 'jasa' : 'barang'}.
               </Callout>
             )}
+            {/* Dasar tagihan ditanya sebelum termin: menentukan termin mana yang masuk akal. */}
+            {canSkipReceipt ? (
+              <Radio.Group label="Dasar tagihan" withAsterisk size="sm" value={f.withReceipt ? 'bapp' : 'spk'} onChange={(v) => pickDasar(v === 'bapp')}>
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" mt={6}>
+                  {(isJasa ? [
+                    { value: 'bapp', label: 'Setelah pekerjaan diperiksa (BAPP)', desc: 'Faktur dibuat dari BAPP. Contoh: renovasi, instalasi, perbaikan.' },
+                    { value: 'spk', label: 'Langsung dari SPK', desc: 'Tanpa pemeriksaan; vendor menagih sesuai jadwal. Contoh: cleaning service, security, sewa, langganan.' },
+                  ] : [
+                    { value: 'bapp', label: 'Setelah barang diterima (FPB)', desc: 'Barang dicek dan dicatat gudang dulu; faktur dibuat dari FPB. Untuk barang persediaan.' },
+                    { value: 'spk', label: 'Langsung dari PO', desc: 'Tanpa penerimaan gudang; faktur dibuat dari PO. Contoh: ATK habis pakai, tinta, lisensi software.' },
+                  ]).map((o) => (
+                    <Box key={o.value} p="sm" style={{ ...tableFrame, cursor: o.value === 'spk' && poBlocked ? 'not-allowed' : 'pointer', opacity: o.value === 'spk' && poBlocked ? 0.6 : 1, border: `1px solid var(--mantine-color-${(f.withReceipt ? 'bapp' : 'spk') === o.value ? 'primary-6' : 'gray-3'})` }} onClick={() => pickDasar(o.value === 'bapp')}>
+                      <Radio value={o.value} label={o.label} description={o.desc} disabled={o.value === 'spk' && poBlocked} styles={{ label: { fontWeight: 600 } }} />
+                    </Box>
+                  ))}
+                </SimpleGrid>
+                {sub && errors.receipt && <Text fz="xs" c="red.7" mt={6}>{errors.receipt}</Text>}
+                {poBlocked && (
+                  <Text fz="xs" c="slate.6" mt={6}>Langsung dari PO tidak bisa dipilih: {stockItems.map((i) => i.desc).join(', ')} dilacak stoknya, jadi harus diterima gudang lewat FPB.</Text>
+                )}
+                {noReceipt && !isJasa && (
+                  <Text fz="xs" c="orange.8" mt={6}>Stok tidak bertambah dan ongkir tidak masuk harga perolehan. Pakai untuk barang habis pakai atau non-stok.</Text>
+                )}
+              </Radio.Group>
+            ) : (
+              <Box>
+                <Text fz="sm" fw={500}>Dasar tagihan</Text>
+                <Text fz="xs" c="slate.6">Permintaan campuran: barang ditagih dari penerimaan barang (FPB), jasa dari BAPP.</Text>
+              </Box>
+            )}
             <Select
               label="Termin bayar"
               withAsterisk
               size="sm"
               radius="md"
               allowDeselect={false}
-              data={termCatalog.map((t) => ({ value: t.id, label: t.label }))}
+              data={termCatalog.map((t) => ({ value: t.id, label: t.label, disabled: termBlocked(t) && t.id !== f.termType }))}
               disabled={termCatalog.length === 0}
               placeholder={termCatalog.length === 0 ? 'Belum ada pilihan' : undefined}
               error={sub && errors.termType}
-              description={spec ? [spec.hint, spec.example && `contoh: ${spec.example}`].filter(Boolean).join(' · ') : undefined}
+              description={[
+                // Hint katalog ditulis untuk jalur BAPP; tanpa BAPP acuannya faktur vendor.
+                spec && `${[noReceipt ? spec.hint?.replace(/BAPP( periode)?|barang diterima/g, 'faktur') : spec.hint, spec.example && `contoh: ${spec.example}`].filter(Boolean).join(' · ')}.`,
+                termCatalog.some((t) => blockReason(t) === 'qty') && `Termin bertahap tidak bisa dipilih: total qty barang hanya ${goodsStageMax}, tidak bisa dikirim lebih dari sekali.`,
+                termCatalog.some((t) => blockReason(t) === 'bapp') && (isJasa
+                  ? 'Termin progres dan retensi tidak bisa dipilih tanpa BAPP, karena tiap tagihannya butuh bukti pekerjaan.'
+                  : 'Termin kirim bertahap tidak bisa dipilih tanpa FPB, karena tiap tahapnya ditagih dari penerimaan barang.'),
+              ].filter(Boolean).join(' ') || undefined}
               value={f.termType}
               onChange={pickTerm}
             />
@@ -607,7 +693,7 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
                   />
                 )}
                 {needs('due') && (
-                  <NumberField label="Jatuh tempo faktur (hari)" size="sm" radius="md" min={0} max={180} clampBehavior="strict" value={f.dueDays} onChange={(v) => set({ dueDays: Number(v) || 0 })} />
+                  <NumberField label="Jatuh tempo faktur (hari)" description={spec?.dueFrom === 'invoice' ? 'Dihitung sejak tanggal faktur vendor' : `Dihitung sejak ${isJasa ? 'BAPP' : 'barang diterima'}`} inputWrapperOrder={['label', 'input', 'description', 'error']} size="sm" radius="md" min={0} max={180} clampBehavior="strict" value={f.dueDays} onChange={(v) => set({ dueDays: Number(v) || 0 })} />
                 )}
                 {needs('retention') && (
                   <Box style={{ gridColumn: 'span 2' }}>
@@ -702,27 +788,22 @@ export function QuoteModal({ opened, onClose, fppbj, pb, editing, single }) {
               </Box>
             )}
 
-            {/* Menentukan rantai dokumen sesudah PO/SPK, jadi ditanyakan di sini — bukan
-                ditebak belakangan dari ada atau tidaknya FPB/BAPP yang tercatat. Diberi label
-                sendiri supaya tidak terbaca sebagai bagian dari termin bayar di atasnya. */}
-            <Input.Wrapper label={`Serah terima ${isJasa ? 'jasa' : 'barang'}`} withAsterisk size="sm">
+            {/* Ditanyakan sesudah termin: jumlah tagihan setelah penerimaan baru diketahui di sini. */}
+            {shipInput > 0 && shipStops > 1 && (
               <Box style={tableFrame} p="sm">
-                <Switch
+                <Radio.Group
+                  label={`Cara tagih ongkir ${rupiah(shipInput)}`}
                   size="sm"
-                  labelPosition="left"
-                  justify="space-between"
-                  w="100%"
-                  label={`Ada penerimaan ${isJasa ? 'jasa (BAPP)' : 'barang (FPB)'}`}
-                  description={f.withReceipt
-                    ? `${isJasa ? 'Pekerjaan diperiksa dan dituangkan dalam berita acara' : 'Barang diterima gudang dan dicatat'} dulu; faktur dibuat dari ${isJasa ? 'BAPP' : 'FPB'} itu.`
-                    : `Tidak ada serah terima. Setelah ${isJasa ? 'SPK' : 'PO'} terbit, fakturnya langsung dibuat dari ${isJasa ? 'SPK' : 'PO'} itu.`}
-                  checked={hasBarang || f.withReceipt}
-                  disabled={hasBarang}
-                  onChange={(e) => set({ withReceipt: e.currentTarget.checked })}
-                  styles={{ body: { alignItems: 'center' }, labelWrapper: { flex: 1 } }}
-                />
+                  value={f.shippingMode}
+                  onChange={(v) => set({ shippingMode: v })}
+                >
+                  <Stack gap={6} mt={6}>
+                    {SHIPPING_MODES.map((m) => <Radio key={m.value} value={m.value} label={shipWords(m.label)} />)}
+                  </Stack>
+                </Radio.Group>
+                <Text fz="xs" c="slate.6" mt={6}>{shipWords(shippingBillingText(shipModeNow, shipStops, shipInput))}</Text>
               </Box>
-            </Input.Wrapper>
+            )}
 
             <Input.Wrapper label="Garansi / masa layanan" size="sm">
               <Group gap="xs" wrap="nowrap">
@@ -2395,7 +2476,7 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
           {/* Termin dirinci per tahap: berapa dan kapan jatuh tempo tiap pembayaran. */}
           <Box mt="sm">
             <Text fz={11} c="slate.6" mb={4}>Termin bayar</Text>
-            <TermBreakdown term={q.term} total={offer.total} jasa={isJasa} mixed={!isJasa && fppbj.items.some((i) => i.kind === 'jasa')} />
+            <TermBreakdown quote={q} term={q.term} total={offer.total - offer.ship} jasa={isJasa} mixed={!isJasa && fppbj.items.some((i) => i.kind === 'jasa')} />
           </Box>
         </InfoCard>
 
@@ -2451,7 +2532,7 @@ export function QuoteDetailModal({ opened, onClose, quote: q, fppbj, pb }) {
                   ...[...offer.taxRows]
                     .sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1))
                     .map((tax) => [taxLabel(tax), `${tax.effect === 'deduct' ? '−' : '+'}${rupiah(tax.amount)}`, tax.effect === 'deduct' ? 'red.7' : undefined]),
-                  offer.ship > 0 && ['Ongkos kirim', `+${rupiah(offer.ship)}`],
+                  offer.ship > 0 && [shippingRowLabel(q), `+${rupiah(offer.ship)}`],
                 ].filter(Boolean).map(([label, value, color]) => (
                   <Table.Tr key={label}>
                     <Table.Td colSpan={3} ta="right" fz="xs" c="slate.6">{label}</Table.Td>

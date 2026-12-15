@@ -43,6 +43,10 @@ export function termFields(def) {
 // diisi tanpa menyiapkan katalog dari nol dulu. Hapus saja yang tidak dipakai gedung Anda.
 const starter = (o) => ({ hint: '', example: '', active: true, dueFrom: 'receipt', defaults: {}, ...o });
 
+// Termin awal yang ditambahkan setelah aplikasi sudah dipakai. Dimasukkan sekali ke katalog
+// tersimpan (lihat loadPb); kalau kemudian dihapus pengguna, tidak muncul lagi.
+export const LATE_TERM_STARTERS = ['kirim-bertahap'];
+
 export const paymentTermsSeed = [
   // --- Barang (PO): patokannya pengiriman ---
   starter({
@@ -59,6 +63,13 @@ export const paymentTermsSeed = [
     id: 'cbd', label: 'CBD — bayar sebelum kirim', scope: 'barang',
     hint: '100% dibayar sebelum barang dikirim', example: 'Vendor baru, pembelian kecil',
     advance: 'full', split: 'none', due: false,
+  }),
+  // Barang dikirim bertahap: tiap penerimaan (FPB) ditagih sendiri. Jumlah tahap dan qty
+  // per tahap diisi di penawaran vendor.
+  starter({
+    id: 'kirim-bertahap', label: 'Kirim bertahap — bayar per penerimaan', scope: 'barang',
+    hint: 'Barang dikirim beberapa tahap, tiap tahap ditagih setelah diterima', example: 'Seragam, material proyek, pengadaan dalam jumlah besar',
+    advance: 'none', split: 'terms', due: true, defaults: { goodsTerms: 3, dueDays: 30 },
   }),
 
   // --- Jasa (SPK): patokannya penyelesaian pekerjaan ---

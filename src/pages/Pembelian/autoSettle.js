@@ -18,6 +18,7 @@ import {
   uid,
   uninvoicedLines,
   uninvoicedPoLines,
+  invoiceShippingFor,
 } from './utils.js';
 import { TODAY } from './data.js';
 
@@ -70,6 +71,10 @@ export function settleFullAdvance(pb) {
         date: later(b.date, s.inv.date) > TODAY ? TODAY : later(b.date, s.inv.date),
         dueDate: later(b.date, s.inv.date) > TODAY ? TODAY : later(b.date, s.inv.date),
         lines: b.lines,
+        // Ongkir tidak ikut uang muka 100%, jadi faktur yang membawa ongkir menyisakan tagihan
+        // dan dilewati di bawah: dicatat manual dari form faktur.
+        shipping: invoiceShippingFor(b.lines, pb.pos, invoices),
+        freightSeparate: true,
         pphPct: s.inv.pphPct || 0,
         files: s.inv.files ?? [],
         note: AUTO_SETTLE_NOTE,

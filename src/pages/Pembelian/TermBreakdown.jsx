@@ -5,7 +5,7 @@
 import { Box, Group, Stack, Text } from '@mantine/core';
 import { termMechanics } from './paymentTerms.js';
 import { periodOptions } from './data.js';
-import { advancePct, dueDaysOf, effectivePoTerm, poAllJasa, poSubtotal, poTotal, rupiah, scheduleCount, termPcts } from './utils.js';
+import { advancePct, dueDaysOf, effectivePoTerm, poAllJasa, poSubtotal, poTotal, quoteShipping, rupiah, scheduleCount, shippingMode, shippingStops, termPcts } from './utils.js';
 
 // Batas termin yang dirinci satu per satu; lebih dari ini diringkas jadi satu baris.
 const MAX_ROWS = 4;
@@ -19,7 +19,7 @@ function dueText(t, mech, jasa) {
 
 // Dipakai untuk PO/SPK maupun penawaran vendor: cukup termin, nilai total, dan apakah
 // isinya jasa semua (menentukan sebutan "BAPP" vs "barang diterima").
-export function termStages({ term: t, total = 0, jasa = false, mixed = false, dppRatio = 1 }) {
+export function termStages({ term: t, total = 0, jasa = false, mixed = false, dppRatio = 1, withReceipt = true }) {
   if (!t) return [];
   const mech = termMechanics(t);
   const pct = advancePct(t);
@@ -47,7 +47,10 @@ export function termStages({ term: t, total = 0, jasa = false, mixed = false, dp
   const paid = rest - ret;
   const due = dueText(t, mech, jasa);
 
-  if (!jasa) stages.push({ key: 'goods', label: 'Penerimaan barang', sub: 'Qty diterima dan belum difaktur × harga satuan, dikurangi DP dan retensi bila ada', amount: null, due });
+  if (!jasa) stages.push(withReceipt
+    ? { key: 'goods', label: 'Penerimaan barang', sub: 'Qty diterima dan belum difaktur × harga satuan, dikurangi DP dan retensi bila ada', amount: null, due }
+    // Tanpa FPB: faktur dibuat langsung dari PO atas qty yang dipesan.
+    : { key: 'goods', label: 'Tagihan dari PO', sub: 'Qty dipesan dan belum difaktur × harga satuan, dikurangi DP bila ada', amount: null, due });
   if (mixed) {
     stages.push({ key: 'service', label: 'Progres jasa', sub: mech.split === 'terms' ? `${scheduleCount(t)} termin BAPP: ${termPcts(t).join('% / ')}% dari nilai jasa` : mech.split === 'periods' ? 'Sesuai BAPP per periode' : 'Satu tagihan setelah BAPP penyelesaian', amount: null, due: dueText(t, mech, true) });
   } else if (!jasa) {
@@ -77,12 +80,32 @@ export function termStages({ term: t, total = 0, jasa = false, mixed = false, dp
   return stages;
 }
 
+// Baris ongkir di rincian termin. Ongkir tidak ikut persen termin: tagihannya menempel ke
+// termin penerimaan sesuai cara tagih yang disepakati di penawaran, dan DP tidak menanggungnya.
+// `doc` = penawaran atau PO; PO menyimpan total ongkir, penawaran menyimpan nominal yang diisi.
+function shippingStage(doc, isPo, jasa) {
+  const mode = shippingMode(doc);
+  const stops = shippingStops(doc);
+  const total = isPo ? Number(doc?.shipping) || 0 : quoteShipping(doc);
+  if (total <= 0) return null;
+  const sub = mode === 'perTerm' && stops > 1 ? `${rupiah(Math.round(total / stops))} × ${stops} termin penerimaan`
+    : mode === 'split' && stops > 1 ? `dibagi ke ${stops} termin penerimaan sesuai nilai yang ditagih`
+      : doc?.withReceipt === false ? 'ditagih sekali bersama tagihan pertama'
+        : `ditagih sekali di termin pertama setelah ${jasa ? 'BAPP' : 'barang diterima'}`;
+  return { key: 'ship', label: 'Ongkos kirim', sub, amount: total, due: 'bersama tagihan termin penerimaan' };
+}
+
 // Pakai `po` untuk pesanan, atau `term` + `total` (+ `jasa`) untuk penawaran.
-export default function TermBreakdown({ po, term, total, jasa, mixed = false, noPrice = false }) {
+// `total` penawaran = nilai setelah pajak tanpa ongkir; ongkir dibaca dari `quote`.
+export default function TermBreakdown({ po, quote, term, total, jasa, mixed = false, noPrice = false }) {
   const t = po ? effectivePoTerm(po) : term;
   const mech = termMechanics(t);
   const name = (mech.label ?? t?.type ?? '—').split(' (')[0];
-  const stages = termStages(po ? { term: t, total: poTotal(po), jasa: poAllJasa(po), mixed: po.items.some((i) => i.kind === 'jasa') && !poAllJasa(po), dppRatio: poTotal(po) ? poSubtotal(po) / poTotal(po) : 1 } : { term: t, total, jasa, mixed });
+  const withReceipt = (po ?? quote)?.withReceipt !== false;
+  const stages = termStages(po ? { term: t, total: poTotal(po), jasa: poAllJasa(po), mixed: po.items.some((i) => i.kind === 'jasa') && !poAllJasa(po), dppRatio: poTotal(po) ? poSubtotal(po) / poTotal(po) : 1, withReceipt } : { term: t, total, jasa, mixed, withReceipt });
+  const ship = shippingStage(po ?? quote, !!po, po ? poAllJasa(po) : jasa);
+  // Ongkir diletakkan sebelum pelepasan retensi, supaya urutannya tetap urutan waktu tagih.
+  if (ship) stages.splice(stages.findIndex((s) => s.key === 'ret') < 0 ? stages.length : stages.findIndex((s) => s.key === 'ret'), 0, ship);
   return (
     <Stack gap={8}>
       <Text fz="sm" fw={700} c="slate.9">{name}</Text>

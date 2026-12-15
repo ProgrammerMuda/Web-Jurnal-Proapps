@@ -29,6 +29,7 @@ import {
   rupiah,
   termText,
   SCORE_SCALE,
+  shippingRowLabel,
   vendorScore,
   vendorTotals,
 } from './utils.js';
@@ -292,7 +293,7 @@ export default function BiddingForm({ f, role, patchProc, onSubmit, onApprove, o
                       ...[...t.taxRows]
                         .sort((a, b) => (a.effect === 'add' ? 0 : 1) - (b.effect === 'add' ? 0 : 1))
                         .map((tax) => [taxLabel(tax), `${tax.effect === 'deduct' ? '−' : '+'}${rupiah(tax.amount)}`, tax.effect === 'deduct' ? 'red.7' : undefined]),
-                      t.ship > 0 && ['Ongkir', `+${rupiah(t.ship)}`],
+                      t.ship > 0 && [shippingRowLabel(x), `+${rupiah(t.ship)}`],
                     ].filter(Boolean).map(([label, value, color]) => (
                       <Group key={label} justify="space-between" wrap="nowrap">
                         <Text fz="sm" c="slate.7">{label}</Text>

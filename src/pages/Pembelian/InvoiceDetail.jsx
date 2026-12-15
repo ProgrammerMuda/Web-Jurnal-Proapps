@@ -421,6 +421,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
                 {t.dp - t.dpDpp > 0 && lineRow('Potongan uang muka', `-${rupiah(t.dp - t.dpDpp)}`, { c: 'red.7' })}
                 {t.ret > 0 && lineRow('Potongan retur', `-${rupiah(t.ret)}`, { c: 'red.7' })}
                 {t.credit > 0 && lineRow('Alokasi kredit vendor', `-${rupiah(t.credit)}`, { c: 'red.7' })}
+                {t.ship > 0 && lineRow('Ongkos kirim', `+${rupiah(t.ship)}`)}
                 {lineRow('Dibayar ke vendor', rupiah(t.total), { fw: 700 })}
                 {inv.vendorTotal > 0 && Math.abs(inv.vendorTotal - t.total) > 1 && lineRow('Total di invoice vendor', rupiah(inv.vendorTotal), { c: 'orange.8' })}
                 {lineRow('Sudah dibayar', rupiah(t.paid), { c: 'green.8' })}

@@ -591,7 +591,8 @@ export function invTotals(inv, { pos, prs, returns, invoices = [] }) {
   const dp = parts.gross + parts.dpp;
   const ret = invReturns(inv, returns);
   const credit = inv.credit ?? 0; // kredit vendor yang dialokasikan ke faktur ini
-  const total = Math.max(dpp + ppn - pph - dp - ret - retensi - credit, 0);
+  const ship = invShipping(inv);
+  const total = Math.max(dpp + ppn - pph - dp - ret - retensi - credit + ship, 0);
   // Biaya yang sudah dibayar perusahaan saat diajukan (debit otomatis, kartu perusahaan):
   // lunas begitu dibukukan, tanpa Payment Request.
   const paid = inv.paidDirect ? total : prAllocated(inv, prs, { onlyPaid: true });
@@ -604,6 +605,7 @@ export function invTotals(inv, { pos, prs, returns, invoices = [] }) {
     taxRows: taxes?.rows,
     lineTaxRows: taxes?.byLine,
     dpDpp: parts.dpp,
+    ship,
     ret,
     retensi,
     credit,
@@ -709,7 +711,64 @@ export const quoteSum = (q, items) =>
 
 // Ongkos kirim yang ditagih vendor pada penawarannya. Opsional: penawaran tanpa
 // kolom ini (termasuk data lama) berarti ongkir sudah termasuk harga barang.
-export const quoteShipping = (q) => Math.max(0, Number(q?.shipping) || 0);
+// Cara tagih ongkir (opsional, bawaan 'once'):
+//   once    - nominal ongkir ditagih sekali, di termin pertama setelah barang diterima
+//   split   - nominal ongkir dibagi ke termin penerimaan sesuai nilai yang ditagih
+//   perTerm - nominal ongkir ditagih di setiap termin penerimaan (total = nominal x jumlah termin)
+// Termin DP tidak pernah menanggung ongkir karena belum ada pengiriman.
+export const SHIPPING_MODES = [
+  { value: 'once', label: 'Sekali, di termin pertama setelah barang diterima' },
+  { value: 'split', label: 'Dibagi ke termin penerimaan' },
+  { value: 'perTerm', label: 'Per termin' },
+];
+export const shippingMode = (q) => (q?.shippingMode === 'split' || q?.shippingMode === 'perTerm' ? q.shippingMode : 'once');
+export const shippingStops = (q) => Math.max(1, Math.round(Number(q?.shippingStops) || 1));
+
+// --- Ongkir di faktur ---
+// Ongkir ditagih sebagai bagian terpisah dari baris barang (`inv.shipping`: [{ poId, amount }]).
+// Ia tidak masuk DPP barang, jadi potongan DP, retensi, dan pajak barang tidak berubah;
+// ongkir hanya menambah hutang ke vendor.
+export const invShippingRows = (inv) => (inv?.cancelled ? [] : inv?.shipping ?? []);
+export const invShipping = (inv) => sum(invShippingRows(inv), (s) => Number(s.amount) || 0);
+export const shippingBilledOfPo = (poId, invoices) =>
+  sum(liveInvoices(invoices ?? []).flatMap(invShippingRows), (s) => (s.poId === poId ? Number(s.amount) || 0 : 0));
+// Ongkir yang jatuh ke faktur berikutnya satu pesanan, menurut cara tagihnya. `closes`: faktur
+// itu menagih sisa item terakhir pesanan, jadi sisa ongkirnya ikut habis di sana.
+export function shippingDueOf(po, invoices, closes) {
+  const total = Number(po?.shipping) || 0;
+  const left = Math.max(total - shippingBilledOfPo(po?.id, invoices), 0);
+  if (!left) return 0;
+  if (shippingMode(po) === 'once' || closes) return left;
+  return Math.min(Math.round(total / shippingStops(po)), left);
+}
+// Ongkir per pesanan untuk sekumpulan baris faktur yang akan dibuat.
+export function invoiceShippingFor(lines, pos, invoices) {
+  const qtyOf = (poId, itemId) => sum(lines, (l) => (l.poId === poId && l.itemId === itemId ? Number(l.qty) || 0 : 0));
+  return [...new Set(lines.filter((l) => l.qty > 0).map((l) => l.poId))]
+    .map((id) => pos.find((p) => p.id === id))
+    .filter(Boolean)
+    // Pesanan yang sudah punya faktur model lama (porsi ongkirnya ikut ditutup lewat akun
+    // selisih) tidak ditagih ongkir lagi, supaya Belum Ditagih tidak tertutup dua kali.
+    .filter((po) => !liveInvoices(invoices).some((i) => !i.freightSeparate && !isDpInvoice(i) && !isRetentionRelease(i) && i.lines.some((l) => (l.poId ?? i.poId) === po.id)))
+    .map((po) => {
+      const closes = po.items.every((i) => invoicedQtyOfPo(po.id, i.id, invoices) + qtyOf(po.id, i.id) >= i.qty);
+      return { poId: po.id, amount: shippingDueOf(po, invoices, closes) };
+    })
+    .filter((s) => s.amount > 0);
+}
+// Nominal yang diisi di penawaran: total ongkir, atau ongkir per termin untuk mode perTerm.
+export const shippingRate = (q) => Math.max(0, Number(q?.shipping) || 0);
+// Total ongkir yang ditagih vendor; inilah yang ikut total penawaran dan harga perolehan.
+export const quoteShipping = (q) => shippingRate(q) * (shippingMode(q) === 'perTerm' ? shippingStops(q) : 1);
+// Label baris ongkir di ringkasan: ongkir per termin ditulis lengkap supaya totalnya terbaca.
+export const shippingRowLabel = (q) =>
+  shippingMode(q) === 'perTerm' && shippingStops(q) > 1 ? `Ongkir (${shippingStops(q)} × ${rupiah(shippingRate(q))})` : 'Ongkir';
+// Penjelasan cara tagih ongkir, dipakai sebagai helper di form dan keterangan di rincian termin.
+export function shippingBillingText(mode, stops, rate) {
+  if (mode === 'perTerm') return `${rupiah(rate)} × ${stops} termin penerimaan = ${rupiah(rate * stops)}`;
+  if (mode === 'split') return `Dibagi ke ${stops} termin penerimaan sesuai nilai yang ditagih. Termin DP tidak ikut.`;
+  return 'Ditagih sekali di termin pertama setelah barang diterima.';
+}
 // Diskon penawaran dalam rupiah. Disimpan sebagai { mode: 'rp' | 'pct', value }
 // supaya diskon persen ikut menyesuaikan kalau harga item dinegosiasi ulang.
 // Tidak pernah melebihi nilai dasarnya.
@@ -1132,6 +1191,8 @@ export function procSnapshot(f) {
     warranty: q.warranty,
     discount: q.discount,
     shipping: q.shipping,
+    shippingMode: shippingMode(q),
+    shippingStops: shippingStops(q),
     lines: q.lines,
   }));
   return JSON.stringify({
@@ -1224,6 +1285,9 @@ export function buildPOs(f, pos, vendors) {
     // Ongkir yang ditagih vendor ikut ke PO: ia bagian dari harga perolehan barang,
     // jadi harus tersimpan di dokumen yang kelak menghasilkan mutasi stok.
     shipping: f.procurement?.shipping?.[g.vendorId] ?? quoteShipping(g.q),
+    // Cara tagihnya ikut ke PO supaya rincian termin di PO sama dengan penawaran.
+    shippingMode: shippingMode(g.q),
+    shippingStops: shippingStops(g.q),
   }));
 }
 

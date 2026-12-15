@@ -6,7 +6,7 @@ import { seedSales } from '@/pages/Penjualan/data.js';
 import { seedOrders } from '@/pages/Penjualan/orders.js';
 import { seedQuotes } from '@/pages/Penjualan/quotes.js';
 import { seedReturns } from '@/pages/Penjualan/returns.js';
-import { paymentTermsSeed } from '@/pages/Pembelian/paymentTerms.js';
+import { LATE_TERM_STARTERS, paymentTermsSeed } from '@/pages/Pembelian/paymentTerms.js';
 import { warehouseLogsSeed, warehousesSeed } from '@/pages/Gudang/data.js';
 import { defaultCompanySettings } from '@/pages/Pengaturan/settings.js';
 import {
@@ -202,12 +202,51 @@ function mergeSeedAdditions(raw) {
   return out;
 }
 
+// Termin awal yang baru ditambahkan: masuk sekali ke katalog tersimpan. Penanda
+// `termStartersAdded` mencegahnya muncul lagi kalau pengguna sudah menghapusnya.
+function mergeLateTerms(raw) {
+  if (!raw.paymentTerms) return {};
+  const done = new Set(raw.termStartersAdded ?? []);
+  const todo = LATE_TERM_STARTERS.filter((id) => !done.has(id));
+  if (!todo.length) return {};
+  const have = new Set(raw.paymentTerms.map((t) => t.id));
+  const add = paymentTermsSeed.filter((t) => todo.includes(t.id) && !have.has(t.id));
+  return { paymentTerms: [...raw.paymentTerms, ...add], termStartersAdded: [...done, ...todo] };
+}
+
+// Dua kasus contoh lama menagih barang stok langsung dari PO (tanpa FPB), padahal barang stok
+// wajib lewat gudang. Kasus 3 sudah punya FPB, jadi cukup ditandai memakai penerimaan. Kasus 9
+// diganti barang non-stok, selama belum ada penerimaan atau faktur yang merujuk pesanannya.
+function fixDirectStockSeed(raw) {
+  const fppbjSeed = pbSeed.fppbj.find((f) => f.id === 'fppbj-uji-9');
+  const poSeed = pbSeed.pos.find((p) => p.id === 'po-uji-9');
+  const used9 = (raw.receipts ?? []).some((r) => r.poId === 'po-uji-9')
+    || (raw.invoices ?? []).some((i) => i.poId === 'po-uji-9' || i.lines?.some((l) => l.poId === 'po-uji-9'));
+  const old9 = (x) => x?.items?.some((i) => i.desc === 'Pipa PVC');
+  const swap9 = !used9 && fppbjSeed && poSeed;
+  return {
+    fppbj: raw.fppbj.map((f) => {
+      if (f.id === 'fppbj-uji-3' && f.quotes?.some((q) => q.withReceipt === false)) {
+        return { ...f, quotes: f.quotes.map((q) => ({ ...q, withReceipt: true })) };
+      }
+      if (f.id === 'fppbj-uji-9' && swap9 && old9(f)) return { ...f, purpose: fppbjSeed.purpose, items: fppbjSeed.items, quotes: fppbjSeed.quotes };
+      return f;
+    }),
+    pos: raw.pos.map((p) => {
+      if (p.id === 'po-uji-3' && p.withReceipt === false) return { ...p, withReceipt: true };
+      if (p.id === 'po-uji-9' && swap9 && old9(p)) return { ...p, items: poSeed.items };
+      return p;
+    }),
+  };
+}
+
 function loadPb() {
   try {
     const stored = JSON.parse(localStorage.getItem(PB_KEY));
     // Gabung dengan seed supaya data lama yang belum punya koleksi baru tetap bisa dibuka.
     if (stored?.fppbj && stored?.pos) {
-      const raw = { ...stored, ...mergeSeedAdditions(stored) };
+      const merged = { ...stored, ...mergeSeedAdditions(stored), ...mergeLateTerms(stored) };
+      const raw = { ...merged, ...fixDirectStockSeed(merged) };
       return { ...pbSeed, ...raw, ...mergeSeedOrigins(raw), vendors: mergeVendors(raw.vendors), paymentTerms: raw.paymentTerms ?? paymentTermsSeed };
     }
   } catch {

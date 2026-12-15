@@ -248,7 +248,7 @@ export default function ProcurementPanel({ f, pb, role, go }) {
         onConfirm={() => applyRoute(switchTo)}
       />
       <QuoteModal
-        key={`q-${f.quotes.length}-${quoteOpen}-${editQuote ?? 'baru'}`}
+        key={`q-${f.id}-${f.quotes.length}-${quoteOpen}-${editQuote ?? 'baru'}`}
         editing={editQuote ? f.quotes.find((q) => q.id === editQuote) : undefined}
         single={!!f.single?.on}
         opened={quoteOpen}

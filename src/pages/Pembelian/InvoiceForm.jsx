@@ -90,6 +90,7 @@ import {
   uid,
   uninvoicedLines,
   uninvoicedPoLines,
+  invoiceShippingFor,
   poPending,
 } from './utils.js';
 import { toast } from './usePb.js';
@@ -625,7 +626,9 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
     : 0;
   const legacyTax = !lines.some((l) => l.taxDetails);
   const pph = legacyTax ? pphInput ?? autoPph : autoPph;
-  const draft = { ...(isDp && { type: 'dp' }), lines: lines.map((l) => ({ ...l })), pphPct: pph, poId: lines[0]?.poId };
+  // Ongkir pesanan yang jatuh ke faktur ini, menurut cara tagih yang disepakati di penawaran.
+  const shipRows = isDp || manual ? [] : invoiceShippingFor(activeLines, pb.pos, pb.invoices);
+  const draft = { ...(isDp && { type: 'dp' }), lines: lines.map((l) => ({ ...l })), pphPct: pph, poId: lines[0]?.poId, shipping: shipRows };
   // Satu sumber angka dengan detail faktur dan jurnalnya: potongan DP, PPN atas sisa,
   // retensi, dan PPh atas nilai yang dibayar dihitung oleh invTotals.
   const draftTotals = invTotals({ ...draft }, { pos: pb.pos, prs: pb.prs, returns: [], invoices: pb.invoices });
@@ -731,6 +734,9 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
         ? { productId: l.productId, kind: l.kind, desc: l.desc.trim(), spec: l.spec.trim(), unit: l.unit, qty: l.qty, price: l.price, ppnRate: l.ppnRate, taxDetails: l.taxDetails, pphRate: l.pphRate, received: !!l.received }
         : { ...(l.receiptId ? { receiptId: l.receiptId } : {}), poId: l.poId, itemId: l.itemId, qty: l.qty, price: l.price, ppnRate: l.ppnRate, taxDetails: l.taxDetails, pphRate: l.pphRate, ...(l.priceAdj ? { priceAdj: l.priceAdj } : {}) })),
       pphPct: pph || 0,
+      // Ongkir ditagih terpisah dari baris barang; jurnal barangnya tidak lagi menutup porsi
+      // ongkir dari penerimaan (lihat invoiceJournal).
+      ...(!manual && { shipping: shipRows, freightSeparate: true }),
       files: [inv, tax],
       tags,
       createdBy: personLabel(pb.role),
@@ -1117,6 +1123,7 @@ export default function InvoiceForm({ pb, initialReceiptIds = [], initialPoId = 
               retensi > 0 && { label: `Retensi ${pb.posById[draft.poId]?.term?.retentionPct ?? ''}% ditahan`, value: `-${rupiah(retensi)}`, color: 'red.7' },
               !draftTotals.taxRows && pphVal > 0 && { label: `PPh ${pph}%${retensi > 0 || dpDpp > 0 ? ' atas nilai dibayar' : ''}`, value: `-${rupiah(pphVal)}`, color: 'red.7' },
               dpGross > 0 && { label: 'Potongan uang muka', value: `-${rupiah(dpGross)}`, color: 'red.7' },
+              draftTotals.ship > 0 && { label: 'Ongkos kirim', value: `+${rupiah(draftTotals.ship)}` },
             ]}
             totalLabel="Hutang ke vendor"
             total={total}

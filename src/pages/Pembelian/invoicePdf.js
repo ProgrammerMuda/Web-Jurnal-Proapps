@@ -161,7 +161,7 @@ export function invoicePdfBlob(inv, { vendor, po, posById = {}, receiptsById = {
   // besar, tapi sederet "Rp 0" di lembar cetak membaca seolah vendor menagih nol. Yang
   // dicetak di sini nilai asalnya, dengan keterangan bahwa fakturnya sudah dibatalkan.
   const rows = inv.cancelled
-    ? [['Nilai sebelum dibatalkan', rp(invDpp(inv) + invPpn(inv))]]
+    ? [['Nilai sebelum dibatalkan', rp(invDpp(inv) + invPpn(inv) + (inv.shipping ?? []).reduce((n, s) => n + (Number(s.amount) || 0), 0))]]
     : [
         [t.dpDpp > 0 ? 'Nilai tagihan' : 'DPP', rp(t.dpp)],
         ...(t.dpDpp > 0 ? [['Potongan uang muka', `-${rp(t.dpDpp)}`], ['DPP', rp(t.dpp - t.dpDpp)]] : []),
@@ -171,6 +171,7 @@ export function invoicePdfBlob(inv, { vendor, po, posById = {}, receiptsById = {
         ...(t.dp - (t.dpDpp ?? 0) > 0 ? [['Potongan uang muka', `-${rp(t.dp - (t.dpDpp ?? 0))}`]] : []),
         ...(t.ret > 0 ? [['Potongan retur', `-${rp(t.ret)}`]] : []),
         ...(t.credit > 0 ? [['Alokasi kredit vendor', `-${rp(t.credit)}`]] : []),
+        ...(t.ship > 0 ? [['Ongkos kirim', rp(t.ship)]] : []),
         ['Nilai tagihan', rp(t.total)],
         ...(t.paid > 0 ? [['Sudah dibayar', `-${rp(t.paid)}`]] : []),
       ];

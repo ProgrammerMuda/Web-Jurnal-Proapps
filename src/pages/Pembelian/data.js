@@ -320,8 +320,9 @@ const uji = [
   }),
   // 3. CBD — barang, dibayar penuh sebelum dikirim.
   kasus({
-    // Dibayar penuh sebelum dikirim dan tidak lewat gudang: fakturnya langsung dari PO.
-    no: '3', purpose: 'Printer dan tinta lantai 2', dept: 'Keuangan', vendorId: 'v-delta', termId: 'cbd', lead: 10, withReceipt: false,
+    // Dibayar penuh sebelum dikirim. Tinta dilacak stoknya, jadi barangnya tetap diterima
+    // gudang lewat FPB; faktur penutupnya dibuat otomatis dari FPB itu.
+    no: '3', purpose: 'Printer dan tinta lantai 2', dept: 'Keuangan', vendorId: 'v-delta', termId: 'cbd', lead: 10,
     items: [item('c1', 'Printer laser A4', 3, 'unit'), item('c2', 'Tinta printer', 10, 'box')],
     quotePrice: { c1: 4200000, c2: 185000 },
     quoteSpec: 'Pembayaran penuh di muka, kirim setelah dana masuk.',
@@ -395,19 +396,18 @@ const uji = [
       poItem('h2', 'Elbow PVC', 60, 'pcs', 6500, { spec: 'Sambungan 90 derajat, 3 inci', ppnRate: RULES.ppn }),
     ],
   }),
-  // 9. Tanpa serah terima: PO -> faktur langsung dari PO.
+  // 9. Tanpa serah terima: PO -> faktur langsung dari PO. Hanya untuk barang yang tidak
+  // dilacak stoknya: barang stok wajib lewat FPB supaya stok dan buku besar tetap cocok.
   kasus({
-    no: '9', purpose: 'Pipa PVC dan elbow — kirim langsung ke lokasi lantai 4', dept: 'Engineering', vendorId: 'v-prima', termId: 'cad', lead: 7,
+    no: '9', purpose: 'Pompa air tandon — kirim dan pasang langsung di atap', dept: 'Engineering', vendorId: 'v-prima', termId: 'cad', lead: 7,
     withReceipt: false,
     items: [
-      item('j1', 'Pipa PVC', 40, 'pcs', { spec: 'Diameter 3 inci, panjang 4 m' }),
-      item('j2', 'Elbow PVC', 60, 'pcs', { spec: 'Sambungan 90 derajat, 3 inci' }),
+      item('j1', 'Pompa air', 2, 'unit', { spec: 'Pompa dorong 250 W untuk tandon atap' }),
     ],
-    quotePrice: { j1: 65000, j2: 6500 },
-    quoteSpec: 'Dibongkar langsung di lokasi kerja lantai 4, tidak melewati gudang.',
+    quotePrice: { j1: 2500000 },
+    quoteSpec: 'Dikirim dan dipasang langsung di atap gedung, tidak melewati gudang.',
     poItems: [
-      poItem('j1', 'Pipa PVC', 40, 'pcs', 65000, { spec: 'Diameter 3 inci, panjang 4 m', ppnRate: RULES.ppn }),
-      poItem('j2', 'Elbow PVC', 60, 'pcs', 6500, { spec: 'Sambungan 90 derajat, 3 inci', ppnRate: RULES.ppn }),
+      poItem('j1', 'Pompa air', 2, 'unit', 2500000, { spec: 'Pompa dorong 250 W untuk tandon atap', ppnRate: RULES.ppn }),
     ],
   }),
   // 10. Jasa tanpa jadwal termin: BAPP-nya dicatat per lingkup kerja — diterima atau ditolak,

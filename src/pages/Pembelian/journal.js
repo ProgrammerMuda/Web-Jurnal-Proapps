@@ -33,6 +33,8 @@ import {
   returnGross,
   rupiah,
   retentionDocName,
+  invShippingRows,
+  poHasReceipt,
 } from './utils.js';
 
 // Akun dicari lewat kode atau namanya di daftar akun, bukan disalin ke modul ini: kode akun
@@ -144,6 +146,9 @@ function receiptLineEntry(receipt, line, po, ctx) {
     return {
       lines: lines.map((l) => ({ ...l, memo: `${item.desc} · ${qty} ${item.unit ?? ''}`.trim() })),
       unitCredit: kredit / qty,
+      // Porsi ongkir per unit di Belum Ditagih (dikapitalisasi atau dibebankan, keduanya
+      // dikreditkan ke Belum Ditagih). Faktur yang menagih ongkir terpisah menutupnya sendiri.
+      freightUnit: move.costBreakdown?.freight ?? 0,
       // PPN yang ikut jadi harga perolehan sudah tertampung di Belum Ditagih.
       vatCapitalized: (move.costBreakdown?.vat ?? 0) > 0,
     };
@@ -155,7 +160,7 @@ function receiptLineEntry(receipt, line, po, ctx) {
   const nilai = line.qty * unit;
   const akun = item.kind === 'jasa' || !product?.tracked ? expenseOf(product) : AKUN.persediaan;
   const memo = `${item.desc} · ${line.qty} ${item.unit ?? ''}`.trim();
-  return { lines: [dr(akun, nilai, memo), cr(AKUN.belumDitagih, nilai, memo)], unitCredit: unit, vatCapitalized: false };
+  return { lines: [dr(akun, nilai, memo), cr(AKUN.belumDitagih, nilai, memo)], unitCredit: unit, freightUnit: 0, vatCapitalized: false };
 }
 
 // Penyesuaian harga penerimaan: ubah harga PO disetujui sesudah BAPP/FPB dijurnal. BAPP/FPB
@@ -250,7 +255,10 @@ export function invoiceJournal(inv, pb, ctx = {}) {
       // `priceAdj`: penyesuaian harga per unit yang sudah dijurnal sebelum faktur ini dicatat
       // (ubah harga PO disetujui sesudah BAPP/FPB). Disimpan di baris faktur saat dibuat, jadi
       // faktur lama tidak ikut berubah.
-      const tutup = e ? (e.unitCredit + (l.priceAdj ?? 0)) * l.qty : dpp;
+      // Faktur baru menagih ongkir di bagiannya sendiri, jadi porsi ongkir tidak ikut ditutup
+      // di sini. Faktur lama (tanpa `freightSeparate`) tetap seperti saat dibukukan.
+      const freight = inv.freightSeparate ? (e?.freightUnit ?? 0) : 0;
+      const tutup = e ? (e.unitCredit - freight + (l.priceAdj ?? 0)) * l.qty : dpp;
       lines.push(dr(AKUN.belumDitagih, tutup, memo));
       didebit += tutup;
       // Harga faktur beda dari nilai penerimaan (mis. ubah harga PO): untuk jasa dan barang yang
@@ -319,12 +327,40 @@ export function invoiceJournal(inv, pb, ctx = {}) {
     lines.push(cr(AKUN.uangMuka, a.amount, 'Pemakaian uang muka'));
   }
 
+  // Ongkir: dibagi ke barang pesanan menurut nilainya, seperti saat dikapitalisasi di Gudang.
+  // Barang stok yang lewat FPB sudah mengkreditkan ongkirnya ke Belum Ditagih, jadi porsinya
+  // menutup akun itu. Barang lain tidak pernah mencatat ongkir, jadi porsinya langsung ke akun
+  // pembelian barangnya (ikut harga perolehan), atau ke beban ongkir.
+  const ship = tot.ship ?? 0;
+  for (const s of invShippingRows(inv)) {
+    const po = pb.posById?.[s.poId];
+    const goods = (po?.items ?? []).filter((i) => i.kind !== 'jasa');
+    const base = goods.reduce((n, i) => n + i.qty * i.price, 0);
+    const byAccount = new Map();
+    const parts = base > 0 ? goods.map((i) => ({ item: i, share: (s.amount * i.qty * i.price) / base })) : [{ item: null, share: s.amount }];
+    for (const { item, share } of parts) {
+      const product = item ? productOfItem(ctx.products, item) : null;
+      const akun = product?.tracked
+        ? (poHasReceipt(po) ? AKUN.belumDitagih : AKUN.persediaan)
+        : product?.buyAccount || GUDANG.ongkir;
+      byAccount.set(akun, (byAccount.get(akun) ?? 0) + share);
+    }
+    // Dibulatkan per akun; akun terakhir menyerap sisa pembulatan supaya totalnya tepat.
+    const entries = [...byAccount];
+    let left = r(s.amount);
+    entries.forEach(([akun, v], k) => {
+      const nilai = k === entries.length - 1 ? left : r(v);
+      left -= nilai;
+      lines.push(dr(akun, nilai, `Ongkos kirim ${po?.number ?? ''}`.trim()));
+    });
+  }
+
   if (retensi) lines.push(cr(AKUN.hutangRetensi, retensi, 'Retensi ditahan sampai masa pemeliharaan selesai'));
   if (tot.taxRows) lines.push(...taxEntries(tot.taxRows.filter(t => t.effect === 'deduct')));
   else if (pph) lines.push(cr(inv.pphAccount ?? AKUN.hutangPph, pph, `PPh ${inv.pphPct}%`));
   if (dp) lines.push(cr(AKUN.uangMuka, dp, 'Potongan uang muka'));
   if (credit) lines.push(cr(AKUN.uangMuka, credit, 'Alokasi kredit vendor'));
-  const net = dpp + ppn - pph - dp - credit - retensi;
+  const net = dpp + ppn - pph - dp - credit - retensi + ship;
   // Biaya yang sudah dibayar perusahaan: langsung mengurangi rekening sumbernya, tanpa hutang.
   if (inv.paidDirect) {
     const adminFee = isExpense(inv) ? expenseAdminFee(inv) : 0;
