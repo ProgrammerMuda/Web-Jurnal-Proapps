@@ -5,6 +5,7 @@ import { Button, Card, Select, Table, Text } from '@mantine/core';
 import { Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill } from './components.jsx';
+import PurchaseExport from './PurchaseExport.jsx';
 import { TODAY } from './data.js';
 import { EXPENSE_STATUS, expenseGross, expenseLineName, expensesOf, expenseStatus } from './expenses.js';
 import { canCreate } from './permissions.js';
@@ -193,6 +194,7 @@ export default function ExpenseList({ pb, go }) {
               <TagFilter options={tagsOf(rows.map((r) => r.exp))} value={tagPick} onChange={(v) => { setTagPick(v); setPage(1); }} />
             </>
           }
+          exportMenu={<PurchaseExport kind="expenses" pb={pb} documents={shown} />}
           head={head}
           rows={body}
           noun="biaya"

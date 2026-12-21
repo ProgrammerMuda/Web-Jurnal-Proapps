@@ -103,20 +103,21 @@ export function expensePdfBlob(exp, { vendor, t } = {}) {
   y = ry - 24;
 
   // --- tanda tangan ---
+  c += signatures(expenseSignatures(exp), { y: Math.max(172, Math.min(196, y - 10)), doc: exp.number });
+  c += pageFooter(exp.number);
+  return buildPdf(c, { title: `Biaya ${exp.number}` });
+}
+
+export function expenseSignatures(exp) {
   // Pengajuan terakhir (bukan pengajuan pembatalan) dan verifikasi Building Manager.
   const log = [...(exp.log ?? [])].reverse();
   const ajukan = log.find((e) => e.action === 'ajukan' && e.note !== 'Pembatalan diajukan' && !e.reason);
   const verif = exp.stage === 'dibukukan' ? log.find((e) => e.action === 'verifikasi') : null;
   const [pengaju, jabatan] = String(exp.createdBy ?? '').split(' · ');
-  c += signatures(
-    [
-      stampColumn('DIAJUKAN OLEH', ajukan && { verb: 'Diajukan', by: ajukan.by, at: ajukan.at }, { name: pengaju ?? '', role: jabatan ?? '' }),
-      stampColumn('DIVERIFIKASI OLEH', verif && { verb: 'Diverifikasi', by: verif.by, at: verif.at }, { name: '', role: personTitle('bm') }),
-    ],
-    { y: Math.max(172, Math.min(196, y - 10)), doc: exp.number },
-  );
-  c += pageFooter(exp.number);
-  return buildPdf(c, { title: `Biaya ${exp.number}` });
+  return [
+    stampColumn('DIAJUKAN OLEH', ajukan && { verb: 'Diajukan', by: ajukan.by, at: ajukan.at }, { name: pengaju ?? '', role: jabatan ?? '' }),
+    stampColumn('DIVERIFIKASI OLEH', verif && { verb: 'Diverifikasi', by: verif.by, at: verif.at }, { name: '', role: personTitle('bm') }),
+  ];
 }
 
 export function downloadExpense(exp, meta) {

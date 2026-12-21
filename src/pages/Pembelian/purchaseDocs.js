@@ -10,6 +10,8 @@ import { picName, warehouseById } from '@/pages/Gudang/data.js';
 import { approvalStamp, logStamp, stampColumn } from './docPdf.js';
 import { personLabel, personName, personTitle, roleOf, TODAY } from './data.js';
 import { amountTaxes, taxLabel } from './itemTaxes.js';
+import { EXPENSE_ACCOUNTS, EXPENSE_STATUS, expenseLineName, lineGross } from './expenses.js';
+import { expenseSignatures } from './expensePdf.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { expenseDocument, paymentPdfRows } from './paymentPdfRows.js';
 import { approvalState, hidesPrices, receiptName } from './permissions.js';
@@ -689,8 +691,69 @@ function voucherDoc(v, pb) {
 // ============================================================================================
 // Satu dokumen
 // ============================================================================================
+function expenseDoc(exp, { vendor, shown, gross, status, pphLabel, taxLabel: lineTax, taxFiles, proofFiles }) {
+  // Gunakan nilai di detail juga untuk pengajuan yang belum dibukukan.
+  const taxes = (effect) => shown.taxRows?.filter((t) => t.effect === effect)
+    .map((t) => [taxLabel(t), effect === 'deduct' ? -t.amount : t.amount]);
+  return {
+    title: 'PENGAJUAN BIAYA', sheet: 'Biaya', number: exp.number, filename: fileName(exp.number),
+    blocks: [
+      {
+        type: 'strip',
+        cells: [
+          { label: 'TANGGAL TAGIHAN', value: formatDate(exp.date) },
+          { label: 'NO. TAGIHAN', value: exp.vendorNo || '-' },
+          exp.paidDirect
+            ? { label: 'DIBAYAR', value: formatDate(exp.paidDirect.date), sub: exp.paidDirect.source }
+            : { label: 'JATUH TEMPO', value: exp.dueDate ? formatDate(exp.dueDate) : '-' },
+          { label: 'STATUS', value: label(EXPENSE_STATUS, status) },
+        ],
+      },
+      {
+        type: 'panels',
+        panels: [
+          {
+            label: 'PENERIMA', title: vendor?.name || '-',
+            rows: [['Rekening', vendor && bankLine(vendor)], ['NPWP', vendor?.npwp], ['Bukti', proofFiles.join(', ')]],
+          },
+          {
+            label: 'KEPERLUAN', title: exp.note || `${exp.lines.length} baris tagihan`,
+            rows: [['Departemen', exp.dept], ['No. faktur pajak', exp.taxNo], ['Berkas faktur pajak', taxFiles.join(', ')]],
+          },
+        ],
+      },
+      {
+        type: 'table',
+        cols: [
+          NO, col('NAMA BIAYA', 6, { subLabel: 'KETERANGAN' }), col('AKUN BEBAN', 5),
+          col('DPP', 4, { fmt: 'rp' }), col('PAJAK', 4), col('JUMLAH', 4, { fmt: 'rp', bold: true }),
+        ],
+        rows: exp.lines.map((line, i) => {
+          const name = expenseLineName(line);
+          const account = EXPENSE_ACCOUNTS.find((a) => a.value === line.account)?.label || line.account || 'Belum ditetapkan';
+          return [i + 1, { v: name, sub: line.desc !== name ? line.desc : '' }, account, line.price, lineTax(line), lineGross(line)];
+        }),
+      },
+      {
+        type: 'totals',
+        left: [{ label: 'TERBILANG', lines: [{ text: terbilang(shown.net), italic: true }] }],
+        right: [
+          ['Nilai sebelum pajak', shown.dpp],
+          ...(taxes('add') ?? (shown.ppn ? [['PPN', shown.ppn]] : [])),
+          ['Jumlah tagihan', gross],
+          ...(taxes('deduct') ?? (shown.pph ? [[pphLabel + ' dipotong', -shown.pph]] : [])),
+        ],
+        band: ['Total pembayaran', shown.net],
+      },
+      signatures(expenseSignatures(exp)),
+    ],
+  };
+}
+
 export function docModel(kind, doc, pb, meta) {
   switch (kind) {
+    case 'expense':
+      return expenseDoc(doc, meta);
     case 'fppbj':
       return fppbjDoc(doc);
     case 'orders':
@@ -717,6 +780,7 @@ const LIST_TITLES = {
   receipts: 'Penerimaan Barang dan Jasa',
   bills: 'Tagihan Vendor',
   payments: 'Pembayaran Pembelian',
+  expenses: 'Biaya',
 };
 
 // [label, lebar, fungsi nilai, jenis]. Jenis 'rp' dijumlahkan di baris total.
@@ -724,6 +788,18 @@ function listColumns(kind, pb) {
   const vendor = (id) => pb.vendorsById[id]?.name ?? '';
   const prices = !hidesPrices(pb.role);
   switch (kind) {
+    case 'expenses':
+      return [
+        ['NO. BIAYA', 25, ({ exp }) => exp.number],
+        ['TANGGAL', 16, ({ exp }) => day(exp.date), 'date'],
+        ['PENERIMA', 29, ({ exp }) => vendor(exp.vendorId) || '-'],
+        ['NAMA BIAYA', 32, ({ exp }) => names(exp.lines.map(expenseLineName))],
+        ['TAG', 18, ({ exp }) => names(exp.tags ?? [])],
+        ['NILAI TAGIHAN', 22, ({ gross }) => gross, 'rp'],
+        ['SISA DIBAYAR', 22, ({ t }) => t.balance, 'rp'],
+        ['JATUH TEMPO', 16, ({ exp }) => exp.paidDirect ? '' : day(exp.dueDate), 'date'],
+        ['STATUS', 24, ({ status }) => label(EXPENSE_STATUS, status)],
+      ];
     case 'fppbj':
       return [
         ['NOMOR', 24, (d) => d.number],
@@ -794,6 +870,7 @@ const HEADLINE = {
   orders: ['NILAI', 'TOTAL NILAI PESANAN'],
   bills: ['SISA HUTANG', 'TOTAL SISA HUTANG'],
   payments: ['JUMLAH', 'TOTAL PENGAJUAN'],
+  expenses: ['SISA DIBAYAR', 'TOTAL SISA DIBAYAR'],
 };
 
 export function listModel(kind, docs, pb) {
@@ -823,7 +900,8 @@ export function listModel(kind, docs, pb) {
     ];
   }
 
-  return documentListModel({ title, docs, columns, rows, foot, headAt, headTitle, totals });
+  const documents = kind === 'expenses' ? docs.map(({ exp }) => exp) : docs;
+  return documentListModel({ title, docs: documents, columns, rows, foot, headAt, headTitle, totals });
 }
 
 export function documentListModel({ title, docs, columns, rows, foot, headAt, headTitle, totals }) {
