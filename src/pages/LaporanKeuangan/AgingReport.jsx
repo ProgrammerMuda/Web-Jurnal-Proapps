@@ -15,7 +15,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { BackLink, FormModal, PageIntro } from '@/components/common.jsx';
-import { CaretDown, DownloadSimple, Notebook, Printer } from '@/components/Icon.jsx';
+import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls, Notebook, Printer } from '@/components/Icon.jsx';
 import { BUCKETS } from '@/lib/aging.js';
 import { useData } from '@/lib/store.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
@@ -108,10 +108,11 @@ function Report({ kind, onBack, onNavigate, data }) {
             >
               Cetak
             </Button>
-            <Menu>
+            <Menu position="bottom-end" width={240} shadow="md" radius="md">
               <Menu.Target>
                 <Button
                   variant="default"
+                  radius="md"
                   leftSection={<DownloadSimple size={16} />}
                   rightSection={<CaretDown size={14} />}
                 >
@@ -119,15 +120,10 @@ function Report({ kind, onBack, onNavigate, data }) {
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
-                {[
-                  [downloadAgingPdf, 'PDF'],
-                  [agingExcel, 'Excel'],
-                  [agingCsv, 'CSV'],
-                ].map(([fn, label]) => (
-                  <Menu.Item key={label} onClick={() => fn(report)}>
-                    {label} · seluruh laporan
-                  </Menu.Item>
-                ))}
+                <Menu.Label>Pilih format ekspor</Menu.Label>
+                <Menu.Item leftSection={<FilePdf size={18} />} onClick={() => downloadAgingPdf(report)}>Dokumen PDF (.pdf)</Menu.Item>
+                <Menu.Item leftSection={<FileXls size={18} />} onClick={() => agingExcel(report)}>Spreadsheet Excel (.xlsx)</Menu.Item>
+                <Menu.Item leftSection={<FileCsv size={18} />} onClick={() => agingCsv(report)}>Data CSV (.csv)</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
