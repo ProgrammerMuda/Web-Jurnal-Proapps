@@ -29,8 +29,7 @@
 //   signatures { title?, columns: [{ label, name, role, electronic, stamp: { verb, when } | null }] }
 import { COMPANY } from '@/lib/company.js';
 import { csvValue } from '@/lib/csv.js';
-import { TODAY } from './data.js';
-import { formatDate } from './utils.js';
+import { exportDate, formatDate } from './utils.js';
 
 // Warna sama dengan C di docPdf.js (tanpa tanda #).
 const K = {
@@ -94,7 +93,7 @@ const serial = (iso) => {
 };
 
 const titleOf = (model) => [].concat(model.title).join(' ');
-const exportedLine = () => `Diekspor ${formatDate(TODAY)} dari Jurnal Accounting`;
+const exportedLine = (model) => `Diekspor ${formatDate(model.exportedAt ?? exportDate())} dari Jurnal Accounting`;
 
 // --- ukuran teks ---------------------------------------------------------------------------
 // Excel tidak mengukur tinggi sel gabungan, jadi tinggi baris dihitung di sini. Lebar huruf
@@ -540,7 +539,7 @@ export function toXlsx(model) {
     const r = row(18);
     const right = Math.min(8, Math.max(1, Math.floor(n / 3)));
     const edge = { size: 8, color: K.muted, border: { top: 'thin' }, borderColor: K.border };
-    put(r, 0, n - right, { v: exportedLine() }, edge);
+    put(r, 0, n - right, { v: exportedLine(model) }, edge);
     put(r, n - right, right, { v: model.footerRight ?? model.number }, { ...edge, align: 'right' });
   };
 
@@ -643,7 +642,7 @@ export function toCsv(model) {
     add();
   });
 
-  add(exportedLine());
+  add(exportedLine(model));
   add(model.footerRight ?? model.number);
   return out;
 }

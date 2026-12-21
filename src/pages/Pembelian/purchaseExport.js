@@ -10,6 +10,8 @@
 //
 // meta hanya dipakai Payment Request: saldo rekening dan pemindahan dananya dihitung dari buku
 // besar di halaman detailnya, sama dengan yang dicetak di PDF.
+import { saveBlob } from '@/lib/pdf.js';
+import { purchaseListPdf } from './purchaseListPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
 import { downloadCsv } from '../Kontak/utils.js';
 import { docModel, listModel } from './purchaseDocs.js';
@@ -19,6 +21,7 @@ export function exportPurchase({ kind, pb, documents, doc, meta, format }) {
   const model = doc ? docModel(kind, doc, pb, meta) : documents?.length ? listModel(kind, documents, pb) : null;
   if (!model) return;
   const filename = `${model.filename}.${format}`;
-  if (format === 'csv') downloadCsv(filename, toCsv(model));
+  if (format === 'pdf') saveBlob(purchaseListPdf(model), filename);
+  else if (format === 'csv') downloadCsv(filename, toCsv(model));
   else downloadXlsx(filename, toXlsx(model));
 }

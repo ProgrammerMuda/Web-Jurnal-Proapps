@@ -7,7 +7,7 @@
 import { COMPANY } from '@/lib/company.js';
 import { terbilang } from '@/lib/terbilang.js';
 import { picName, warehouseById } from '@/pages/Gudang/data.js';
-import { approvalStamp, logStamp, rp, stampColumn } from './docPdf.js';
+import { approvalStamp, logStamp, stampColumn } from './docPdf.js';
 import { personLabel, personName, personTitle, roleOf, TODAY } from './data.js';
 import { amountTaxes, taxLabel } from './itemTaxes.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
@@ -39,6 +39,12 @@ import {
   poTotal,
   ppnLabel,
   PR_STATUS,
+  PV_STATUS,
+  pvStatus,
+  rupiah,
+  exportDate,
+  receiptUnits,
+  receiptQuantity,
   pvPaid,
   rangeLabel,
   receiptConfirmed,
@@ -310,10 +316,8 @@ function receiptDoc(r, pb) {
       rows: lines,
     };
   } else {
-    let diterima = 0;
     const lines = r.lines.map((l, i) => {
       const it = itemOf(l.itemId);
-      diterima += l.qty;
       ditolak += l.rejected || 0;
       return [
         i + 1,
@@ -328,7 +332,8 @@ function receiptDoc(r, pb) {
       type: 'table',
       cols: [NO, col('BARANG', 10), col('SATUAN', 3), col('DIPESAN', 4, { fmt: 'qty' }), col('DITERIMA', 4, { fmt: 'qty' }), col('DITOLAK', 2, { fmt: 'qty' })],
       rows: lines,
-      foot: [['', '', '', { v: 'Total diterima', align: 'right', color: LABEL }, diterima, { v: ditolak, color: ditolak ? STOP : INK }]],
+      foot: receiptUnits(r, po).map(({ unit, received, rejected }) =>
+        ['', 'Total', unit, '', received, { v: rejected, color: rejected ? STOP : INK }]),
     };
   }
 
@@ -711,7 +716,7 @@ const LIST_TITLES = {
   orders: 'Pesanan Pembelian',
   receipts: 'Penerimaan Barang dan Jasa',
   bills: 'Tagihan Vendor',
-  payments: 'Payment Request',
+  payments: 'Pembayaran Pembelian',
 };
 
 // [label, lebar, fungsi nilai, jenis]. Jenis 'rp' dijumlahkan di baris total.
@@ -751,14 +756,14 @@ function listColumns(kind, pb) {
         ['VENDOR', 34, (d) => vendor(d.vendorId)],
         ['PO / SPK', 24, (d) => pb.posById[d.poId]?.number ?? ''],
         ['SURAT JALAN / BAPP', 24, (d) => d.doNumber ?? ''],
-        ['JUMLAH DITERIMA', 17, (d) => sum(d.lines, (l) => l.qty), 'qty'],
+        ['JUMLAH DITERIMA', 26, (d) => receiptQuantity(d, pb.posById[d.poId])],
         ['STATUS', 24, (d) => label(RECEIPT_STATUS, receiptStatus(d, pb.invoices))],
       ];
     case 'bills':
       return [
         ['NOMOR', 24, (d) => d.number],
         ['TANGGAL', 13, (d) => day(d.date), 'date'],
-        ['NO. INVOICE VENDOR', 24, (d) => d.vendorNo ?? ''],
+        ['NO. INVOICE VENDOR', 30, (d) => d.vendorNo ?? ''],
         ['VENDOR', 34, (d) => vendor(d.vendorId)],
         ['JATUH TEMPO', 13, (d) => day(d.dueDate), 'date'],
         ['STATUS', 24, (d) => label(INV_STATUS, invStatus(d, invTotals(d, pb.calc)))],
@@ -774,7 +779,9 @@ function listColumns(kind, pb) {
         ['JENIS', 24, (d) => (d.kind === 'refund' ? 'Refund kredit pelanggan' : d.kind === 'dp' ? 'Di muka' : 'Pelunasan')],
         ['JADWAL BAYAR', 14, (d) => day(d.scheduledPayDate), 'date'],
         ['STATUS', 24, (d) => label(PR_STATUS, d.status)],
-        ['PAYMENT VOUCHER', 28, (d) => names(pb.vouchersOfPr(d.id).map((x) => x.number))],
+        ['PAYMENT VOUCHER', 50, (d) => pb.vouchersOfPr(d.id).map((v) =>
+          [v.number, vendor(v.vendorId) || vendor(d.vendorId), label(PV_STATUS, pvStatus(v)), rupiah(v.amount)]
+            .filter(Boolean).join(' · ')).join('\n')],
         ['JUMLAH', 19, (d) => d.amount, 'rp'],
       ];
     default:
@@ -786,7 +793,7 @@ function listColumns(kind, pb) {
 const HEADLINE = {
   orders: ['NILAI', 'TOTAL NILAI PESANAN'],
   bills: ['SISA HUTANG', 'TOTAL SISA HUTANG'],
-  payments: ['JUMLAH', 'TOTAL PEMBAYARAN'],
+  payments: ['JUMLAH', 'TOTAL PENGAJUAN'],
 };
 
 export function listModel(kind, docs, pb) {
@@ -799,13 +806,32 @@ export function listModel(kind, docs, pb) {
   const totals = columns.map((c, i) => (c[3] === 'rp' ? sum(rows, (r) => Number(r[i]) || 0) : ''));
   const [headCol, headTitle] = HEADLINE[kind] ?? [];
   const headAt = columns.findIndex((c) => c[0] === headCol);
+  const exportedAt = exportDate();
+  let foot = hasMoney ? [totals.map((v, i) => (i === 0 ? `Total ${docs.length} dokumen` : v))] : [];
+  if (kind === 'payments') {
+    const paid = sum(docs, (pr) => {
+      const vouchers = pb.vouchersOfPr(pr.id);
+      if (!vouchers.length && pr.status === 'dibayar') return pr.amount;
+      return sum(vouchers.filter(pvPaid), (v) => v.amount);
+    });
+    const rejected = sum(docs.filter((pr) => pr.status === 'ditolak'), (pr) => pr.amount);
+    const requested = totals[headAt];
+    const summary = (title, amount) => columns.map((_, i) => i === 0 ? title : i === headAt ? amount : '');
+    foot = [
+      summary('Total pengajuan', requested),
+      summary('Sudah dibayar', paid),
+      summary('Belum dibayar', requested - paid - rejected),
+      ...(rejected ? [summary('Pengajuan ditolak', rejected)] : []),
+    ];
+  }
 
   return {
     title: `DAFTAR ${title.toUpperCase()}`,
     sheet: title,
     number: `${docs.length} dokumen sesuai filter`,
     footerRight: title,
-    filename: `${fileName(title)}-${TODAY}`,
+    exportedAt,
+    filename: `${fileName(title)}-${exportedAt}`,
     orientation: 'landscape',
     widths: columns.map(([, w]) => w),
     blocks: [
@@ -817,8 +843,8 @@ export function listModel(kind, docs, pb) {
             label: 'PERIODE DOKUMEN',
             value: dates.length ? (dates[0] === dates.at(-1) ? formatDate(dates[0]) : `${formatDate(dates[0])} - ${formatDate(dates.at(-1))}`) : '-',
           },
-          ...(headAt >= 0 ? [{ label: headTitle, value: rp(totals[headAt]) }] : []),
-          { label: 'DIEKSPOR PADA', value: formatDate(TODAY) },
+          ...(headAt >= 0 ? [{ label: headTitle, value: rupiah(totals[headAt]) }] : []),
+          { label: 'DIEKSPOR PADA', value: formatDate(exportedAt) },
         ],
       },
       {
@@ -826,7 +852,7 @@ export function listModel(kind, docs, pb) {
         head: 'fill',
         cols: columns.map(([text, , , fmt], i) => col(text, 1, { fmt, bold: i === 0 })),
         rows,
-        foot: hasMoney ? [totals.map((v, i) => (i === 0 ? `Total ${docs.length} dokumen` : v))] : [],
+        foot,
       },
     ],
   };

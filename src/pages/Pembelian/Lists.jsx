@@ -44,6 +44,7 @@ import {
   SETTLEMENT_LABEL,
   RECEIPT_STATUS,
   receiptConfirmed,
+  receiptQuantity,
   receiptStatus,
   receiptPending,
   pvCanPay,
@@ -231,7 +232,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
               </Table.Td>
               <Table.Td fz="sm" fw={600} c="slate.9">{vendor(r.vendorId)}</Table.Td>
               <Table.Td fz="sm">{r.doNumber}</Table.Td>
-              <Table.Td><Money>{r.lines.reduce((n, l) => n + l.qty, 0)}</Money></Table.Td>
+              <Table.Td ta="right" fz="sm">{receiptQuantity(r, pb.posById[r.poId])}</Table.Td>
               <Table.Td><StatusPill map={RECEIPT_STATUS} status={receiptStatus(r, pb.invoices)} size="xs" approval={{ doc: r, kind: receiptKind(r) }} /></Table.Td>
               <Table.Td ta="right">
                 <RowMenu label={r.number} items={[

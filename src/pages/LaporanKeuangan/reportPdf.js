@@ -31,7 +31,7 @@ export const R = {
 };
 
 // Kop laporan di setiap halaman. Mengembalikan { c, y } dengan y = baris pertama di bawah kop.
-export function reportHead({ title, period, page = PAGE }) {
+export function reportHead({ title, period, page = PAGE, section = 'Laporan keuangan' }) {
   const top = page.h - 38;
   const RIGHT = page.w - MARGIN;
   const W = RIGHT - MARGIN;
@@ -40,13 +40,13 @@ export function reportHead({ title, period, page = PAGE }) {
     c += image('Logo', MARGIN, top - 40, 40).c;
     c += text(COMPANY.name, RIGHT, top - 10, { size: 11, bold: true, align: 'right', color: R.primary });
     c += text(COMPANY.address, RIGHT, top - 23, { size: 8, align: 'right', color: R.label });
-    c += text('Laporan keuangan', RIGHT, top - 34, { size: 8, align: 'right', color: R.label });
+    c += text(section, RIGHT, top - 34, { size: 8, align: 'right', color: R.label });
   } else {
     c += roundRect(MARGIN, top - 36, 36, 36, 6, R.primary);
     c += text(companyInitials(), MARGIN + 18, top - 23, { size: 12, bold: true, align: 'center', color: R.onPrimary });
     c += text(COMPANY.name, MARGIN + 49, top - 11, { size: 12, bold: true, color: R.ink });
     c += text(COMPANY.address, MARGIN + 49, top - 24, { size: 8, color: R.label });
-    c += text('Laporan keuangan', MARGIN + 49, top - 35, { size: 8, color: R.label });
+    c += text(section, MARGIN + 49, top - 35, { size: 8, color: R.label });
   }
   c += line(MARGIN, RIGHT, top - 54, R.border);
   // Judul dan periode di tengah, seperti kebiasaan laporan keuangan formal. PR/PV rata kiri

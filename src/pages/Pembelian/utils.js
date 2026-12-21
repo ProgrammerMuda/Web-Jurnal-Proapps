@@ -10,6 +10,26 @@ export { rupiahShort } from '@/pages/Penjualan/utils.js';
 export { rupiah };
 export { formatDate, addDays };
 
+export const exportDate = () => new Date().toLocaleDateString('sv-SE');
+
+export function receiptUnits(receipt, po) {
+  const groups = new Map();
+  for (const line of receipt.lines) {
+    const item = po?.items.find((item) => item.id === line.itemId);
+    const unit = item?.unit || line.unit || 'Tanpa satuan';
+    const group = groups.get(unit) ?? { unit, ordered: 0, received: 0, rejected: 0 };
+    group.ordered += Number(item?.qty || 0);
+    group.received += Number(line.qty || 0);
+    group.rejected += Number(line.rejected || 0);
+    groups.set(unit, group);
+  }
+  return [...groups.values()];
+}
+
+export const receiptQuantity = (receipt, po, field = 'received') => receiptUnits(receipt, po)
+  .map((group) => `${group[field].toLocaleString('id-ID', { maximumFractionDigits: 6 })} ${group.unit}`)
+  .join(' / ');
+
 export const sum = (arr, fn) => arr.reduce((n, x) => n + fn(x), 0);
 export const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 

@@ -15,7 +15,7 @@ import { priceAdjustJournals, receiptJournal } from './journal.js';
 import AttachmentList from './Attachments.jsx';
 import { downloadReceipt } from './receiptPdf.js';
 import { toast } from './usePb.js';
-import { dpBlockReason, dpState, DP_STATE, formatDate, INV_STATUS, invStatus, invTotals, invoicedQty, RECEIPT_STATUS, receiptConfirmed, receiptStatus, rupiah, uninvoicedLines } from './utils.js';
+import { dpBlockReason, dpState, DP_STATE, formatDate, INV_STATUS, invStatus, invTotals, invoicedQty, RECEIPT_STATUS, receiptConfirmed, receiptQuantity, receiptStatus, rupiah, uninvoicedLines } from './utils.js';
 import { StatusPill } from './components.jsx';
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
@@ -57,10 +57,7 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
     toast(ap.done.length + 1 >= ap.total ? `${docName} disetujui penuh. Sudah bisa difaktur.` : `Approval ${ap.done.length + 1} dari ${ap.total} dicatat.`);
   };
   const invoices = pb.invoices.filter((i) => i.lines.some((l) => l.receiptId === r.id));
-  const totalQty = r.lines.reduce((n, l) => n + l.qty, 0);
-  const totalRejected = r.lines.reduce((n, l) => n + (l.rejected || 0), 0);
-  // Qty yang dipesan pada PO untuk baris-baris di dokumen ini — pembanding "diterima".
-  const totalOrdered = r.lines.reduce((n, l) => n + (itemOf(l.itemId)?.qty ?? 0), 0);
+  const hasRejected = r.lines.some((line) => line.rejected > 0);
   const count = (n, unit) => <Badge size="sm" radius="sm" variant="light" color="slate" tt="none">{n} {unit}</Badge>;
 
   const cells = [
@@ -267,9 +264,9 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
               <SimpleGrid cols={2} spacing={0}>
                 {[
                   ['Total item', r.lines.length, 'slate.9'],
-                  ['Total dipesan', totalOrdered, 'slate.9'],
-                  ['Total diterima', totalQty, 'slate.9'],
-                  ['Total ditolak', totalRejected, totalRejected ? 'red.7' : 'slate.9'],
+                  ['Total dipesan', receiptQuantity(r, po, 'ordered'), 'slate.9'],
+                  ['Total diterima', receiptQuantity(r, po), 'slate.9'],
+                  ['Total ditolak', hasRejected ? receiptQuantity(r, po, 'rejected') : 0, hasRejected ? 'red.7' : 'slate.9'],
                 ].map(([label, value, color], i) => (
                   <Box
                     key={label}
@@ -281,11 +278,11 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
                     }}
                   >
                     <Text fz={11} fw={600} c="slate.6">{label}</Text>
-                    <Text fz={22} fw={700} c={color} lh={1.3}>{value}</Text>
+                    <Text fz={String(value).length > 9 ? 16 : 22} fw={700} c={color} lh={1.3} style={{ overflowWrap: 'anywhere' }}>{value}</Text>
                   </Box>
                 ))}
               </SimpleGrid>
-              {totalRejected > 0 && (
+              {hasRejected && (
                 <Text fz={11} c="slate.6" px="lg" pb="lg">
                   Qty ditolak tidak dihitung sebagai diterima, jadi sisa pesanannya tetap terbuka.
                 </Text>

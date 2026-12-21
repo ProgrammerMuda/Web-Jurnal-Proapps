@@ -30,7 +30,7 @@ import {
 import { COMPANY } from '@/lib/company.js';
 import { personTitle, roleOf } from './data.js';
 import { approvalState } from './permissions.js';
-import { formatDate, rangeLabel, receiptConfirmed, vendorEmail } from './utils.js';
+import { formatDate, rangeLabel, receiptConfirmed, receiptUnits, vendorEmail } from './utils.js';
 
 const COL_JASA = { no: M, desc: M + 26, value: 440, status: 460 };
 const COL_BARANG = { no: M, desc: M + 26, ordered: 350, received: 430, rejected: RIGHT };
@@ -133,8 +133,6 @@ export function receiptPdfBlob(r, { vendor, po } = {}) {
 
   const lebarDesc = (isJasa ? COL_JASA.value : COL_BARANG.ordered) - (M + 26) - 30;
   let nilaiTotal = 0;
-  let qtyDiterima = 0;
-  let qtyDitolak = 0;
 
   r.lines.forEach((l, i) => {
     const it = itemOf(l.itemId);
@@ -151,8 +149,6 @@ export function receiptPdfBlob(r, { vendor, po } = {}) {
       c += text(rp(nilai), COL_JASA.value, y, { size: 9.5, align: 'right', color: C.ink });
       c += text('Diterima', COL_JASA.status + 18, y, { size: 9.5, bold: true, color: C.okInk });
     } else {
-      qtyDiterima += l.qty;
-      qtyDitolak += l.rejected || 0;
       c += text(`${it?.qty ?? '-'} ${unit}`.trim(), COL_BARANG.ordered, y, { size: 9.5, align: 'right', color: C.label });
       c += text(`${l.qty} ${unit}`.trim(), COL_BARANG.received, y, { size: 9.5, bold: true, align: 'right', color: C.ink });
       c += text(String(l.rejected || 0), COL_BARANG.rejected, y, {
@@ -187,16 +183,16 @@ export function receiptPdfBlob(r, { vendor, po } = {}) {
     c += text(rp(nilaiTotal), RIGHT - 14, y - 4, { size: 11.5, bold: true, align: 'right', color: C.onPrimary });
     y -= 20;
   } else {
-    c += text('Total diterima', COL_BARANG.ordered, y, { size: 9.5, bold: true, color: C.label, align: 'right' });
-    c += text(String(qtyDiterima), COL_BARANG.received, y, { size: 9.5, bold: true, align: 'right', color: C.ink });
-    c += text(String(qtyDitolak), COL_BARANG.rejected, y, {
-      size: 9.5,
-      bold: true,
-      align: 'right',
-      color: qtyDitolak ? C.stopInk : C.ink,
+    const totals = receiptUnits(r, po);
+    totals.forEach(({ unit, received, rejected }, i) => {
+      if (i) y -= 15;
+      const style = { size: 9.5, bold: true, align: 'right', color: C.ink };
+      c += text(`Total (${unit})`, COL_BARANG.ordered, y, { ...style, color: C.label });
+      c += text(String(received), COL_BARANG.received, y, style);
+      c += text(String(rejected), COL_BARANG.rejected, y, { ...style, color: rejected ? C.stopInk : C.ink });
     });
     y -= 8;
-    if (qtyDitolak > 0) {
+    if (totals.some((group) => group.rejected > 0)) {
       y -= 14;
       c += text('Qty ditolak tidak dihitung sebagai diterima; sisa pesanan tetap terbuka.', RIGHT, y, {
         size: 8,

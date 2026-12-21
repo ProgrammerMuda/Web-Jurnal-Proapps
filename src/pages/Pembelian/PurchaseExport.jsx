@@ -21,8 +21,8 @@ export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf }
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{doc ? doc.number : `Ekspor ${documents.length} dokumen sesuai filter`}</Menu.Label>
-        {onPdf && (
-          <Menu.Item leftSection={<FilePdf size={18} />} onClick={onPdf}>
+        {(onPdf || documents) && (
+          <Menu.Item leftSection={<FilePdf size={18} />} onClick={onPdf ?? (() => exportAs('pdf'))}>
             Dokumen PDF (.pdf)
           </Menu.Item>
         )}
