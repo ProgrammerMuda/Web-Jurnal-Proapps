@@ -1,3 +1,4 @@
+import PurchaseExport from './PurchaseExport.jsx';
 // Daftar dokumen per tab (permintaan, PO, Penerimaan, Faktur, Pembayaran, Retur) dengan pola tabel seperti halaman Kontak.
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Group, Select, Stack, Table, Text, Tooltip } from '@mantine/core';
@@ -105,6 +106,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     return (
       <ListShell
         {...shell}
+        exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="permintaan"
         placeholder="Cari nomor, keperluan, atau peminta..."
         filters={statusFilter(FPPBJ_STATUS)}
@@ -161,6 +163,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     return (
       <ListShell
         {...shell}
+        exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="pesanan"
         placeholder="Cari nomor atau vendor..."
         filters={
@@ -211,6 +214,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     return (
       <ListShell
         {...shell}
+        exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="penerimaan"
         placeholder="Cari nomor, vendor, atau surat jalan..."
         filters={statusFilter(RECEIPT_STATUS)}
@@ -251,6 +255,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     return (
       <ListShell
         {...shell}
+        exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows.map(({ i }) => i)} />}
         noun="faktur"
         placeholder="Cari nomor faktur, no. invoice vendor, vendor, atau tag..."
         filters={
@@ -303,6 +308,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     return (
       <ListShell
         {...shell}
+        exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="Payment Request"
         placeholder="Cari nomor, penerima, atau catatan..."
         filters={statusFilter(PR_STATUS)}

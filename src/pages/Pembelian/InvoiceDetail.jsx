@@ -1,8 +1,9 @@
+import PurchaseExport from './PurchaseExport.jsx';
 import { taxLabel } from './itemTaxes.js';
 // Detail faktur pembelian: baris yang ditagih, pembayaran, retur, dan rincian nilai.
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Grid, Group, Menu, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
-import { ArrowCounterClockwise, Briefcase, Calculator, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Briefcase, Calculator, CurrencyCircleDollar, DotsThreeVertical, Info, Money, Package, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import AttachmentList from './Attachments.jsx';
 import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
@@ -158,17 +159,10 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
           {/* Aksi utama satu tombol; sisanya masuk menu titik tiga. */}
           <Group gap="xs">
             {/* Dokumen yang sudah terbuat selalu bisa diunduh, oleh peran mana pun. */}
-            <Button
-              radius="md"
-              variant="default"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => {
+            <PurchaseExport kind="bills" pb={pb} doc={inv} onPdf={() => {
                 downloadInvoice(inv, { vendor, po, posById: pb.posById, receiptsById: pb.receiptsById, prs, totals: t });
                 toast('Faktur diunduh sebagai PDF.');
-              }}
-            >
-              Unduh PDF
-            </Button>
+              }} />
             {!cancelled && canCreate(role, 'invoice') ? (
               <>
                 {/* Tombol ini membuat Payment Request, bukan mengeluarkan uang — kasnya baru

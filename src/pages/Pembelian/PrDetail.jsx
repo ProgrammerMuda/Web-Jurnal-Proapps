@@ -1,9 +1,10 @@
+import PurchaseExport from './PurchaseExport.jsx';
 // Detail Payment Request: dasar pembayaran, approval, dan bukti transfer.
 import { prRejectKind } from './PaymentRejected.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
-import { Buildings, Calculator, Check, CurrencyCircleDollar, DownloadSimple, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { Buildings, Calculator, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { incomingTransferAmount } from '@/pages/KasBank/journals.js';
@@ -70,17 +71,19 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
   const transferRef = transferEntry?.no ? `Jurnal #${transferEntry.no}` : transferJournal?.number;
   const transferSourceAccount = transferJournal?.lines?.find((line) => line.code !== sourceAccount && Number(line.credit) > 0)?.code;
 
+  // Data yang sama dipakai PDF dan ekspor Excel/CSV, supaya saldo rekening yang tercetak identik.
+  const pdfMeta = {
+    invoicesById: pb.invoicesById,
+    vendorsById: pb.vendorsById,
+    posById: pb.posById,
+    sourceLabel: source?.label ?? pr.source,
+    sourceBalance: pr.sourceBalanceAtSubmission ?? (sourceAccount ? submissionBalances[sourceAccount] ?? 0 : null),
+    transferAmount,
+    transferSourceBalance: pr.transferSourceBalanceAtSubmission ?? (transferSourceAccount ? submissionBalances[transferSourceAccount] ?? 0 : null),
+    transferRef,
+  };
   const downloadPdf = () => {
-    downloadPr(pr, {
-      invoicesById: pb.invoicesById,
-      vendorsById: pb.vendorsById,
-      posById: pb.posById,
-      sourceLabel: source?.label ?? pr.source,
-      sourceBalance: pr.sourceBalanceAtSubmission ?? (sourceAccount ? submissionBalances[sourceAccount] ?? 0 : null),
-      transferAmount,
-      transferSourceBalance: pr.transferSourceBalanceAtSubmission ?? (transferSourceAccount ? submissionBalances[transferSourceAccount] ?? 0 : null),
-      transferRef,
-    });
+    downloadPr(pr, pdfMeta);
     toast(`${pr.number} diunduh sebagai PDF.`);
   };
 
@@ -127,7 +130,7 @@ export default function PrDetail({ pr, pb, onBack, go, openDialog }) {
             </Box>
           </Group>
           <Group gap="xs">
-            <Button radius="md" variant="default" leftSection={<DownloadSimple size={16} />} onClick={downloadPdf}>Unduh PDF</Button>
+            <PurchaseExport kind="payments" pb={pb} doc={pr} meta={pdfMeta} onPdf={downloadPdf} />
             {!cancelledPo && pr.status === 'diajukan' && (isApproverTurn(role, pr, 'pr') && !prBlockedBySoD(role, pr) ? (
               <>
                 <Button radius="md" variant="default" color="red" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'pr-reject', prId: pr.id })}>Tolak</Button>

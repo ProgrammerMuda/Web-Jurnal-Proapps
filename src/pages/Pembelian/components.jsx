@@ -538,7 +538,7 @@ export function TabBar({ tabs, value, onChange }) {
 
 // Band filter (latar abu muda) + tabel berbingkai + footer jumlah data & pagination.
 // rows: elemen <Table.Tr> sudah terfilter; paging dilakukan di sini.
-export function ListShell({ query, onQuery, placeholder, filters, head, rows, noun, empty, minWidth = 1000, page, setPage, pageSize, setPageSize }) {
+export function ListShell({ query, onQuery, placeholder, filters, exportMenu, head, rows, noun, empty, minWidth = 1000, page, setPage, pageSize, setPageSize }) {
   const size = Number(pageSize);
   const totalPages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, totalPages);
@@ -558,6 +558,7 @@ export function ListShell({ query, onQuery, placeholder, filters, head, rows, no
           onChange={(e) => onQuery(e.currentTarget.value)}
         />
         {filters}
+        {exportMenu}
       </Group>
       <Box p="lg">
         <Box className="table-frame" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)', overflow: 'hidden' }}>

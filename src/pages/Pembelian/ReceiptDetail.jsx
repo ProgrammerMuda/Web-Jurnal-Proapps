@@ -1,7 +1,8 @@
+import PurchaseExport from './PurchaseExport.jsx';
 // Detail penerimaan: FPB (barang) atau BAPP (jasa) yang dicatat dari sebuah PO.
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
-import { ArrowCounterClockwise, Check, DownloadSimple, Info, Package, Paperclip, Receipt, Truck, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Check, Info, Package, Paperclip, Receipt, Truck, X } from '@/components/Icon.jsx';
 import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section } from './components.jsx';
 import { approvalState, canCreate, hidesPrices, isApproverTurn, receiptDoc } from './permissions.js';
 import { useApproveReceipt } from './Dialogs.jsx';
@@ -89,14 +90,7 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
           </Group>
           <Group gap="xs">
             {/* Dokumen yang sudah tercatat selalu bisa diunduh, oleh peran mana pun. */}
-            <Button
-              radius="md"
-              variant="default"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => { downloadReceipt(r, { vendor, po }); toast(`${docName} diunduh sebagai PDF.`); }}
-            >
-              Unduh PDF
-            </Button>
+            <PurchaseExport kind="receipts" pb={pb} doc={r} onPdf={() => { downloadReceipt(r, { vendor, po }); toast(`${docName} diunduh sebagai PDF.`); }} />
             {pending && (isApproverTurn(pb.role, r, kind) ? (
               <>
                 <Button radius="md" variant="default" c="red.8" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'receipt-reject', receiptId: r.id })}>Tolak</Button>

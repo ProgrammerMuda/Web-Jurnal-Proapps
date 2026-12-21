@@ -1,9 +1,10 @@
+import PurchaseExport from './PurchaseExport.jsx';
 import { amountTaxes, taxLabel } from './itemTaxes.js';
 // Detail PO: penerimaan, faktur, payment request, dan retur yang turun dari dokumen ini.
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Divider, Grid, Group, Menu, Select, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
-import { ArrowCounterClockwise, ArrowsClockwise, Calculator, Check, ClipboardText, CurrencyCircleDollar, DotsThreeVertical, DownloadSimple, Info, Money, Package, PaperPlaneTilt, Prohibit, Receipt, ShoppingCart, Truck, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, ArrowsClockwise, Calculator, Check, ClipboardText, CurrencyCircleDollar, DotsThreeVertical, Info, Money, Package, PaperPlaneTilt, Prohibit, Receipt, ShoppingCart, Truck, X } from '@/components/Icon.jsx';
 import { BackLink, Callout, CardHead, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, RoleChip, Section, StatusPill } from './components.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import TermBreakdown, { termStages } from './TermBreakdown.jsx';
@@ -364,14 +365,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
           </Group>
           <Group gap="xs">
             {/* Dokumen yang sudah terbuat selalu bisa diunduh, oleh peran mana pun. */}
-            <Button
-              radius="md"
-              variant="default"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => { downloadPo(po, { vendor, fppbj, warehouse: gudang && { ...gudang, picName: picName(gudang.picUserId) } }); toast(`${label} diunduh sebagai PDF.`); }}
-            >
-              Unduh PDF
-            </Button>
+            <PurchaseExport kind="orders" pb={pb} doc={po} onPdf={() => { downloadPo(po, { vendor, fppbj, warehouse: gudang && { ...gudang, picName: picName(gudang.picUserId) } }); toast(`${label} diunduh sebagai PDF.`); }} />
             {!inactive && (canCreate(role, 'po') ? (
               <Button
                 radius="md"

@@ -1,0 +1,24 @@
+// Ekspor dokumen pembelian ke Excel (.xlsx) dan CSV.
+//
+// Satu dokumen (tombol Ekspor di halaman detail) dicetak dengan susunan PDF-nya: kop, pita
+// data, panel, tabel, ringkasan, dan tanda tangan elektronik. Beberapa dokumen sekaligus
+// (tombol Ekspor di daftar) menjadi satu tabel berisi baris yang sedang tampil di layar.
+//
+//   purchaseDocs.js   model per jenis dokumen, mengikuti fppbjPdf / poPdf / receiptPdf /
+//                     invoicePdf / prPdf / voucherPdf
+//   purchaseSheet.js  merender model itu ke lembar Excel dan ke baris CSV
+//
+// meta hanya dipakai Payment Request: saldo rekening dan pemindahan dananya dihitung dari buku
+// besar di halaman detailnya, sama dengan yang dicetak di PDF.
+import { downloadXlsx } from '@/lib/xlsx.js';
+import { downloadCsv } from '../Kontak/utils.js';
+import { docModel, listModel } from './purchaseDocs.js';
+import { toCsv, toXlsx } from './purchaseSheet.js';
+
+export function exportPurchase({ kind, pb, documents, doc, meta, format }) {
+  const model = doc ? docModel(kind, doc, pb, meta) : documents?.length ? listModel(kind, documents, pb) : null;
+  if (!model) return;
+  const filename = `${model.filename}.${format}`;
+  if (format === 'csv') downloadCsv(filename, toCsv(model));
+  else downloadXlsx(filename, toXlsx(model));
+}

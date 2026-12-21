@@ -1,7 +1,8 @@
+import PurchaseExport from './PurchaseExport.jsx';
 // Detail Payment Voucher (PV / Bukti Kas Keluar): bukti kas benar-benar keluar, dasar jurnal kas keluar.
 import { Badge, Box, Button, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
-import { Buildings, Check, CurrencyCircleDollar, DownloadSimple, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
+import { Buildings, Check, CurrencyCircleDollar, Info, Money, Paperclip, Receipt, X } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import AttachmentList from './Attachments.jsx';
@@ -77,13 +78,13 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
             </Box>
           </Group>
           <Group gap="sm" wrap="wrap" justify="flex-end">
-            {['terbit', 'dibayar'].includes(st) && <Button radius="md" variant="default" leftSection={<DownloadSimple size={16} />} onClick={() => downloadVoucher(v, {
+            {['terbit', 'dibayar'].includes(st) && <PurchaseExport kind="voucher" pb={pb} doc={v} onPdf={() => downloadVoucher(v, {
               prsById: pb.prsById,
               invoicesById: pb.invoicesById,
               vendorsById: pb.vendorsById,
               posById: pb.posById,
               sourceLabel: source?.label ?? v.source,
-            })}>Unduh PDF</Button>}
+            })} />}
             {stopped && <Text fz="xs" c="slate.6">Pesanan dibatalkan, PV ini tidak bisa diproses</Text>}
             {!stopped && approverTurn && (
               <>

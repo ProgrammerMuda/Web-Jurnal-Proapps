@@ -1,3 +1,4 @@
+import PurchaseExport from './PurchaseExport.jsx';
 // Detail permintaan: stepper alur, verifikasi, pengadaan (bidding / vendor tunggal), approval, dan pembuatan PO.
 import { askConfirm } from './confirm.jsx';
 import {
@@ -18,7 +19,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useState } from 'react';
-import { ArrowCounterClockwise, Briefcase, Info, Paperclip, DotsThreeVertical, CalendarBlank, Check, ClipboardText, DownloadSimple, ListBullets, Package, Scales, ShoppingCart, User, X } from '@/components/Icon.jsx';
+import { ArrowCounterClockwise, Briefcase, Info, Paperclip, DotsThreeVertical, CalendarBlank, Check, ClipboardText, ListBullets, Package, Scales, ShoppingCart, User, X } from '@/components/Icon.jsx';
 import { BackLink, CardHead, Callout, StatCell, CopyDetailLink, DataTable, DocumentTypeLabel, DocNumber, Section, StatusPill } from './components.jsx';
 import { Hint } from './procurement.jsx';
 import ProcurementPanel from './ProcurementPanel.jsx';
@@ -146,14 +147,7 @@ export default function FppbjDetail({ fppbj: f, pb, onBack, go }) {
           <Group gap="xs">
             {/* Dokumen yang sudah ada selalu bisa diunduh, oleh peran mana pun —
                 aturan yang sama dengan PO dan FPB/BAPP. */}
-            <Button
-              radius="md"
-              variant="default"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => { downloadFppbj(f, { pos }); toast(`${f.number} diunduh sebagai PDF.`); }}
-            >
-              Unduh PDF
-            </Button>
+            <PurchaseExport kind="fppbj" pb={pb} doc={f} onPdf={() => { downloadFppbj(f, { pos }); toast(`${f.number} diunduh sebagai PDF.`); }} />
             {['draft', 'dikembalikan'].includes(f.status) && canCreate(role, 'fppbj') && (
               <Button radius="md" variant="default" onClick={() => go({ name: 'fppbj-edit', id: f.id })}>Ubah permintaan</Button>
             )}

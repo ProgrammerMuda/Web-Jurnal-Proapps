@@ -12,8 +12,12 @@
 //     freezeCols: 2, // opsional: kolom kiri yang ikut dibekukan
 //   });
 // Gaya sel (s): bold, italic, size, color, fill, align ('left'|'center'|'right'), indent,
-// numFmt (kode format Excel), border: { top, bottom, left } berisi 'thin' | 'medium' | 'double',
-// borderColor (warna garis atas/bawah), leftColor (warna garis kiri; bawaannya borderColor).
+// valign ('top'|'center'|'bottom'; bawaannya center), wrap,
+// numFmt (kode format Excel), border: { top, bottom, left, right } berisi 'thin' | 'medium' | 'thick' | 'double',
+// borderColor (warna garis atas/bawah), leftColor / rightColor (warna garis kiri / kanan; bawaannya borderColor).
+// Sel bisa berisi teks berlapis gaya: { rich: [{ t, bold, italic, size, color }] } menggantikan `v`
+// (mis. nama barang tebal dengan spesifikasi kecil di barisnya sendiri).
+// Lembar: landscape (kertas mendatar) dan fit (cetak muat satu halaman lebar).
 
 const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
 
@@ -47,17 +51,17 @@ function styleBook() {
     const fill = s.fill ? pick(fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
     const side = (name) => {
       const style = s.border?.[name];
-      const color = name === 'left' ? s.leftColor ?? s.borderColor : s.borderColor;
+      const color = name === 'left' ? s.leftColor ?? s.borderColor : name === 'right' ? s.rightColor ?? s.borderColor : s.borderColor;
       return style ? `<${name} style="${style}"><color rgb="FF${color ?? '000000'}"/></${name}>` : `<${name}/>`;
     };
-    const border = s.border ? pick(borders, `<border>${side('left')}<right/>${side('top')}${side('bottom')}<diagonal/></border>`) : 0;
+    const border = s.border ? pick(borders, `<border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`) : 0;
     let fmt = 0;
     if (s.numFmt) {
       const at = numFmts.indexOf(s.numFmt);
       fmt = 164 + (at >= 0 ? at : numFmts.push(s.numFmt) - 1);
     }
-    const align = s.align || s.indent || s.wrap
-      ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''} vertical="center"${s.indent ? ` indent="${s.indent}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>`
+    const align = s.align || s.indent || s.wrap || s.valign
+      ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''} vertical="${s.valign ?? 'center'}"${s.indent ? ` indent="${s.indent}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>`
       : '<alignment vertical="center"/>';
     xfs.push(`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${align}</xf>`);
     seen.set(key, xfs.length - 1);
@@ -78,7 +82,10 @@ ${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((f, i) => `
   return { id, xml };
 }
 
-function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freezeCols = 0, gridLines = false }, styles) {
+// Teks berlapis gaya: tiap potongan membawa hurufnya sendiri di dalam satu sel.
+const richRuns = (runs) => runs.map((r) => `<r><rPr>${r.bold ? '<b/>' : ''}${r.italic ? '<i/>' : ''}<sz val="${r.size ?? 10}"/>${r.color ? `<color rgb="FF${r.color}"/>` : ''}<rFont val="Calibri"/><family val="2"/></rPr><t xml:space="preserve">${xmlEsc(r.t)}</t></r>`).join('');
+
+function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freezeCols = 0, gridLines = false, landscape = false, fit = false }, styles) {
   const cols = columns.length
     ? `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 12}" customWidth="1"/>`).join('')}</cols>`
     : '';
@@ -88,6 +95,7 @@ function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freeze
       const ref = `${colName(ci)}${r + 1}`;
       const s = styles.id(c.s);
       const sAttr = s ? ` s="${s}"` : '';
+      if (Array.isArray(c.rich) && c.rich.length) return `<c r="${ref}"${sAttr} t="inlineStr"><is>${richRuns(c.rich)}</is></c>`;
       if (c.v == null || c.v === '') return s ? `<c r="${ref}"${sAttr}/>` : '';
       if (typeof c.v === 'number' && Number.isFinite(c.v)) return `<c r="${ref}"${sAttr}><v>${c.v}</v></c>`;
       return `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
@@ -103,13 +111,15 @@ function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freeze
     : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+${fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}
 <sheetViews><sheetView workbookViewId="0"${gridLines ? '' : ' showGridLines="0"'}>${pane}</sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="18"/>
 ${cols}
 <sheetData>${body}</sheetData>
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
+${fit ? '<printOptions horizontalCentered="1"/>' : ''}
 <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
+<pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
 </worksheet>`;
 }
 
