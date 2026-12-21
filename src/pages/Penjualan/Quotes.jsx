@@ -34,6 +34,7 @@ import {
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { ListShell, TabBar } from '@/pages/Pembelian/components.jsx';
+import SalesExport from './SalesExport.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { CopyIcon, PageIntro, StatusBadge } from './components.jsx';
 import { DeleteModal, ReasonModal, SendModal } from './Dialogs.jsx';
@@ -543,6 +544,7 @@ export default function Quotes({ params }) {
             setPage(1);
           }}
           placeholder="Cari nomor penawaran, pelanggan, atau referensi..."
+          exportMenu={<SalesExport kind="quote" documents={filtered} contactsById={contactsById} />}
           head={[
             { label: 'No. Penawaran' },
             { label: 'Pelanggan' },

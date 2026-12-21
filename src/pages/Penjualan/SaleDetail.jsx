@@ -22,7 +22,6 @@ import {
   ClockCounterClockwise,
   Copy,
   DotsThreeVertical,
-  DownloadSimple,
   EnvelopeSimple,
   FileText,
   HandCoins,
@@ -49,6 +48,7 @@ import {
   SummaryRow,
 } from './DetailLayout.jsx';
 import { downloadInvoice } from './invoicePdf.js';
+import SalesExport from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import { useData } from '@/lib/store.jsx';
 import { depositAccounts, paymentTerms, products } from './data.js';
@@ -225,14 +225,7 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
             <StatusBadge status={badge} size="sm" />
           </SalesIdentity>
           <Group gap="xs">
-            <Button
-              variant="default"
-              radius="md"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => downloadInvoice(sale, { customer })}
-            >
-              Unduh PDF
-            </Button>
+            <SalesExport kind="invoice" record={sale} customer={customer} onPdf={() => downloadInvoice(sale, { customer })} />
             {canSend(sale) && (
               <Button
                 radius="md"

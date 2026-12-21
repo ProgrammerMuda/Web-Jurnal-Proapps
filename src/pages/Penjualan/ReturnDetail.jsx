@@ -33,6 +33,7 @@ import {
 import { BackLink, StatusBadge } from './components.jsx';
 import { DataTable, DocNumber, Section } from '../Pembelian/components.jsx';
 import { SalesIdentity, SalesInfo, SalesSummary, SideCard } from './DetailLayout.jsx';
+import SalesExport from './SalesExport.jsx';
 import { products } from './data.js';
 import {
   availableCredit,
@@ -95,6 +96,7 @@ export default function ReturnDetail({ ret, sale, onBack, onOpenInvoice, actions
             <StatusBadge status={status} map={RETURN_STATUS} />
           </SalesIdentity>
           <Group gap="xs">
+            <SalesExport kind="return" record={ret} sale={sale} customer={customer} />
             {primary}
             <Menu position="bottom-end" withinPortal shadow="md" width={220}>
               <Menu.Target>

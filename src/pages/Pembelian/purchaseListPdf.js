@@ -33,7 +33,7 @@ export function purchaseListPdf(model) {
     if (i === 0) return 118;
     if (table.cols[i].label === 'NO. INVOICE VENDOR') return 96;
     if (fmt === 'date') return 63;
-    if (fmt === 'rp') return 86;
+    if (fmt === 'rp') return model.moneyWidth ?? 86;
     return 0;
   });
   const flexibleWidth = width - fixed.reduce((a, b) => a + b, 0);
@@ -57,7 +57,8 @@ export function purchaseListPdf(model) {
       const maxWidth = available * (type === 'row' && i !== 0 ? 0.96 : 0.91);
       const fit = maxWidth / textWidth(display, 1);
       const size = type === 'header' ? 7.5 : fmt === 'rp' ? Math.min(8.5, fit)
-        : table.cols[i].label === 'NO. INVOICE VENDOR' ? Math.max(7, Math.min(8.5, fit)) : 8.5;
+        : table.cols[i].label === 'NO. INVOICE VENDOR' || (i === 0 && model.section === 'Penjualan')
+          ? Math.max(7, Math.min(8.5, fit)) : 8.5;
       const lines = display.split('\n').flatMap((part) => splitCell(part, maxWidth, size));
       return { size, lines };
     });
@@ -93,7 +94,7 @@ export function purchaseListPdf(model) {
   );
   function newPage() {
     if (content) pages.push(content);
-    const head = reportHead({ title: model.title, period, page: LANDSCAPE, section: 'Pembelian' });
+    const head = reportHead({ title: model.title, period, page: LANDSCAPE, section: model.section ?? 'Pembelian' });
     content = head.c;
     y = head.y + 12;
     draw(header);

@@ -31,6 +31,7 @@ import {
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { ListShell, TabBar } from '@/pages/Pembelian/components.jsx';
+import SalesExport from './SalesExport.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { CopyIcon, PageIntro, StatusBadge } from './components.jsx';
 import { DeleteModal, SendModal } from './Dialogs.jsx';
@@ -432,6 +433,7 @@ export default function Orders({ params }) {
             setPage(1);
           }}
           placeholder="Cari nomor pesanan, pelanggan, atau referensi..."
+          exportMenu={<SalesExport kind="order" documents={filtered} contactsById={contactsById} />}
           head={[
             { label: 'No. Pesanan' },
             { label: 'Pelanggan' },

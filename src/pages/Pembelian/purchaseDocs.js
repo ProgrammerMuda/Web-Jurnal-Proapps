@@ -800,13 +800,11 @@ export function listModel(kind, docs, pb) {
   const title = LIST_TITLES[kind];
   const columns = listColumns(kind, pb);
   if (!title || !columns.length) return null;
-  const dates = docs.map((d) => day(d.date)).filter(Boolean).sort();
   const rows = docs.map((d) => columns.map(([, , get]) => get(d)));
   const hasMoney = columns.some((c) => c[3] === 'rp');
   const totals = columns.map((c, i) => (c[3] === 'rp' ? sum(rows, (r) => Number(r[i]) || 0) : ''));
   const [headCol, headTitle] = HEADLINE[kind] ?? [];
   const headAt = columns.findIndex((c) => c[0] === headCol);
-  const exportedAt = exportDate();
   let foot = hasMoney ? [totals.map((v, i) => (i === 0 ? `Total ${docs.length} dokumen` : v))] : [];
   if (kind === 'payments') {
     const paid = sum(docs, (pr) => {
@@ -825,6 +823,12 @@ export function listModel(kind, docs, pb) {
     ];
   }
 
+  return documentListModel({ title, docs, columns, rows, foot, headAt, headTitle, totals });
+}
+
+export function documentListModel({ title, docs, columns, rows, foot, headAt, headTitle, totals }) {
+  const dates = docs.map((d) => day(d.date)).filter(Boolean).sort();
+  const exportedAt = exportDate();
   return {
     title: `DAFTAR ${title.toUpperCase()}`,
     sheet: title,

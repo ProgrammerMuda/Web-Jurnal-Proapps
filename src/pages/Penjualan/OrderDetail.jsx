@@ -23,7 +23,6 @@ import {
   ClipboardText,
   Copy,
   DotsThreeVertical,
-  DownloadSimple,
   EnvelopeSimple,
   Invoice,
   PaperPlaneTilt,
@@ -39,6 +38,7 @@ import { useData } from '@/lib/store.jsx';
 import { warehouseText } from '@/pages/Gudang/data.js';
 import { DOC } from './docTypes.js';
 import { downloadInvoice } from './invoicePdf.js';
+import SalesExport from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import {
   canCancelOrder,
@@ -152,14 +152,7 @@ export default function OrderDetail({ order, invoices = [], quote, onBack, actio
           </Box>
 
           <Group gap="xs" wrap="nowrap">
-            <Button
-              variant="default"
-              radius="md"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => downloadInvoice(order, { customer, doc: DOC.order })}
-            >
-              Unduh PDF
-            </Button>
+            <SalesExport kind="order" record={order} customer={customer} status={ORDER_STATUS[status].label} onPdf={() => downloadInvoice(order, { customer, doc: DOC.order })} />
             {canSendOrder(order) && (
               <Button
                 radius="md"

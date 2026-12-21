@@ -23,7 +23,6 @@ import {
   Clock,
   Copy,
   DotsThreeVertical,
-  DownloadSimple,
   EnvelopeSimple,
   Eye,
   FileText,
@@ -43,6 +42,7 @@ import PaymentModal from './PaymentModal.jsx';
 import { toast, useSaleActions } from './saleActions.jsx';
 import SaleDetail from './SaleDetail.jsx';
 import { downloadInvoice } from './invoicePdf.js';
+import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import { initialSale, LATE_FEE_WAIVER_APPROVER, paymentTerms, products } from './data.js';
 import { canReturnInvoice } from './returns.js';
@@ -230,7 +230,7 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
         </Group>
       </Table.Td>
       <Table.Td ta="center">
-        <Menu position="bottom-end" withinPortal shadow="md" width={200}>
+        <Menu position="bottom-end" withinPortal shadow="md" width={240}>
           <Menu.Target>
             <ActionIcon variant="subtle" color="slate" aria-label={`Aksi ${sale.number}`}>
               <DotsThreeVertical size={18} />
@@ -275,13 +275,10 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
                 Tautan Invoice
               </Menu.Item>
             )}
-            <Menu.Item
-              fz="xs"
-              leftSection={<DownloadSimple size={14} />}
-              onClick={() => downloadInvoice(sale, { customer })}
-            >
-              Unduh Faktur PDF
-            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Label>Ekspor faktur</Menu.Label>
+            <SalesExportItems kind="invoice" record={sale} customer={customer} onPdf={() => downloadInvoice(sale, { customer })} />
+            <Menu.Divider />
             {canResend(sale) && (
               <Menu.Item
                 fz="xs"
@@ -771,6 +768,7 @@ export default function Invoices({ params }) {
             setPage(1);
           }}
           placeholder="Cari nomor transaksi, pelanggan, atau referensi..."
+          exportMenu={<SalesExport kind="invoice" documents={filtered} contactsById={contactsById} />}
           filters={
             <>
               {tab === 'sent' && (

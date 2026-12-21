@@ -23,7 +23,6 @@ import {
   Clock,
   Copy,
   DotsThreeVertical,
-  DownloadSimple,
   EnvelopeSimple,
   FileText,
   Invoice,
@@ -38,6 +37,7 @@ import { BackLink, CopyIcon, Field, PageIntro, StatusBadge } from './components.
 import { paymentTerms, products } from './data.js';
 import { DOC } from './docTypes.js';
 import { downloadInvoice } from './invoicePdf.js';
+import SalesExport from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import {
   canAnswerQuote,
@@ -140,14 +140,7 @@ export default function QuoteDetail({ quote, order, invoice, revisedTo, onBack, 
           </Box>
 
           <Group gap="xs" wrap="nowrap">
-            <Button
-              variant="default"
-              radius="md"
-              leftSection={<DownloadSimple size={16} />}
-              onClick={() => downloadInvoice(quote, { customer, doc: DOC.quote })}
-            >
-              Unduh PDF
-            </Button>
+            <SalesExport kind="quote" record={quote} customer={customer} status={QUOTE_STATUS[quoteBadge(quote)].label} onPdf={() => downloadInvoice(quote, { customer, doc: DOC.quote })} />
             {canSendQuote(quote) && (
               <Button
                 radius="md"

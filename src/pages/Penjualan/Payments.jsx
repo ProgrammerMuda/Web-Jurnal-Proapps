@@ -38,6 +38,7 @@ import { useData } from '@/lib/store.jsx';
 import { downloadFile } from '@/lib/fileStore.js';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { PageIntro } from './components.jsx';
+import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { JournalModal, ReasonModal } from './Dialogs.jsx';
 import { notifications } from '@mantine/notifications';
 import { TODAY } from './data.js';
@@ -153,7 +154,7 @@ function PaymentRow({ payment, onJournal, onVoid }) {
         )}
       </Table.Td>
       <Table.Td ta="center">
-        <Menu position="bottom-end" withinPortal shadow="md" width={200}>
+        <Menu position="bottom-end" withinPortal shadow="md" width={240}>
           <Menu.Target>
             <ActionIcon variant="subtle" color="slate" aria-label={`Aksi ${payment.saleNumber}`}>
               <DotsThreeVertical size={18} />
@@ -170,6 +171,9 @@ function PaymentRow({ payment, onJournal, onVoid }) {
             <Menu.Item fz="xs" leftSection={<Notebook size={14} />} onClick={onJournal}>
               Lihat Jurnal
             </Menu.Item>
+            <Menu.Divider />
+            <Menu.Label>Ekspor pembayaran</Menu.Label>
+            <SalesExportItems kind="payment" record={payment} customer={customer} />
             {!batal && (
               <>
                 <Menu.Divider />
@@ -384,6 +388,7 @@ export default function Payments() {
             value={month}
             onChange={reset(setMonth)}
           />
+          <SalesExport kind="payment" documents={filtered} contactsById={contactsById} />
         </Group>
 
         <Box
