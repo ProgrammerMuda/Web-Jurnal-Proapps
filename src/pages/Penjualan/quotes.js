@@ -1,6 +1,7 @@
 // Penawaran: harga yang diajukan ke pelanggan sebelum ada kesepakatan.
 // Tidak menagih, tidak berjurnal, dan punya masa berlaku. Yang diterima
 // dilanjutkan menjadi Pesanan Penjualan.
+import { customNumber } from '@/lib/documentNumber.js';
 import { products, TODAY } from './data.js';
 import { addDays } from './utils.js';
 
@@ -154,6 +155,8 @@ export const canReviseQuote = (q) => quoteStatus(q) === 'sent';
 export const canCancelQuote = (q) => quoteStatus(q) === 'sent';
 
 export function nextQuoteNumber(quotes, date = TODAY) {
+  const custom = customNumber('quote', quotes);
+  if (custom) return custom;
   const [y, m] = date.split('-');
   const prefix = `PNW/${y}/${m}/`;
   const last = quotes

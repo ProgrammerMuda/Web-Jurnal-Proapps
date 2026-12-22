@@ -1,7 +1,7 @@
 // Pembayaran Masuk: daftar gabungan semua penerimaan dari seluruh faktur.
 // Pembayaran tidak disimpan sebagai koleksi tersendiri — ia bagian dari fakturnya,
 // jadi halaman ini membacanya dari sana supaya tidak ada dua sumber kebenaran.
-import { depositAccounts, paymentMethods } from './data.js';
+import { depositAccounts } from './data.js';
 import { withholdingType } from './journal.js';
 import { availableCredit } from './returns.js';
 
@@ -99,7 +99,6 @@ export function releaseCredit(returns, customerId, amount, at, allocations) {
 export const accountLabelOf = (code) =>
   depositAccounts.find((a) => a.value === code)?.label ?? code ?? '—';
 
-export const methodOptions = paymentMethods.map((m) => ({ value: m, label: m }));
 export const accountOptions = depositAccounts;
 
 // Bulan berjalan menurut tanggal aplikasi, mis. "2026-11".

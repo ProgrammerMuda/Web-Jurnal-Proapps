@@ -24,26 +24,13 @@ import NumberField from '@/components/NumberField.jsx';
 import { Field, FormModal } from '@/components/common.jsx';
 import { Callout, DataTable, EmptyState, RowMenu } from '@/pages/Pembelian/components.jsx';
 import { periodOptions } from '@/pages/Pembelian/data.js';
-import { DUE_FROM, dueFromLabel, termFields } from '@/pages/Pembelian/paymentTerms.js';
+import { ADVANCE, DUE_FROM, dueFromLabel, SCOPE, SPLIT, termFields } from '@/pages/Pembelian/paymentTerms.js';
 import { uid } from '@/pages/Pembelian/utils.js';
 import { toast } from '@/pages/Pembelian/usePb.js';
 import { useData } from '@/lib/store.jsx';
-
-const SCOPE = [
-  { value: 'barang', label: 'Barang (PO)' },
-  { value: 'jasa', label: 'Jasa (SPK)' },
-  { value: 'both', label: 'Barang & jasa' },
-];
-const ADVANCE = [
-  { value: 'none', label: 'Tidak ada' },
-  { value: 'partial', label: 'Sebagian (uang muka %)' },
-  { value: 'full', label: 'Penuh (100% di muka)' },
-];
-const SPLIT = [
-  { value: 'none', label: 'Sekali tagih' },
-  { value: 'terms', label: 'Termin / milestone' },
-  { value: 'periods', label: 'Berulang per periode' },
-];
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { termImport } from './settingsImport.js';
 
 // Badge + keterangan kecil di bawahnya; dipakai kolom Pembayaran dan Tagihan.
 function Mech({ label, detail, color }) {
@@ -328,19 +315,32 @@ function DetailModal({ opened, onClose, term: t, usage, onEdit }) {
   );
 }
 
+// Nilai yang selalu disamakan sebelum disimpan, baik dari form maupun impor.
+const tidy = (t) => ({
+  ...t,
+  defaults: { ...t.defaults, goodsTerms: t.split === 'terms' ? Math.max(t.defaults?.goodsTerms ?? 2, 2) : 1 },
+  ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }),
+});
+
 export default function SyaratPembayaran() {
   const { pb, setPb } = useData();
   const terms = pb.paymentTerms ?? [];
   const [edit, setEdit] = useState(null); // definisi yang sedang dibuka, atau 'baru'
   const [del, setDel] = useState(null);
   const [view, setView] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
 
   const write = (fn) => setPb((d) => ({ ...d, paymentTerms: fn(d.paymentTerms ?? []) }));
   const save = (t) => {
-    t = { ...t, defaults: { ...t.defaults, goodsTerms: t.split === 'terms' ? Math.max(t.defaults?.goodsTerms ?? 2, 2) : 1 }, ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }) };
+    t = tidy(t);
     write((list) => (list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t]));
     setEdit(null);
     toast(terms.some((x) => x.id === t.id) ? 'Syarat pembayaran diperbarui.' : 'Syarat pembayaran ditambahkan.');
+  };
+  const saveImport = (records) => {
+    write((list) => [...list, ...records.map(tidy)]);
+    setImportSpec(null);
+    toast(`${records.length} syarat pembayaran ditambahkan.`);
   };
   const toggle = (id) => write((list) => list.map((x) => (x.id === id ? { ...x, active: x.active === false } : x)));
   const remove = (id) => {
@@ -363,7 +363,7 @@ export default function SyaratPembayaran() {
             Pilihan termin bayar yang muncul saat Accounting mengunggah penawaran vendor.
           </Text>
         </Box>
-        <Button radius="md" leftSection={<Plus size={16} />} onClick={() => setEdit('baru')}>Tambah syarat</Button>
+        <AddMenu addLabel="Tambah syarat" importLabel="Impor syarat" onAdd={() => setEdit('baru')} onImport={() => setImportSpec(termImport(terms))} />
       </Group>
 
       <Callout>
@@ -450,6 +450,7 @@ export default function SyaratPembayaran() {
         usage={view ? usage(view.id) : 0}
         onEdit={() => { const t = view; setView(null); setEdit(t); }}
       />
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
       {edit && (
         <TermModal
           key={edit === 'baru' ? 'baru' : edit.id}

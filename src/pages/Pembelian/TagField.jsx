@@ -1,7 +1,10 @@
 // Tag bebas pada faktur dan biaya, untuk mengelompokkan dokumen (mis. proyek, lantai, unit
-// usaha) lalu menyaringnya di daftar. Saran diambil dari tag yang sudah pernah dipakai.
+// usaha) lalu menyaringnya di daftar. Saran diambil dari Pengaturan → Tag Transaksi dan tag yang
+// sudah pernah dipakai; warnanya juga dari sana.
 import { Badge, Group, MultiSelect, TagsInput } from '@mantine/core';
 import { Tag } from '@/components/Icon.jsx';
+import { useData } from '@/lib/store.jsx';
+import { DEFAULT_COLOR, sameName, savedTags } from '@/pages/Pengaturan/transactionMaster.js';
 
 // Rapikan: buang spasi, kosong, dan duplikat (tanpa beda huruf besar-kecil).
 export function cleanTags(values) {
@@ -25,6 +28,7 @@ export const matchTags = (doc, picked) =>
   !picked.length || (doc.tags ?? []).some((t) => picked.some((p) => p.toLocaleLowerCase('id-ID') === t.toLocaleLowerCase('id-ID')));
 
 export default function TagField({ value, onChange, suggestions = [], description, label = 'Tag' }) {
+  const { companySettings } = useData();
   return (
     <TagsInput
       size="sm"
@@ -32,7 +36,7 @@ export default function TagField({ value, onChange, suggestions = [], descriptio
       label={label}
       description={description ?? 'Pilih tag yang sudah ada atau ketik tag baru, lalu Enter. Dipakai untuk menyaring daftar.'}
       placeholder={value.length ? 'Tambah tag' : 'Mis. Lantai 3, Renovasi lobby'}
-      data={suggestions}
+      data={cleanTags([...savedTags(companySettings).map((t) => t.name), ...suggestions])}
       value={value}
       onChange={(v) => onChange(cleanTags(v))}
       acceptValueOnBlur
@@ -65,13 +69,31 @@ export function TagFilter({ options, value, onChange }) {
   );
 }
 
+// Warna teks digelapkan dari warna tagnya supaya tetap terbaca di atas latar mudanya.
+export function TagBadge({ name, color, size = 'xs' }) {
+  const { companySettings } = useData();
+  const c = color ?? savedTags(companySettings).find((t) => sameName(t.name, name))?.color ?? DEFAULT_COLOR;
+  return (
+    <Badge
+      size={size}
+      radius="sm"
+      variant="light"
+      tt="none"
+      fw={600}
+      styles={{ root: { background: `color-mix(in srgb, ${c} 12%, white)`, color: `color-mix(in srgb, ${c} 60%, black)` } }}
+    >
+      {name}
+    </Badge>
+  );
+}
+
 // Tag sebagai lencana kecil di baris daftar.
 export function TagBadges({ tags }) {
   if (!tags?.length) return null;
   return (
     <Group gap={4} mt={4} wrap="wrap">
       {tags.map((t) => (
-        <Badge key={t} size="xs" radius="sm" variant="light" color="slate" tt="none" fw={600}>{t}</Badge>
+        <TagBadge key={t} name={t} />
       ))}
     </Group>
   );

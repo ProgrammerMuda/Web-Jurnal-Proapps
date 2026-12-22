@@ -479,7 +479,7 @@ export default function Invoices({ params }) {
 
   const duplicateSale = (sale) => {
     const days = paymentTerms.find((t) => t.value === sale.term)?.days;
-    const copy = duplicateOf(sale, days);
+    const copy = duplicateOf(sale, days, sales);
     setSales((list) => [copy, ...list]);
     setTab('draft');
     setPage(1);

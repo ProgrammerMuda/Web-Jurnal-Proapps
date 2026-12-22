@@ -1,5 +1,6 @@
 // Retur / Nota Kredit: koreksi tagihan atas faktur yang sudah terbit.
 // Selalu lahir dari faktur — tidak ada retur tanpa faktur sumber.
+import { customNumber } from '@/lib/documentNumber.js';
 import { CLOSED_BEFORE, TODAY } from './data.js';
 import { computeTotals, lineAmount, statusOf, salesTaxRows, taxNet, taxRate } from './utils.js';
 
@@ -118,6 +119,8 @@ export function returnTotals(sale, lines) {
 }
 
 export function nextReturnNumber(returns, date = TODAY) {
+  const custom = customNumber('salesReturn', returns);
+  if (custom) return custom;
   const prefix = `PRO/RTR/${date.slice(0, 4)}${date.slice(5, 7)}/`;
   const last = returns
     .filter((r) => r.number?.startsWith(prefix))

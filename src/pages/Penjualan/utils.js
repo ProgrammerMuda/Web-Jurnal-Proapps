@@ -1,3 +1,4 @@
+import { customNumber } from '@/lib/documentNumber.js';
 import { effectiveRate, initialTaxes, taxLabel as parameterLabel, taxRate as effectRate } from '../Pembelian/itemTaxes.js';
 import { useData } from '@/lib/store.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
@@ -40,12 +41,13 @@ export function nowIso() {
   return `${TODAY}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// Pola penomoran faktur. Nantinya diambil dari Pengaturan → Penomoran Dokumen;
-// sementara dikunci di sini supaya nomor otomatis konsisten.
+// Pola bawaan nomor faktur, dipakai selama belum ada format di Pengaturan → Penomoran Dokumen.
 export const INVOICE_PREFIX = 'PRO/INV';
 
 // Nomor berjalan per bulan: PRO/INV/202611/00007.
 export function nextInvoiceNumber(sales = [], date = TODAY) {
+  const custom = customNumber('invoice', sales);
+  if (custom) return custom;
   const prefix = `${INVOICE_PREFIX}/${date.slice(0, 4)}${date.slice(5, 7)}/`;
   const last = sales
     .filter((s) => s.number?.startsWith(prefix))
@@ -298,12 +300,12 @@ export const lastSend = (sale) => sale.sends?.[sale.sends.length - 1] ?? null;
 
 // Salinan faktur sebagai draf baru: nomor, tanggal, pembayaran, tautan, dan riwayat
 // kirim direset. Jatuh tempo dihitung ulang dari termin yang sama.
-export function duplicateOf(sale, termDays) {
+export function duplicateOf(sale, termDays, sales) {
   const now = nowIso();
   return {
     ...sale,
     id: `s${Date.now()}`,
-    number: nextInvoiceNumber(),
+    number: nextInvoiceNumber(sales),
     date: TODAY,
     dueDate: termDays == null ? TODAY : addDays(TODAY, termDays),
     draft: true,

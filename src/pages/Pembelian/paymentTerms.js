@@ -17,6 +17,23 @@
 // Kombinasi saklar inilah yang bisa membentuk termin baru. Contoh: "Cicilan 6x" = advance
 // 'none' + split 'terms' + due, dengan default terms = 6.
 
+// Pilihan di form dan template impor.
+export const SCOPE = [
+  { value: 'barang', label: 'Barang (PO)' },
+  { value: 'jasa', label: 'Jasa (SPK)' },
+  { value: 'both', label: 'Barang & jasa' },
+];
+export const ADVANCE = [
+  { value: 'none', label: 'Tidak ada' },
+  { value: 'partial', label: 'Sebagian (uang muka %)' },
+  { value: 'full', label: 'Penuh (100% di muka)' },
+];
+export const SPLIT = [
+  { value: 'none', label: 'Sekali tagih' },
+  { value: 'terms', label: 'Termin / milestone' },
+  { value: 'periods', label: 'Berulang per periode' },
+];
+
 // Isian tambahan yang perlu muncul di form penawaran untuk satu definisi termin.
 // Titik hitung jatuh tempo. "Sejak barang/pekerjaan diterima" dan "sejak faktur vendor" adalah
 // dua kesepakatan yang berbeda, dan sebelumnya keduanya tertulis sama: "30 hari".

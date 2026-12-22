@@ -5,6 +5,7 @@
 // terpisah. Dokumen opname TIDAK menyimpan angka stok sendiri: saldo buku dan
 // harga dibekukan sekali saat hitungan dimulai (O3), dan setelah itu semua
 // perubahan stok tetap lahir dari mutasi — sama seperti dokumen persediaan lain.
+import { customNumber } from '@/lib/documentNumber.js';
 import { buildMove, canIssue, getAverageCost, getBalance, listMoves, reverseMove } from './stock.js';
 
 // ---------------------------------------------------------------------------
@@ -502,6 +503,8 @@ export const stockOpnamesSeed = [
 
 /** Nomor dokumen berikutnya, mengikuti pola Penomoran Dokumen modul lain. */
 export function nextOpnameNumber(list) {
+  const custom = customNumber('stockOpname', list ?? []);
+  if (custom) return custom;
   const max = (list ?? []).reduce(
     (m, o) => Math.max(m, parseInt(String(o.number).split('/').pop(), 10) || 0),
     0,

@@ -180,9 +180,9 @@ const groups = [
         children: [
           { key: 'parameter-pajak', label: 'Parameter Pajak', icon: Percent },
           { key: 'syarat-pembayaran', label: 'Syarat Pembayaran', icon: ClockCountdown },
-          { label: 'Metode Pembayaran', icon: CreditCard },
-          { label: 'Penomoran Dokumen', icon: Hash },
-          { label: 'Tag Transaksi', icon: Tag },
+          { key: 'metode-pembayaran', label: 'Metode Pembayaran', icon: CreditCard },
+          { key: 'penomoran-dokumen', label: 'Penomoran Dokumen', icon: Hash },
+          { key: 'tag-transaksi', label: 'Tag Transaksi', icon: Tag },
         ],
       },
       { label: 'Pengguna & Peran', icon: UsersThree },

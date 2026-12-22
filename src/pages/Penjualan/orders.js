@@ -1,5 +1,6 @@
 // Pesanan Penjualan: kesepakatan dengan pelanggan sebelum faktur terbit.
 // Tidak membentuk piutang dan tidak berjurnal — yang berjurnal tetap fakturnya.
+import { customNumber } from '@/lib/documentNumber.js';
 import { products, TODAY } from './data.js';
 import { addDays, computeTotals } from './utils.js';
 
@@ -130,6 +131,8 @@ export const canCancelOrder = (o) => open(o) && orderStatus(o) !== 'draft';
 
 // Nomor berjalan per bulan: SO/2026/11/0004.
 export function nextOrderNumber(orders, date = TODAY) {
+  const custom = customNumber('order', orders);
+  if (custom) return custom;
   const [y, m] = date.split('-');
   const prefix = `SO/${y}/${m}/`;
   const last = orders

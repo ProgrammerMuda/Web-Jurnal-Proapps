@@ -51,6 +51,7 @@ import { downloadInvoice } from './invoicePdf.js';
 import SalesExport from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import { useData } from '@/lib/store.jsx';
+import { TagBadge } from '@/pages/Pembelian/TagField.jsx';
 import { depositAccounts, paymentTerms, products } from './data.js';
 import { canReturnInvoice } from './returns.js';
 import { downloadFile } from '@/lib/fileStore.js';
@@ -166,9 +167,7 @@ function PaymentRow({ payment, onVoid }) {
       {payment.tags?.length > 0 && (
         <Group gap={6} mt="xs">
           {payment.tags.map((name) => (
-            <Badge key={name} size="sm" radius="sm" variant="light" color="slate" tt="none">
-              {name}
-            </Badge>
+            <TagBadge key={name} name={name} size="sm" />
           ))}
         </Group>
       )}

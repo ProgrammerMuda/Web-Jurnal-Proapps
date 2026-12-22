@@ -13,17 +13,19 @@ import {
   TextInput,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { MagnifyingGlass, PencilSimple, Percent, Plus, Trash } from '@/components/Icon.jsx';
+import { MagnifyingGlass, PencilSimple, Percent, Trash } from '@/components/Icon.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { FormModal, PageIntro } from '@/components/common.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { DataTable, RowMenu, Section } from '@/pages/Pembelian/components.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
 import { rupiah } from '@/pages/Penjualan/utils.js';
 
 import { dppFactor, dppLabel, initialTaxes, taxAmount } from '../Pembelian/itemTaxes.js';
+import { TAX_EFFECTS, taxImport } from './settingsImport.js';
 
-const effects = { add: 'Menambah tagihan', deduct: 'Memotong tagihan' };
 const blank = {
   name: '',
   rate: '',
@@ -60,7 +62,7 @@ function TaxForm({ initial, taxes, onClose, onSave }) {
       ? 'Isi pengali DPP dengan bilangan bulat lebih dari 0.'
       : form.dpp.num > form.dpp.den && 'Pembilang tidak boleh lebih besar dari penyebut.'
     : false;
-  const canSave = !nameError && rateValid && !dppError && Object.hasOwn(effects, form.effect);
+  const canSave = !nameError && rateValid && !dppError && Object.hasOwn(TAX_EFFECTS, form.effect);
   const exampleBase = 1000000;
   const exampleDpp = otherDpp && !dppError ? Math.round(exampleBase * dppFactor(form)) : exampleBase;
   const exampleTax = rateValid && !dppError ? taxAmount(exampleBase, form) : 0;
@@ -134,7 +136,7 @@ function TaxForm({ initial, taxes, onClose, onSave }) {
             onChange={(v) => set('effect', v)}
           >
             <Group mt="xs">
-              {Object.entries(effects).map(([key, label]) => (
+              {Object.entries(TAX_EFFECTS).map(([key, label]) => (
                 <Radio key={key} value={key} label={label} />
               ))}
             </Group>
@@ -227,6 +229,7 @@ export default function ParameterPajak() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
   const search = query.trim().toLowerCase().replaceAll(',', '.');
   const visible = taxes.filter((t) =>
     (t.name + ' ' + taxRateLabel(t)).toLowerCase().replaceAll(',', '.').includes(search),
@@ -244,6 +247,11 @@ export default function ParameterPajak() {
     setEditing(null);
     notifications.show({ message: 'Parameter pajak disimpan.', color: 'green' });
   }
+  function saveImport(records) {
+    setCompanySettings((previous) => ({ ...previous, taxes: [...(previous.taxes ?? initialTaxes), ...records] }));
+    setImportSpec(null);
+    notifications.show({ message: `${records.length} pajak ditambahkan.`, color: 'green' });
+  }
   function remove(tax) {
     setCompanySettings((previous) => ({
       ...previous,
@@ -254,14 +262,13 @@ export default function ParameterPajak() {
   }
   return (
     <Stack p="lg" gap="lg" maw={1440} mx="auto">
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
       <PageIntro
         icon={Percent}
         title="Parameter Pajak"
         description="Atur tarif, pengaruh pajak pada total tagihan, dan akun untuk penjualan serta pembelian."
         actions={
-          <Button leftSection={<Plus size={16} />} onClick={() => setEditing(blank)}>
-            Tambah pajak
-          </Button>
+          <AddMenu addLabel="Tambah pajak" importLabel="Impor pajak" onAdd={() => setEditing(blank)} onImport={() => setImportSpec(taxImport({ taxes, accountOptions }))} />
         }
       />
       <Section
@@ -306,7 +313,7 @@ export default function ParameterPajak() {
                 </Text>
               </Table.Td>
               <Table.Td ta="right">{taxRateLabel(t)}</Table.Td>
-              <Table.Td>{effects[t.effect]}</Table.Td>
+              <Table.Td>{TAX_EFFECTS[t.effect]}</Table.Td>
               {[t.salesAccount, t.purchaseAccount].map((code, i) => (
                 <Table.Td key={i}>
                   {code ? (

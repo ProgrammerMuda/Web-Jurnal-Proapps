@@ -44,27 +44,6 @@ export const paymentTerms = [
   { value: 'custom', label: 'Custom', days: null },
 ];
 
-// Tag transaksi untuk mengelompokkan penerimaan (nantinya dari menu Pengaturan →
-// Tag Transaksi). Daftar ini hanya saran: tag baru boleh diketik langsung.
-export const transactionTags = [
-  'IPL',
-  'Sewa',
-  'Air',
-  'Listrik',
-  'Parkir',
-  'Deposit fit out',
-  'Home service',
-  'Denda',
-];
-
-export const paymentMethods = [
-  'BCA Virtual Account (API)',
-  'Midtrans (Biaya: Rp 1.940)',
-  'Registered Virtual Account',
-  'Company Bank Account',
-  'Installment',
-];
-
 // Akun setor pembayaran & akun potongan diambil dari COA (Daftar Akun).
 const toOption = (a) => ({ value: a.code, label: `${a.code} - ${a.name}` });
 

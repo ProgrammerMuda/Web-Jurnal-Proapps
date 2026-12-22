@@ -35,6 +35,9 @@ import { asetNavKey, asetTitle, formatHash as formatAsetHash } from '@/pages/Ase
 import Kontak from '@/pages/Kontak/Kontak.jsx';
 import KasBank from '@/pages/KasBank/KasBank.jsx';
 import SyaratPembayaran from '@/pages/Pengaturan/SyaratPembayaran.jsx';
+import MetodePembayaran from '@/pages/Pengaturan/MetodePembayaran.jsx';
+import PenomoranDokumen from '@/pages/Pengaturan/PenomoranDokumen.jsx';
+import TagTransaksi from '@/pages/Pengaturan/TagTransaksi.jsx';
 import ParameterPajak from '@/pages/Pengaturan/ParameterPajak.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import PemetaanArusKas from '@/pages/Pengaturan/PemetaanArusKas.jsx';
@@ -60,6 +63,9 @@ const pages = {
   kontak: { section: 'Master Data', title: 'Kontak', Component: Kontak },
   'syarat-pembayaran': { section: 'Pengaturan', title: 'Syarat Pembayaran', Component: SyaratPembayaran },
   'parameter-pajak': { section: 'Transaksi & Dokumen', title: 'Parameter Pajak', Component: ParameterPajak },
+  'metode-pembayaran': { section: 'Transaksi & Dokumen', title: 'Metode Pembayaran', Component: MetodePembayaran },
+  'penomoran-dokumen': { section: 'Transaksi & Dokumen', title: 'Penomoran Dokumen', Component: PenomoranDokumen },
+  'tag-transaksi': { section: 'Transaksi & Dokumen', title: 'Tag Transaksi', Component: TagTransaksi },
   'pajak-biaya': { section: 'Pengaturan', title: 'Biaya Perolehan', Component: PajakBiaya },
   'pemetaan-arus-kas': { section: 'Pengaturan', title: 'Pemetaan Arus Kas', Component: PemetaanArusKas },
   'akun-opname': { section: 'Pengaturan', title: 'Akun Selisih Opname', Component: AkunOpname },

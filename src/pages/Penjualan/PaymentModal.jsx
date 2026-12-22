@@ -15,6 +15,7 @@ import NumberField from '@/components/NumberField.jsx';
 import { DropField } from '@/components/DropField.jsx';
 import { useState } from 'react';
 import { useData } from '@/lib/store.jsx';
+import { paymentMethodsOf, savedTags } from '@/pages/Pengaturan/transactionMaster.js';
 import { availableCredit, CREDIT_ACCOUNT } from './returns.js';
 import { allocateCredit, oldestCreditFirst } from './payments.js';
 import { ArrowCounterClockwise, Bank, CalendarBlank, Invoice, Tag } from '@/components/Icon.jsx';
@@ -22,16 +23,14 @@ import { blockedProps, Field, FormModal } from './components.jsx';
 import {
   depositAccounts,
   lockedMessage,
-  paymentMethods,
   periodLocked,
   TODAY,
-  transactionTags,
 } from './data.js';
 import { accountLabel, WITHHOLDING_TYPES, withholdingType } from './journal.js';
 import { computeTotals, formatDate, rupiah, useCustomer } from './utils.js';
 
 function PaymentForm({ sale, sourceReturn, onCancel, onSave }) {
-  const { salesReturns } = useData();
+  const { salesReturns, companySettings } = useData();
   const { total, balance, taxRows } = computeTotals(sale);
   // PPh yang sudah dipilih sebagai pajak per item sudah memotong faktur ini; kalau dipotong
   // lagi di pembayaran, PPh-nya tercatat dua kali.
@@ -93,6 +92,14 @@ function PaymentForm({ sale, sourceReturn, onCancel, onSave }) {
     date: dateError,
     amount: amountError,
     credit: fromCredit && !allocations.length && 'Periksa saldo dan tanggal retur.',
+  };
+
+  // Metode yang punya akun default ikut mengisi akun setornya.
+  const methods = paymentMethodsOf(companySettings);
+  const pickMethod = (name) => {
+    setMethod(name);
+    const target = methods.find((m) => m.name === name)?.account;
+    if (depositAccounts.some((a) => a.value === target)) setAccount(target);
   };
 
   const submit = () => {
@@ -286,9 +293,10 @@ function PaymentForm({ sale, sourceReturn, onCancel, onSave }) {
             placeholder="Pilih metode transfer/va..."
             withAsterisk
             radius="md"
-            data={paymentMethods}
+            data={methods.map((m) => m.name)}
             value={method}
-            onChange={setMethod}
+            onChange={pickMethod}
+            nothingFoundMessage="Belum ada metode pembayaran"
             error={err('method')}
           />
         )}
@@ -355,7 +363,7 @@ function PaymentForm({ sale, sourceReturn, onCancel, onSave }) {
         placeholder={tags.length ? '' : 'Pilih tag atau ketik baru...'}
         radius="md"
         clearable
-        data={transactionTags}
+        data={savedTags(companySettings).map((t) => t.name)}
         value={tags}
         onChange={setTags}
         leftSection={<Tag size={14} />}

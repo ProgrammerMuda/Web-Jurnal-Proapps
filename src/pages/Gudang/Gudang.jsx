@@ -15,6 +15,7 @@ import {
   Text,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { customNumber } from '@/lib/documentNumber.js';
 import { PageIntro } from '@/components/common.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import {
@@ -593,6 +594,8 @@ export default function Gudang() {
   // Nomor mengikuti bulan DOKUMEN, bukan bulan berjalan — dokumen bertanggal
   // 14 Okt tidak boleh bernomor .../11/...
   const nextTransferNo = (date) => {
+    const custom = customNumber('stockTransfer', stockTransfers);
+    if (custom) return custom;
     const [y, m] = (date ?? TODAY).split('-');
     const seq = stockTransfers.filter((t) => t.no.startsWith(`PDH/${y}/${m}`)).length + 1;
     return `PDH/${y}/${m}/${String(seq).padStart(4, '0')}`;

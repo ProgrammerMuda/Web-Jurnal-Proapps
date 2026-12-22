@@ -6,6 +6,7 @@
 // - kind 'saldo-awal': saldo awal akun saat mulai memakai aplikasi
 // Semuanya masuk buku besar (LaporanKeuangan/ledger.js) sehingga ikut di Neraca, Laba Rugi,
 // Arus Kas, Buku Besar, dan saldo Daftar Akun.
+import { customNumber } from '@/lib/documentNumber.js';
 import { accounts, fromAccounts, isAdded, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 
 export const JOURNAL_KIND = {
@@ -43,6 +44,8 @@ export function accountSelectData(filter = () => true) {
 
 // Nomor dokumen: <PREFIX>/<tahun>/<bulan>/<urut 4 digit> per jenis per bulan.
 export function nextJournalNumber(journals, kind, date) {
+  const custom = kind === 'umum' && customNumber('journal', journals);
+  if (custom) return custom;
   const prefix = `${JOURNAL_KIND[kind].prefix}/${date.slice(0, 4)}/${date.slice(5, 7)}/`;
   const used = journals.filter((j) => j.number?.startsWith(prefix)).map((j) => Number(j.number.slice(prefix.length)) || 0);
   return `${prefix}${String(Math.max(0, ...used) + 1).padStart(4, '0')}`;

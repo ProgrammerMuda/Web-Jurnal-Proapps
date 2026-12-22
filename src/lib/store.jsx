@@ -18,6 +18,7 @@ import {
 import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
 import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
 import { budgetsSeed } from '@/pages/Anggaran/seed.js';
+import { syncNumberFormats } from './documentNumber.js';
 import { journalsSeed, equityExamples } from '@/pages/KasBank/journals.js';
 import {
   productCategoriesSeed,
@@ -355,6 +356,7 @@ export function DataProvider({ children }) {
     // ditulis ulang di sini — saat render provider, sebelum halaman anak dirender —
     // supaya modul yang masih membacanya sebagai konstanta tetap melihat data terbaru.
     syncLegacyViews(produk.products, produk.units);
+    syncNumberFormats(companySettings.numberFormats);
     return {
       contacts,
       setContacts,

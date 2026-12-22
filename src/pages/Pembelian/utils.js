@@ -1,3 +1,4 @@
+import { customNumber } from '@/lib/documentNumber.js';
 import { amountTaxes, quoteTaxes, offerAmounts, taxLabel, taxRate } from './itemTaxes.js';
 // Perhitungan & aturan modul Pembelian (murni fungsi; state ada di store.jsx).
 import { periodOptions, personLabel, RULES, TODAY } from './data.js';
@@ -35,6 +36,8 @@ export const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 // Nomor berikutnya: urutan tertinggi di antara dokumen berawalan sama + 1.
 export function nextNumber(prefix, list) {
+  const custom = customNumber(prefix, list);
+  if (custom) return custom;
   const max = list
     .filter((d) => d.number.startsWith(`${prefix}/`))
     .reduce((m, d) => Math.max(m, parseInt(d.number.split('/').pop(), 10) || 0), 0);

@@ -42,13 +42,14 @@ import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { JournalModal, ReasonModal } from './Dialogs.jsx';
 import { notifications } from '@mantine/notifications';
 import { TODAY } from './data.js';
+import { TagBadge } from '@/pages/Pembelian/TagField.jsx';
+import { paymentMethodsOf } from '@/pages/Pengaturan/transactionMaster.js';
 import { withholdingType } from './journal.js';
 import {
   accountLabelOf,
   accountOptions,
   allPayments,
   cashReceived,
-  methodOptions,
   monthOf,
   PAYMENT_VOID_REASONS,
   releaseCredit,
@@ -103,9 +104,7 @@ function PaymentRow({ payment, onJournal, onVoid }) {
       <Table.Td>
         <Group gap={4}>
           {(payment.tags ?? []).map((t) => (
-            <Badge key={t} size="xs" radius="sm" variant="light" color="slate" tt="none">
-              {t}
-            </Badge>
+            <TagBadge key={t} name={t} />
           ))}
           {(payment.proofs ?? []).length > 0 && (
             <Tooltip withArrow fz="xs" label={payment.proofs.join(', ')}>
@@ -205,7 +204,7 @@ function PaymentRow({ payment, onJournal, onVoid }) {
 }
 
 export default function Payments() {
-  const { sales, setSales, setSalesReturns, contactsById } = useData();
+  const { sales, setSales, setSalesReturns, contactsById, companySettings } = useData();
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('all');
   const [method, setMethod] = useState('all');
@@ -251,6 +250,9 @@ export default function Payments() {
       },
     ];
   }, [payments]);
+
+  // Metode yang sudah dihapus tetap bisa disaring selama masih ada pembayarannya.
+  const methodNames = [...new Set([...paymentMethodsOf(companySettings).map((m) => m.name), ...payments.map((p) => p.method).filter(Boolean)])];
 
   const months = useMemo(() => {
     const unik = [...new Set(payments.map((p) => monthOf(p.date)))].sort().reverse();
@@ -374,7 +376,7 @@ export default function Payments() {
             w={200}
             allowDeselect={false}
             aria-label="Saring cara pembayaran"
-            data={[{ value: 'all', label: 'Semua cara bayar' }, ...methodOptions]}
+            data={[{ value: 'all', label: 'Semua cara bayar' }, ...methodNames]}
             value={method}
             onChange={reset(setMethod)}
           />
