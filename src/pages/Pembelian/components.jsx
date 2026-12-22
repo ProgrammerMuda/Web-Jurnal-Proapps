@@ -395,15 +395,23 @@ export function ReferencePicker({
                 >
                   <Group justify="space-between" wrap="nowrap" align="flex-start">
                     <Box>
-                      <Text fz="sm" fw={700} c="primary.9">
-                        {r.number}
-                      </Text>
+                      <Group gap={6} wrap="nowrap">
+                        <Text fz="sm" fw={700} c="primary.9">
+                          {r.number}
+                        </Text>
+                        {r.badge}
+                      </Group>
                       <Text fz="xs" c="slate.7">
                         {r.vendor}
                       </Text>
                       {r.hint && (
                         <Text fz={11} c="slate.6">
                           {r.hint}
+                        </Text>
+                      )}
+                      {r.note && (
+                        <Text fz={11} c="slate.6">
+                          {r.note}
                         </Text>
                       )}
                       {r.disabled && r.disabledNote && (

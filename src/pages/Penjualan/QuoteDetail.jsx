@@ -6,16 +6,12 @@ import {
   Box,
   Button,
   Card,
-  Divider,
   Grid,
   Group,
   Menu,
-  SimpleGrid,
   Stack,
   Table,
   Text,
-  ThemeIcon,
-  Title,
 } from '@mantine/core';
 import {
   CheckCircle,
@@ -31,9 +27,16 @@ import {
   Prohibit,
   Tag,
   Trash,
-  User,
 } from '@/components/Icon.jsx';
-import { BackLink, CopyIcon, Field, PageIntro, StatusBadge } from './components.jsx';
+import { BackLink, Field, StatusBadge } from './components.jsx';
+import {
+  SalesIdentity,
+  SalesInfo,
+  SalesItems,
+  SalesSummary,
+  SideCard,
+  PriceBreakdown,
+} from './DetailLayout.jsx';
 import { paymentTerms, products } from './data.js';
 import { DOC } from './docTypes.js';
 import { downloadInvoice } from './invoicePdf.js';
@@ -67,35 +70,6 @@ import {
 
 const productName = (l) => products.find((p) => p.id === l.productId)?.name ?? l.description;
 
-function SideCard({ icon: Icon, title, children }) {
-  return (
-    <Card withBorder radius="lg" padding="md" bg="white">
-      <Group gap="sm" mb="md">
-        <ThemeIcon variant="light" bg="slate.0" c="slate.7" size={32} radius="md">
-          <Icon size={16} />
-        </ThemeIcon>
-        <Text fw={600} fz="sm" c="slate.9">
-          {title}
-        </Text>
-      </Group>
-      {children}
-    </Card>
-  );
-}
-
-function SummaryRow({ label, value, strong, color }) {
-  return (
-    <Group justify="space-between" py={4}>
-      <Text fz={strong ? 'sm' : 'xs'} fw={strong ? 700 : 400} c={strong ? 'primary.9' : 'slate.7'}>
-        {label}
-      </Text>
-      <Text fz={strong ? 'md' : 'xs'} fw={700} c={color ?? (strong ? 'primary.9' : 'slate.9')}>
-        {value}
-      </Text>
-    </Group>
-  );
-}
-
 export default function QuoteDetail({ quote, order, invoice, revisedTo, onBack, actions }) {
   const t = computeTotals(quote);
   const status = quoteStatus(quote);
@@ -105,41 +79,14 @@ export default function QuoteDetail({ quote, order, invoice, revisedTo, onBack, 
   const sent = lastSend(quote);
 
   return (
-    <Stack gap="lg" p="lg" maw={1440} mx="auto">
-      <BackLink label="Daftar penawaran" onClick={onBack} />
-
-      <PageIntro
-        icon={FileText}
-        title="Detail penawaran"
-        description="Rincian harga yang ditawarkan, jawaban pelanggan, dan pesanan turunannya."
-      />
-
+    <Stack gap="lg" p="lg" maw={1440} mx="auto" className="pb-form">
+      <BackLink label="Kembali ke daftar penawaran penjualan" onClick={onBack} />
       <Card withBorder radius="lg" padding="lg" bg="white">
-        <Group justify="space-between" align="flex-start" gap="md">
-          <Box>
-            <Text fz={11} fw={600} c="slate.7" tt="uppercase" style={{ letterSpacing: 0.5 }}>
-              Nomor penawaran
-            </Text>
-            <Group gap={6} wrap="nowrap">
-              <Title
-                order={2}
-                fz={{ base: 22, md: 26 }}
-                c="slate.9"
-                style={{ wordBreak: 'break-all' }}
-              >
-                {quote.number}
-              </Title>
-              <CopyIcon value={quote.number} size={16} />
-            </Group>
-            <Box my={6}>
-              <StatusBadge status={quoteBadge(quote)} map={QUOTE_STATUS} />
-            </Box>
-            <Text fz="xs" c="slate.7">
-              {customer?.name}
-            </Text>
-          </Box>
-
-          <Group gap="xs" wrap="nowrap">
+        <Group justify="space-between" align="center" gap="md">
+          <SalesIdentity doc={quote} type="quote" icon={FileText} label="Penawaran Penjualan">
+            <StatusBadge status={quoteBadge(quote)} map={QUOTE_STATUS} />
+          </SalesIdentity>
+          <Group gap="xs">
             <SalesExport kind="quote" record={quote} customer={customer} status={QUOTE_STATUS[quoteBadge(quote)].label} onPdf={() => downloadInvoice(quote, { customer, doc: DOC.quote })} />
             {canSendQuote(quote) && (
               <Button
@@ -257,41 +204,6 @@ export default function QuoteDetail({ quote, order, invoice, revisedTo, onBack, 
             </Menu>
           </Group>
         </Group>
-
-        <Divider my="md" color="gray.3" />
-
-        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
-          <Box py="sm">
-            <Field label="Tanggal penawaran">{formatDate(quote.date)}</Field>
-          </Box>
-          <Box py="sm">
-            <Field label="Berlaku sampai" valueProps={{ c: expired ? 'orange.8' : undefined }}>
-              {formatDate(quote.dueDate)}
-            </Field>
-          </Box>
-          <Box py="sm">
-            <Field label="Jawaban pelanggan">
-              {quote.acceptedAt
-                ? `Diterima ${formatDateTime(quote.acceptedAt)}`
-                : quote.rejectedAt
-                  ? `Ditolak ${formatDateTime(quote.rejectedAt)}`
-                  : '—'}
-              {quote.rejectReason && (
-                <Text fz={11} c="slate.6" fw={400}>
-                  {quote.rejectReason}
-                </Text>
-              )}
-            </Field>
-          </Box>
-          <Box p="sm" bg="slate.0" style={{ borderRadius: 'var(--mantine-radius-md)' }}>
-            <Text fz={11} fw={600} c="primary.9">
-              Nilai penawaran
-            </Text>
-            <Text fz="lg" fw={700} c="primary.9">
-              {rupiah(t.total)}
-            </Text>
-          </Box>
-        </SimpleGrid>
 
         {isExpiring(quote) && (
           <Alert variant="light" color="orange" radius="md" icon={<Clock size={16} />} mt="md">
@@ -413,129 +325,87 @@ export default function QuoteDetail({ quote, order, invoice, revisedTo, onBack, 
         )}
       </Card>
 
-      <Grid gutter="md" align="flex-start">
-        <Grid.Col span={{ base: 12, lg: 8 }}>
-          <Card withBorder radius="lg" padding="lg" bg="white">
-            <Group gap="sm" mb="md" wrap="nowrap">
-              <ThemeIcon variant="light" bg="slate.0" c="slate.7" size={32} radius="md">
-                <FileText size={16} />
-              </ThemeIcon>
-              <Box>
-                <Text fw={700} fz="sm" c="slate.9">
-                  Barang dan jasa
-                </Text>
-                <Text fz={11} c="slate.6">
-                  {quote.items.length} baris ditawarkan
-                </Text>
-              </Box>
-            </Group>
-
-            <Box
-              className="table-frame"
-              style={{
-                border: '1px solid var(--mantine-color-gray-3)',
-                borderRadius: 'var(--mantine-radius-md)',
-                overflow: 'auto',
-              }}
+      <Grid gutter="lg" align="flex-start">
+        <Grid.Col span={{ base: 12, lg: 8.5 }}>
+          <Stack gap="lg">
+            <SalesInfo
+              title="Informasi penawaran"
+              description="Pelanggan, masa berlaku, dan tanggapan"
+              cells={[
+                ['Pelanggan', customer?.name],
+                ['Email', customer?.email],
+                ['Termin pembayaran', term],
+                [
+                  'Berlaku sampai',
+                  <Text key="date" span inherit c={expired ? 'orange.8' : undefined}>
+                    {formatDate(quote.dueDate)}
+                  </Text>,
+                ],
+                [
+                  'Jawaban pelanggan',
+                  <Box key="response">
+                    {quote.acceptedAt
+                      ? `Diterima ${formatDateTime(quote.acceptedAt)}`
+                      : quote.rejectedAt
+                        ? `Ditolak ${formatDateTime(quote.rejectedAt)}`
+                        : '—'}
+                    {quote.rejectReason && (
+                      <Text fz={11} c="slate.6" fw={400}>
+                        {quote.rejectReason}
+                      </Text>
+                    )}
+                  </Box>,
+                ],
+              ]}
+            />
+            <SalesItems
+              title="Item penawaran"
+              description="Jumlah dan harga yang ditawarkan"
+              icon={FileText}
+              count={quote.items.length}
             >
-              <Table
-                verticalSpacing="sm"
-                horizontalSpacing="md"
-                miw={620}
-                styles={{
-                  th: {
-                    fontSize: 'var(--mantine-font-size-xs)',
-                    color: 'var(--mantine-color-slate-7)',
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                  },
-                }}
-              >
-                <Table.Thead bg="slate.0">
-                  <Table.Tr>
-                    <Table.Th w={40}>No</Table.Th>
-                    <Table.Th>Produk / jasa</Table.Th>
-                    <Table.Th w={80} ta="right">
-                      Qty
-                    </Table.Th>
-                    <Table.Th w={140} ta="right">
-                      Harga satuan
-                    </Table.Th>
-                    <Table.Th w={110}>Pajak</Table.Th>
-                    <Table.Th w={150} ta="right">
-                      Total
-                    </Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {quote.items.map((line, i) => (
-                    <Table.Tr key={i}>
-                      <Table.Td fz="xs" c="slate.6">
-                        {i + 1}
-                      </Table.Td>
-                      <Table.Td>
-                        <Text fz="sm" fw={600} c="slate.9">
-                          {productName(line)}
-                        </Text>
-                        {line.description && line.description !== productName(line) && (
-                          <Text fz={11} c="slate.6">
-                            {line.description}
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm">
-                        {line.qty}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm" style={{ whiteSpace: 'nowrap' }}>
-                        {rupiah(line.price)}
-                      </Table.Td>
-                      <Table.Td fz="xs" c={line.tax ? 'slate.8' : 'slate.5'}>
-                        {taxLabel(line.tax) ?? 'Tanpa pajak'}
-                      </Table.Td>
-                      <Table.Td ta="right" fz="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>
-                        {rupiah(lineAmount(line))}
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Box>
-
-            <Box
-              ml="auto"
-              mt="md"
-              p="md"
-              bg="slate.0"
-              w={{ base: '100%', sm: 340 }}
-              style={{ borderRadius: 'var(--mantine-radius-md)' }}
-            >
-              <SummaryRow label="Subtotal" value={rupiah(t.subtotal)} />
-              {t.discount > 0 && (
-                <SummaryRow label="Diskon" value={`-${rupiah(t.discount)}`} color="red.7" />
-              )}
-              {t.taxRows.map(tax => <SummaryRow key={tax.label} label={tax.label} value={(tax.effect === 'add' ? '+' : '−') + rupiah(tax.amount)} />)}
-              {t.withholding > 0 && (
-                <SummaryRow
-                  label="Potongan (PPh)"
-                  value={`-${rupiah(t.withholding)}`}
-                  color="red.7"
-                />
-              )}
-              <Divider my={8} color="gray.3" />
-              <SummaryRow strong label="Total penawaran" value={rupiah(t.total)} />
-            </Box>
-          </Card>
+              {quote.items.map((line, i) => (
+                <Table.Tr key={i}>
+                  <Table.Td fz="xs" c="slate.6">
+                    {i + 1}
+                  </Table.Td>
+                  <Table.Td>
+                    <Text fz="sm" fw={600} c="slate.9">
+                      {productName(line)}
+                    </Text>
+                    {line.description && line.description !== productName(line) && (
+                      <Text fz={11} c="slate.6">
+                        {line.description}
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm">
+                    {line.qty}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm" style={{ whiteSpace: 'nowrap' }}>
+                    {rupiah(line.price)}
+                  </Table.Td>
+                  <Table.Td fz="xs" c={line.tax ? 'slate.8' : 'slate.5'}>
+                    {taxLabel(line.tax) ?? 'Tanpa pajak'}
+                  </Table.Td>
+                  <Table.Td ta="right" fz="sm" fw={700} style={{ whiteSpace: 'nowrap' }}>
+                    {rupiah(lineAmount(line))}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </SalesItems>
+          </Stack>
         </Grid.Col>
-
-        <Grid.Col span={{ base: 12, lg: 4 }}>
-          <Stack gap="md">
-            <SideCard icon={User} title="Pelanggan">
-              <Stack gap="sm">
-                <Field label="Pelanggan">{customer?.name}</Field>
-                <Field label="Email">{customer?.email || '—'}</Field>
-                <Field label="Termin pembayaran">{term}</Field>
-              </Stack>
-            </SideCard>
+        <Grid.Col span={{ base: 12, lg: 3.5 }}>
+          <Stack gap="lg">
+            <SalesSummary
+              title="Ringkasan penawaran"
+              description="Rincian nilai sebelum dan setelah pajak"
+              label="Total penawaran"
+              value={rupiah(t.total)}
+            >
+              <PriceBreakdown totals={t} />
+            </SalesSummary>
 
             <SideCard icon={PaperPlaneTilt} title="Pengiriman dokumen">
               {sent ? (

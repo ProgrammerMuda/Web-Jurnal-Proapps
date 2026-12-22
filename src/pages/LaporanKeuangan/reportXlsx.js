@@ -19,7 +19,7 @@ const colName = (i) => {
 //
 // `frozen`: lembar dengan kolom beku (per bulan / per tahun). Sel gabung yang melintasi batas beku
 // terpotong di Excel, jadi kopnya rata kiri tanpa gabung; teksnya meluber ke kolom Akun.
-export function reportHeadRows({ company = COMPANY.name, title, period, ncol, frozen = false }) {
+export function reportHeadRows({ company = COMPANY.name, title, period, ncol, section = 'Laporan keuangan', frozen = false }) {
   const last = colName(ncol - 1);
   const rows = [];
   const merges = [];
@@ -35,7 +35,7 @@ export function reportHeadRows({ company = COMPANY.name, title, period, ncol, fr
   const rule = (style, color) => rows.push({ height: 6, cells: Array.from({ length: ncol }, () => ({ s: { border: { bottom: style }, borderColor: color } })) });
 
   full(company, { bold: true, size: 13, color: PRIMARY }, 22);
-  full(`${COMPANY.address} · Laporan keuangan`, { size: 9, color: LABEL }, 16);
+  full(`${COMPANY.address} · ${section}`, { size: 9, color: LABEL }, 16);
   rule('thin', BORDER);
   rows.push({ height: 8, cells: [] });
   full(String(title).toUpperCase(), { bold: true, size: 15, color: PRIMARY, align: 'center' }, 26);

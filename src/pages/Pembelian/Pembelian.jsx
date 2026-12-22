@@ -13,7 +13,7 @@ import {
   Wallet,
   Package,
 } from '@/components/Icon.jsx';
-import { PageIntro, ReferencePicker } from './components.jsx';
+import { PageIntro, ReferencePicker, StatusPill } from './components.jsx';
 import { CreditModal, DetailModal, DpInvoiceModal, PayModal, ReasonModal, RefundModal, RetentionReleaseModal, ReturnModal, ReceiptModal, VoucherModal } from './Dialogs.jsx';
 import FppbjDetail from './FppbjDetail.jsx';
 import FppbjForm from './FppbjForm.jsx';
@@ -38,7 +38,7 @@ import VoucherDetail from './VoucherDetail.jsx';
 import { formatHash, parseHash } from './routes.js';
 import { readiness } from './selectors.js';
 import { approvalState, canCreate, isApproverTurn, logEntry, nowStamp, receiptKind, receiptName, samePerson } from './permissions.js';
-import { formatDate, invTotals, isExpense, poTotal, pvCanPay, pvStatus, reorderBlock, routeLabel, rupiah, sum, remainingQty } from './utils.js';
+import { formatDate, INV_STATUS, invStatus, invTotals, isExpense, poTotal, pvCanPay, pvStatus, reorderBlock, routeLabel, rupiah, sum, remainingQty } from './utils.js';
 import { toast, usePb } from './usePb.js';
 import { legacyLog } from './ApprovalLog.jsx';
 import { ConfirmHost } from './confirm.jsx';
@@ -164,7 +164,21 @@ export default function Pembelian() {
     return: {
       title: 'Retur pembelian · pilih faktur',
       icon: ArrowCounterClockwise,
-      rows: rd.returns.map((i) => ({ id: i.id, number: i.number, vendor: vendorName(i.vendorId), value: rupiah(invTotals(i, pb.calc).total), hint: pb.posById[i.poId]?.number })),
+      // Status bayar menentukan penyelesaian retur (potong hutang atau kredit/refund),
+      // jadi sudah terlihat sejak memilih faktur — sama dengan retur penjualan.
+      rows: rd.returns.map((i) => {
+        const t = invTotals(i, pb.calc);
+        return {
+          id: i.id,
+          number: i.number,
+          vendor: vendorName(i.vendorId),
+          value: rupiah(t.total),
+          remain: `sisa ${rupiah(Math.max(t.balance, 0))}`,
+          hint: pb.posById[i.poId]?.number,
+          badge: <StatusPill map={INV_STATUS} status={invStatus(i, t)} size="xs" />,
+          note: t.balance > 0 ? 'Retur memotong hutang faktur' : 'Retur jadi kredit vendor atau refund',
+        };
+      }),
       emptyTitle: 'Belum ada faktur barang yang bisa diretur',
       emptyText: 'Retur dibuat dari faktur barang. Barang ditolak sebelum difaktur cukup dicatat di FPB.',
       pick: ([id]) => setDialog({ type: 'return', invoiceId: id }),

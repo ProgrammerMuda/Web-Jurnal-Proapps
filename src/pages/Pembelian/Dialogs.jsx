@@ -2804,7 +2804,8 @@ export function DetailModal({ opened, onClose, kind, doc, pb, onRefund }) {
   if (!doc) return null;
   const retur = kind === 'returns';
   const retState = retur ? returnState(doc, pb) : null;
-  const po = pb.posById[doc.poId];
+  // Retur tidak menyimpan poId — PO-nya dicari lewat faktur sumbernya, supaya nama item tampil.
+  const po = pb.posById[doc.poId ?? pb.invoicesById?.[doc.invoiceId]?.poId];
   const vendor = pb.vendorsById[doc.vendorId];
   const itemOf = (id) => po?.items.find((i) => i.id === id);
   const titles = { receipts: doc.kind === 'jasa' ? 'Detail BAPP' : 'Detail penerimaan barang (FPB)', invoices: 'Detail faktur pembelian', prs: 'Detail Payment Request', returns: 'Detail retur pembelian' };
