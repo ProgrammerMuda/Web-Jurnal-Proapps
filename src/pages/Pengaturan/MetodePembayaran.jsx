@@ -11,7 +11,7 @@ import { depositAccounts, isPostable } from '@/pages/Penjualan/data.js';
 import { rupiah } from '@/pages/Penjualan/utils.js';
 import ImportModal from '@/components/ImportModal.jsx';
 import { methodImport } from './settingsImport.js';
-import { DeleteDialog, EntryDrawer, MasterList } from './MasterList.jsx';
+import { DeleteDialog, EntryModal, MasterList } from './MasterList.jsx';
 import { CREDIT_METHOD, MAX_FEE, methodUsage, paymentMethodsOf, renameMethod, sameName } from './transactionMaster.js';
 
 const blank = { name: '', account: null, fee: 0, feeAccount: null };
@@ -33,9 +33,11 @@ function MethodForm({ initial, methods, onClose, onSave }) {
   const fee = form.fee === '' ? NaN : Number(form.fee);
   const feeValid = fee >= 0 && fee <= MAX_FEE;
   return (
-    <EntryDrawer
-      title={initial.id ? 'Ubah Metode Pembayaran' : 'Tambah Metode Pembayaran Baru'}
-      submitLabel={initial.id ? 'Simpan Perubahan' : 'Buat Metode'}
+    <EntryModal
+      icon={CreditCard}
+      subtitle="Akun setor dan biaya admin"
+      title={initial.id ? 'Ubah metode pembayaran' : 'Tambah metode pembayaran'}
+      submitLabel="Simpan metode"
       canSubmit={!!name && !nameError && feeValid}
       onSubmit={() => onSave({ ...form, name, fee })}
       onClose={onClose}
@@ -93,7 +95,7 @@ function MethodForm({ initial, methods, onClose, onSave }) {
           onChange={(v) => set({ feeAccount: v })}
         />
       </SimpleGrid>
-    </EntryDrawer>
+    </EntryModal>
   );
 }
 

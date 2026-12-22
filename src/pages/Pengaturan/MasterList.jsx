@@ -1,7 +1,7 @@
-// Kerangka halaman master di Pengaturan: daftar dengan cari dan saring, form di panel kanan, dan
+// Kerangka halaman master di Pengaturan: daftar dengan cari dan saring, form di modal, dan
 // konfirmasi hapus. Dipakai Metode Pembayaran, Penomoran Dokumen, dan Tag Transaksi.
-import { useState } from 'react';
-import { ActionIcon, Box, Button, Card, Drawer, Group, Pagination, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { useId, useState } from 'react';
+import { ActionIcon, Box, Button, Card, Group, Pagination, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { FormModal, PageIntro } from '@/components/common.jsx';
 import { MagnifyingGlass, PencilSimple, Plus, Trash } from '@/components/Icon.jsx';
 import { AddMenu } from '@/pages/Produk/components.jsx';
@@ -103,39 +103,34 @@ export function MasterList({ icon, title, description, addLabel, onAdd, importLa
   );
 }
 
-/** Form di panel kanan. Judul dan tombol tetap di tempat; hanya isinya yang bergulir. */
-export function EntryDrawer({ title, submitLabel, canSubmit, onSubmit, onClose, children }) {
+/** Form tambah/ubah, modalnya sama dengan form Parameter Pajak. */
+export function EntryModal({ icon, title, subtitle, submitLabel, canSubmit, onSubmit, onClose, children }) {
+  const id = useId();
   return (
-    <Drawer
+    <FormModal
       opened
       onClose={onClose}
-      position="right"
-      size="min(620px, 100vw)"
-      padding={0}
-      title={<Text fw={700} fz="md" c="slate.9">{title}</Text>}
-      styles={{
-        content: { display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-        header: { flexShrink: 0, padding: 'var(--mantine-spacing-lg)', borderBottom: '1px solid var(--mantine-color-gray-3)' },
-        body: { flex: 1, minHeight: 0 },
-      }}
+      icon={icon}
+      title={title}
+      subtitle={subtitle}
+      footer={
+        <>
+          <Button variant="default" radius="md" onClick={onClose}>Batal</Button>
+          <Button type="submit" form={id} radius="md" disabled={!canSubmit}>{submitLabel}</Button>
+        </>
+      }
     >
       <form
+        id={id}
         noValidate
-        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
         onSubmit={(e) => {
           e.preventDefault();
           if (canSubmit) onSubmit();
         }}
       >
-        <Box p="lg" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-          <Stack gap="md">{children}</Stack>
-        </Box>
-        <Group justify="flex-end" gap="sm" px="lg" py="md" style={{ flexShrink: 0, borderTop: '1px solid var(--mantine-color-gray-3)' }}>
-          <Button variant="default" radius="md" onClick={onClose}>Batal</Button>
-          <Button type="submit" radius="md" disabled={!canSubmit}>{submitLabel}</Button>
-        </Group>
+        <Stack>{children}</Stack>
       </form>
-    </Drawer>
+    </FormModal>
   );
 }
 

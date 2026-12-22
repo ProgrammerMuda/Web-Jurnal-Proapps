@@ -6,7 +6,7 @@ import { Check, Tag } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { TagBadge } from '@/pages/Pembelian/TagField.jsx';
 import { toast } from '@/pages/Pembelian/usePb.js';
-import { DeleteDialog, EntryDrawer, MasterList, Preview } from './MasterList.jsx';
+import { DeleteDialog, EntryModal, MasterList, Preview } from './MasterList.jsx';
 import { DEFAULT_COLOR, replaceTag, sameName, savedTags, TAG_COLORS, tagList } from './transactionMaster.js';
 
 const blank = { name: '', color: DEFAULT_COLOR };
@@ -19,9 +19,11 @@ function TagForm({ initial, tags, onClose, onSave }) {
     ? 'Nama tag tidak boleh memakai koma.'
     : tags.some((t) => t.id !== initial.id && sameName(t.name, name)) && 'Tag ini sudah ada.';
   return (
-    <EntryDrawer
-      title={initial.id ? 'Ubah Tag Transaksi' : 'Tambah Tag Transaksi Baru'}
-      submitLabel={initial.id ? 'Simpan Perubahan' : 'Buat Tag'}
+    <EntryModal
+      icon={Tag}
+      subtitle="Nama dan warna label"
+      title={initial.id ? 'Ubah tag transaksi' : 'Tambah tag transaksi'}
+      submitLabel="Simpan tag"
       canSubmit={!!name && !nameError}
       onSubmit={() => onSave({ ...form, name })}
       onClose={onClose}
@@ -50,7 +52,7 @@ function TagForm({ initial, tags, onClose, onSave }) {
       <Preview label="Pratinjau badge">
         <TagBadge name={name || 'Contoh tag'} color={form.color} size="sm" />
       </Preview>
-    </EntryDrawer>
+    </EntryModal>
   );
 }
 

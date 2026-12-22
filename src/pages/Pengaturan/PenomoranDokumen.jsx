@@ -8,7 +8,7 @@ import { useData } from '@/lib/store.jsx';
 import { toast } from '@/pages/Pembelian/usePb.js';
 import ImportModal from '@/components/ImportModal.jsx';
 import { numberImport } from './settingsImport.js';
-import { DeleteDialog, EntryDrawer, MasterList, Preview } from './MasterList.jsx';
+import { DeleteDialog, EntryModal, MasterList, Preview } from './MasterList.jsx';
 
 const blank = { type: null, prefix: '', suffix: '', start: 1, active: true };
 const MAX_START = 99_999_999;
@@ -40,9 +40,11 @@ function FormatForm({ initial, formats, data, onClose, onSave }) {
   const number = startValid ? (form.type && prefix ? nextFromFormat(next, docsOf(data, form.type)) : previewNumber(next, start)) : '—';
   const continued = startValid && form.type && prefix && number !== previewNumber(next, start);
   return (
-    <EntryDrawer
-      title={initial.id ? 'Ubah Format Penomoran' : 'Tambah Format Penomoran Baru'}
-      submitLabel={initial.id ? 'Simpan Perubahan' : 'Buat Format'}
+    <EntryModal
+      icon={Hash}
+      subtitle="Awalan, akhiran, dan nomor awal"
+      title={initial.id ? 'Ubah format penomoran' : 'Tambah format penomoran'}
+      submitLabel="Simpan format"
       canSubmit={!!form.type && !!prefix && !clash && startValid}
       onSubmit={() => onSave(next)}
       onClose={onClose}
@@ -93,7 +95,7 @@ function FormatForm({ initial, formats, data, onClose, onSave }) {
           Terdiri dari awalan, nomor urut 5 digit, lalu akhiran. Nomor urut terus naik dan tidak mengulang tiap bulan.
         </Text>
       </Preview>
-    </EntryDrawer>
+    </EntryModal>
   );
 }
 
