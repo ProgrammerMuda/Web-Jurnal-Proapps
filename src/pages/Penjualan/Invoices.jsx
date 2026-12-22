@@ -44,7 +44,7 @@ import { downloadInvoice } from './invoicePdf.js';
 import ImportModal from '@/components/ImportModal.jsx';
 import { AddMenu } from '@/pages/Produk/components.jsx';
 import OpeningMatch from './OpeningMatch.jsx';
-import { openingInvoiceImport, openingMatch } from './openingInvoices.js';
+import { invoiceImport, openingMatch } from './invoiceImport.js';
 import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import { initialSale, LATE_FEE_WAIVER_APPROVER, paymentTerms, products } from './data.js';
@@ -171,7 +171,7 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
         </Group>
         {sale.opening && (
           <Text fz={11} c="slate.6">
-            Saldo awal
+            Faktur lama
           </Text>
         )}
         {sale.ref && (
@@ -490,11 +490,12 @@ export default function Invoices({ params }) {
   const saveImport = (list) => {
     setSales((old) => [...list, ...old]);
     setImportSpec(null);
-    setTab('sent');
+    setTab(list.every((s) => s.draft) ? 'draft' : 'sent');
     setStatus('all');
     setQuery('');
     setPage(1);
-    toast('Faktur saldo awal diimpor', `${list.length} faktur siap ditagih dan dicatat pembayarannya.`);
+    const drafts = list.filter((s) => s.draft).length;
+    toast('Faktur diimpor', drafts ? `${list.length - drafts} terbit, ${drafts} draf.` : `${list.length} faktur terbit.`);
   };
 
   // #28: satu draf faktur per unit untuk periode yang sama.
@@ -576,7 +577,7 @@ export default function Invoices({ params }) {
       return (k) => totals.reduce((n, t) => n + t[k], 0);
     };
     const sum = sumOf(issued);
-    // Faktur saldo awal menagih piutang lama: bukan penjualan, dan cicilan lamanya bukan kas baru.
+    // Faktur lama menagih piutang dari Saldo Awal: bukan penjualan, dan cicilan lamanya bukan kas baru.
     const sold = issued.filter((s) => !s.opening);
     const sumSold = sumOf(sold);
     const paidBefore = issued.reduce((n, s) => n + (s.opening?.paid ?? 0), 0);
@@ -772,10 +773,9 @@ export default function Invoices({ params }) {
             </Button>
             <AddMenu
               addLabel="Buat Faktur"
-              importLabel="Impor Faktur Saldo Awal"
-              width={240}
+              importLabel="Impor Faktur"
               onAdd={() => goForm({ name: 'sale-new' })}
-              onImport={() => setImportSpec(openingInvoiceImport({ sales, contacts, journals }))}
+              onImport={() => setImportSpec(invoiceImport({ sales, contacts, journals, companySettings }))}
             />
           </>
         }
@@ -852,7 +852,7 @@ export default function Invoices({ params }) {
       {importSpec && (
         <ImportModal
           spec={importSpec}
-          summary={(items) => <OpeningMatch rows={openingMatch({ sales, journals }, items)} />}
+          summary={(items) => <OpeningMatch rows={openingMatch({ sales, journals }, importSpec.build(items))} />}
           onClose={() => setImportSpec(null)}
           onSave={saveImport}
         />

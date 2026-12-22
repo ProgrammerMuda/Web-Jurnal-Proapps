@@ -63,14 +63,18 @@ function splitBy(amount, weights) {
 }
 const addTo = (a, b) => Object.entries(b).forEach(([c, v]) => { a[c] = (a[c] ?? 0) + v; });
 
-function receivableBase(sale) {
-  if (sale.opening) return { [sale.opening.account]: computeTotals(sale).total - sale.opening.paid };
-  const j = invoiceJournal(sale);
+export function receivableBase(sale) {
+  const j = postInvoice(sale);
   const codes = new Set(sale.items.map((l) => productAccounts(l.productId).receivable));
   const base = {};
   (j?.lines ?? []).forEach((l) => { if (codes.has(l.code)) base[l.code] = (base[l.code] ?? 0) + l.debit - l.credit; });
   // Faktur tanpa nilai (atau belum terbit): tetap ada akun tujuannya.
   if (!Object.keys(base).length) codes.forEach((c) => { base[c] = 0; });
+  // Faktur lama: yang sudah dibayar sebelum pindah ke Jurnal tidak ikut menjadi piutang.
+  if (sale.opening) {
+    const left = computeTotals(sale).total - sale.opening.paid;
+    return sale.opening.account ? { [sale.opening.account]: left } : splitBy(left, base);
+  }
   return base;
 }
 
@@ -154,9 +158,11 @@ function taxPostings(rows, reverse = false) {
   });
 }
 
-export function invoiceJournal(sale) {
-  // Piutang faktur saldo awal sudah dibukukan jurnal Saldo Awal.
-  if (sale.draft || sale.opening) return null;
+// Faktur lama (invoiceImport.js) tidak dijurnal, karena piutangnya sudah dibukukan jurnal Saldo Awal.
+export const invoiceJournal = (sale) => (sale.opening ? null : postInvoice(sale));
+
+function postInvoice(sale) {
+  if (sale.draft) return null;
   // Faktur yang dibatalkan tetap punya jurnal aslinya — yang dibalik, bukan dihapus.
   const t = computeTotals(sale);
   const lines = [];

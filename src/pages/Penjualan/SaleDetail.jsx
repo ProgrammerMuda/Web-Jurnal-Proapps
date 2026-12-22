@@ -78,7 +78,7 @@ import {
   useCustomer,
   waiverPending,
 } from './utils.js';
-import { accountLabel } from './journal.js';
+import { accountLabel, receivableBase } from './journal.js';
 
 // Satu penerimaan pembayaran, lengkap dengan bukti transfer yang diunggah.
 function PaymentRow({ payment, onVoid }) {
@@ -345,9 +345,9 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
         </Group>
 
         {sale.opening && status !== 'cancelled' && (
-          <Alert variant="light" color="slate" radius="md" icon={<Notebook size={16} />} mt="md" title="Faktur saldo awal">
+          <Alert variant="light" color="slate" radius="md" icon={<Notebook size={16} />} mt="md" title="Faktur lama">
             <Text fz="xs">
-              Piutangnya sudah tercatat di Saldo Awal pada akun {accountLabel(sale.opening.account)}, jadi faktur ini
+              Piutangnya sudah tercatat di Saldo Awal pada akun {Object.keys(receivableBase(sale)).map(accountLabel).join(', ')}, jadi faktur ini
               tidak membuat jurnal.
               {sale.opening.paid > 0 && ` ${rupiah(sale.opening.paid)} sudah dibayar sebelum pindah ke Jurnal.`}
             </Text>

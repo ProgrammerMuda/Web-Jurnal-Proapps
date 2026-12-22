@@ -1,13 +1,14 @@
-// Pencocokan faktur saldo awal dengan menu Saldo Awal, tampil di pratinjau impor.
+// Pencocokan faktur lama dengan menu Saldo Awal, tampil di pratinjau impor faktur.
 import { Anchor, Box, Table, Text } from '@mantine/core';
 import { rupiah } from './utils.js';
 
 export default function OpeningMatch({ rows }) {
+  if (!rows) return null;
   const off = rows.filter((r) => r.diff);
   return (
     <Box mb="md" p="sm" bg={off.length ? 'orange.0' : 'green.0'} style={{ borderRadius: 'var(--mantine-radius-md)' }}>
       <Text fz="sm" fw={600} c={off.length ? 'orange.9' : 'green.9'}>
-        {off.length ? 'Belum cocok dengan Saldo Awal' : 'Cocok dengan Saldo Awal'}
+        {off.length ? 'Piutang faktur lama belum cocok dengan Saldo Awal' : 'Piutang faktur lama cocok dengan Saldo Awal'}
       </Text>
       {off.length > 0 && (
         <Text fz="xs" c="slate.7">
@@ -21,7 +22,7 @@ export default function OpeningMatch({ rows }) {
             <Table.Tr>
               <Table.Th>Akun piutang</Table.Th>
               <Table.Th ta="right">Saldo Awal</Table.Th>
-              <Table.Th ta="right">Sisa faktur</Table.Th>
+              <Table.Th ta="right">Sisa faktur lama</Table.Th>
               <Table.Th ta="right">Selisih</Table.Th>
             </Table.Tr>
           </Table.Thead>

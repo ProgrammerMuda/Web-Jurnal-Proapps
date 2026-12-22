@@ -7,6 +7,7 @@
 //   locked: pesan penolakan bila options kosong dan kolomnya memang tidak boleh diisi.
 //   multi: sel boleh berisi beberapa pilihan dipisah koma; nilainya jadi array. Tanpa dropdown,
 //        karena dropdown Excel hanya menerima satu pilihan; daftarnya tetap ada di lembar ref.
+//   numFmt: format angka Excel bila bukan nominal rupiah, mis. '0' untuk jumlah barang.
 //   date: sel berisi tanggal; nilainya jadi YYYY-MM-DD.
 //   hint: keterangan dalam kurung di judul kolom; tidak ikut dicocokkan saat dibaca.
 //   options: daftar teks yang boleh dipilih; menjadi dropdown di Excel dan diperiksa saat dibaca.
@@ -120,7 +121,7 @@ export function importTemplate({ noun, title, sheet, intro, fields, notes, examp
       },
       ...Array.from({ length: prefill?.length ?? BLANK_ROWS }, (_, i) => ({
         height: 24,
-        cells: fields.map((f, c) => ({ v: prefill?.[i][c] ?? '', s: body(i, f.money ? '#,##0.00' : '@') })),
+        cells: fields.map((f, c) => ({ v: prefill?.[i][c] ?? '', s: body(i, f.numFmt ?? (f.money ? '#,##0.00' : '@')) })),
       })),
     ],
     validations,

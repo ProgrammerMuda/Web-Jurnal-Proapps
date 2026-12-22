@@ -111,7 +111,7 @@ export function computeTotals(sale) {
   // tidak ada di dokumen itu — bukan berarti datanya rusak.
   // B3: pembayaran yang dibatalkan tetap tersimpan sebagai jejak, tapi berhenti
   // menutup tagihan — sisa tagihannya kembali seperti sebelum uang itu dicatat.
-  // Faktur saldo awal bisa sudah dibayar sebagian sebelum pindah ke Jurnal (openingInvoices.js).
+  // Faktur lama bisa sudah dibayar sebagian sebelum pindah ke Jurnal (invoiceImport.js).
   const paid = activePayments(sale).reduce((s, p) => s + p.amount, sale.opening?.paid ?? 0);
   // Satu retur bisa terbagi: sebagian memotong tagihan, sisanya jadi kredit pelanggan.
   // Yang mengurangi piutang hanya porsi yang memotong tagihan.
@@ -194,8 +194,8 @@ export const canResend = (sale) => !['draft', 'cancelled'].includes(statusOf(sal
 // dibatalkan. Yang sudah dibayar dikoreksi lewat retur, bukan dibatalkan.
 export const canVoid = (sale) =>
   statusOf(sale) === 'issued' || (!!sale.opening && canPay(sale) && !activePayments(sale).length);
-// Faktur saldo awal hanya rincian piutang lama, jadi tidak disalin menjadi faktur baru.
-export const canDuplicate = (sale) => !sale.opening;
+// Baris tanpa produk tidak bisa dibuka di form, jadi fakturnya tidak bisa disalin.
+export const canDuplicate = (sale) => sale.items.every((l) => l.productId);
 
 // #29: denda keterlambatan ------------------------------------------------------------------
 
@@ -312,6 +312,7 @@ export function duplicateOf(sale, termDays) {
     invoiceLink: null,
     // Salinan bukan faktur denda atas periode yang sama, dan belum dibatalkan.
     lateFeeFor: undefined,
+    opening: undefined,
     waiver: undefined,
     cancelledAt: null,
     cancelReason: undefined,

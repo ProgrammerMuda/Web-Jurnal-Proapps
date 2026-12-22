@@ -14,7 +14,7 @@ const levelOf = (late) => (late > 30 ? 'stale' : late > 0 ? 'warn' : 'ok');
 
 // Tugas yang menunggu tim penjualan / finance, diturunkan langsung dari dokumen.
 // Faktur terbit yang belum pernah dikirim ke email pelanggan.
-// Faktur saldo awal sudah dikirim dari aplikasi lama.
+// Faktur lama sudah dikirim dari aplikasi lama.
 export const unsent = (sale) => !sale.opening && !(sale.sends ?? []).length;
 
 export function actionsOf({ sales, quotes, orders, salesReturns, pbRole }, nameOf) {

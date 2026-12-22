@@ -58,7 +58,7 @@ export function buildSummary(sales, contactsById) {
   const telat = terbit.filter(isOverdue);
   const piutangTelat = sum(telat, (s) => t(s).balance);
 
-  // Faktur saldo awal menagih piutang lama, bukan penjualan baru.
+  // Faktur lama menagih piutang lama, bukan penjualan baru.
   const jual = terbit.filter((s) => !s.opening);
   const bulanIni = jual.filter((s) => monthKey(s.date) === monthKey(TODAY));
   const penjualanBulanIni = sum(bulanIni, (s) => t(s).total);
