@@ -6,43 +6,23 @@ import { notifications } from '@mantine/notifications';
 import { useMemo, useState } from 'react';
 import { BackLink, PageIntro } from '@/components/common.jsx';
 import { DropField } from '@/components/DropField.jsx';
-import { CalendarBlank, Check, CheckCircle, DotsSixVertical, FileText, ListNumbers, Notebook, Paperclip, Plus, Trash } from '@/components/Icon.jsx';
+import { CalendarBlank, Check, CheckCircle, DotsSixVertical, FileText, ListNumbers, Notebook, Paperclip, Plus, Trash, UploadSimple } from '@/components/Icon.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { useData } from '@/lib/store.jsx';
-import { accountSelectData, nextJournalNumber } from '@/pages/KasBank/journals.js';
-import { accountsByCode, closingAccounts, LABA_DITAHAN } from '@/pages/LaporanKeuangan/ledger.js';
+import { nextJournalNumber } from '@/pages/KasBank/journals.js';
+import { accountsByCode } from '@/pages/LaporanKeuangan/ledger.js';
 import { Section } from '@/pages/Pembelian/components.jsx';
 import TagField, { tagsOf } from '@/pages/Pembelian/TagField.jsx';
 import { lockedMessage, periodLocked, TODAY } from '@/pages/Penjualan/data.js';
 import { nowIso, rupiah } from '@/pages/Penjualan/utils.js';
-import { fromAccounts, parentCodes } from './accounts.js';
+import JournalImportModal from './JournalImportModal.jsx';
+import { accountData, cents, equityChoices, MAX_AMOUNT, newId, postable } from './journalRules.js';
 
-const MAX_AMOUNT = 9_999_999_999_999;
 const COLUMNS = '28px minmax(150px, 1.5fr) minmax(130px, 1.2fr) minmax(128px, 1fr) minmax(128px, 1fr) 36px';
 const rowGrid = { display: 'grid', gridTemplateColumns: COLUMNS, gap: 8, alignItems: 'start' };
 const framed = { border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' };
 
-const newId = () => `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const emptyLine = (code = null) => ({ key: newId(), code, debit: 0, credit: 0, memo: '' });
-const cents = (n) => Math.round(n * 100);
-
-// Akun induk yang punya sub-akun hanya menjumlahkan; jurnal dicatat ke sub-akunnya.
-const postable = (a) => !parentCodes.has(a.code) && !a.header;
-const accountData = fromAccounts(() => accountSelectData(postable));
-
-// Mutasi ekuitas yang tidak bisa ditebak dari akunnya saja, supaya Laporan Perubahan Ekuitas benar.
-function equityChoices(lines) {
-  const reserve = lines.find((l) => l.code === '3-10001');
-  const retained = lines.find((l) => l.code === LABA_DITAHAN);
-  if (closingAccounts(lines)) return [['closing', 'Penutupan laba rugi'], ['adjustment', 'Koreksi laba rugi']];
-  if (reserve && retained && ((reserve.credit && retained.debit) || (reserve.debit && retained.credit)))
-    return reserve.credit
-      ? [['allocation', 'Alokasi baru dari operasional'], ['transfer', 'Pemindahan hasil sinking fund yang sudah ditutup']]
-      : [['release', 'Penggunaan cadangan'], ['reverse', 'Pembalikan pemindahan hasil sinking fund']];
-  if (retained && !reserve && lines.every((l) => l.code !== '3-10000'))
-    return [['owner', 'Setoran atau penarikan pemilik / dividen'], ['equityCorrection', 'Penyesuaian saldo laba']];
-  return [];
-}
 
 const goBack = () => {
   if (window.history.length > 1) window.history.back();
@@ -62,6 +42,7 @@ export default function JournalForm({ defaultAccount = null }) {
   const [files, setFiles] = useState([]);
   const [action, setAction] = useState(null);
   const [dragged, setDragged] = useState(null);
+  const [importing, setImporting] = useState(false);
   const suggestions = useMemo(() => tagsOf([...journals, ...(pb?.invoices ?? [])]), [journals, pb]);
 
   const set = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -137,7 +118,13 @@ export default function JournalForm({ defaultAccount = null }) {
         icon={Notebook}
         title="Tambah Transaksi Jurnal Umum"
         description="Catat jurnal penyesuaian atau transaksi operasional secara manual. Total debit dan kredit harus seimbang."
+        actions={
+          <Button variant="default" radius="md" leftSection={<UploadSimple size={16} />} onClick={() => setImporting(true)}>
+            Impor dari Excel
+          </Button>
+        }
       />
+      {importing && <JournalImportModal onClose={() => setImporting(false)} />}
 
       <Grid gutter="lg" align="flex-start">
         <Grid.Col span={{ base: 12, lg: 8 }}>

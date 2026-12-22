@@ -65,6 +65,8 @@ export default function ImportModal({ spec, onClose, onSave }) {
   // fields/check dibuat ulang tiap render halaman, tetapi datanya tidak berubah selama modal terbuka.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const items = useMemo(() => (rows ? check(rows) : []), [rows, fields.length]);
+  // Beberapa baris bisa membentuk satu data (mis. jurnal), jadi jumlah yang disimpan bisa berbeda.
+  const count = spec.count?.(items) ?? items.length;
   const bad = items.filter((r) => r.errors.length);
   const visible = show === 'bad' ? bad : items;
   const pages = Math.max(1, Math.ceil(visible.length / PER_PAGE));
@@ -94,7 +96,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
             Batal
           </Button>
           <Button radius="md" disabled={!items.length} onClick={save} {...blockedProps(bad.length > 0, () => filter('bad'))}>
-            {items.length ? `Simpan ${num(items.length)} ${spec.noun}` : `Simpan ${spec.noun}`}
+            {items.length ? `Simpan ${num(count)} ${spec.noun}` : `Simpan ${spec.noun}`}
           </Button>
         </>
       }
@@ -134,7 +136,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
             <Text fz="sm" fw={600} c={bad.length ? 'red.8' : 'green.9'} role="status">
               {bad.length
                 ? `${num(bad.length)} dari ${num(items.length)} baris perlu diperbaiki. Perbaiki di file, lalu unggah lagi.`
-                : `Semua ${num(items.length)} baris siap disimpan.`}
+                : `Semua ${num(items.length)} baris siap disimpan${spec.count ? ` menjadi ${num(count)} ${spec.noun}` : ''}.`}
             </Text>
             {bad.length > 0 && (
               <SegmentedControl
@@ -168,7 +170,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
                       {spec.columns.map((c) => (
                         <Table.Td key={c.label} ta={c.right ? 'right' : undefined}>
                           <Text fz="sm" fw={c.strong ? 700 : 400} c={c.strong ? 'slate.9' : 'slate.7'} lineClamp={2} style={c.right || c.nowrap ? { whiteSpace: 'nowrap' } : undefined}>{c.render(r.values) || '—'}</Text>
-                          {c.sub?.(r.values) && <Text fz={11} c="slate.6">{c.sub(r.values)}</Text>}
+                          {c.sub?.(r.values) && <Text fz={11} c="slate.6" style={c.nowrap ? { whiteSpace: 'nowrap' } : undefined}>{c.sub(r.values)}</Text>}
                         </Table.Td>
                       ))}
                       <Table.Td>

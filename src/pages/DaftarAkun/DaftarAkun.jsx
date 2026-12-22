@@ -33,6 +33,7 @@ import AccountDetail from './AccountDetail.jsx';
 import AccountForm from './AccountForm.jsx';
 import JournalDetail from './JournalDetail.jsx';
 import JournalForm from './JournalForm.jsx';
+import JournalImportModal from './JournalImportModal.jsx';
 import {
   ArrowsClockwise,
   Bank,
@@ -49,6 +50,7 @@ import {
   MagnifyingGlass,
   Plus,
   SquaresFour,
+  UploadSimple,
   Warning,
 } from '@/components/Icon.jsx';
 import { accessText } from './accountRules.js';
@@ -106,6 +108,7 @@ function PageIntro({ onAdded }) {
   const data = useData();
   const [importSpec, setImportSpec] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [importingJournals, setImportingJournals] = useState(false);
   const store = (records, title, message, links) => {
     const ok = addAccounts(records, links);
     notifications.show({
@@ -162,6 +165,7 @@ function PageIntro({ onAdded }) {
             <Menu.Dropdown>
               <Menu.Label>Transaksi</Menu.Label>
               <Menu.Item leftSection={<Plus size={14} />} onClick={() => { window.location.hash = 'daftar-akun/transaksi-baru'; window.scrollTo({ top: 0 }); }}>Tambah Transaksi Jurnal</Menu.Item>
+              <Menu.Item leftSection={<UploadSimple size={14} />} onClick={() => setImportingJournals(true)}>Impor Transaksi Jurnal</Menu.Item>
               <Menu.Divider />
               <Menu.Label>Konfigurasi Buku Besar</Menu.Label>
               <Menu.Item leftSection={<Gear size={14} />}>Atur Akun Standar</Menu.Item>
@@ -181,6 +185,7 @@ function PageIntro({ onAdded }) {
         </Group>
       </Group>
     </Card>
+    {importingJournals && <JournalImportModal onClose={() => setImportingJournals(false)} />}
     {adding && <AccountForm onClose={() => setAdding(false)} onSave={saveNew} />}
     {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
     </>

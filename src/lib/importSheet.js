@@ -7,6 +7,7 @@
 //   locked: pesan penolakan bila options kosong dan kolomnya memang tidak boleh diisi.
 //   multi: sel boleh berisi beberapa pilihan dipisah koma; nilainya jadi array. Tanpa dropdown,
 //        karena dropdown Excel hanya menerima satu pilihan; daftarnya tetap ada di lembar ref.
+//   date: sel berisi tanggal; nilainya jadi YYYY-MM-DD.
 //   hint: keterangan dalam kurung di judul kolom; tidak ikut dicocokkan saat dibaca.
 //   options: daftar teks yang boleh dipilih; menjadi dropdown di Excel dan diperiksa saat dibaca.
 //   ref: { sheet, label, extra? } lembar tempat daftar pilihan ditulis; extra = { label, values }
@@ -196,8 +197,22 @@ const amountOf = (v) => {
   return /^-?\d+([.,]\d{1,2})?$/.test(v) ? Number(v.replace(',', '.')) : NaN;
 };
 
+// Tanggal Excel (jumlah hari sejak 30 Des 1899), DD/MM/YYYY, atau YYYY-MM-DD. Null bila bukan tanggal.
+const dateOf = (v) => {
+  let iso;
+  if (typeof v === 'number') {
+    if (v < 1 || v > 100000) return null;
+    iso = new Date((Math.floor(v) - 25569) * 86400000).toISOString().slice(0, 10);
+  } else {
+    const dmy = String(v).match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+    iso = dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : String(v).match(/^(\d{4}-\d{2}-\d{2})(T[\d:.]+Z?)?$/)?.[1];
+  }
+  const d = new Date(`${iso}T00:00:00Z`);
+  return iso >= '2000' && iso < '2100' && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
+};
+
 /**
- * Pemeriksaan yang berlaku untuk semua kolom: wajib, rumus, angka, dan pilihan.
+ * Pemeriksaan yang berlaku untuk semua kolom: wajib, rumus, angka, tanggal, dan pilihan.
  * @returns {{ values: Record<string, any>, errors: string[] }} pilihan dikembalikan sesuai ejaan daftarnya
  */
 export function checkCells(cells, fields) {
@@ -214,6 +229,9 @@ export function checkCells(cells, fields) {
       if (Number.isNaN(n)) errors.push(`${f.label} "${v}" bukan angka. Tulis tanpa Rp dan pemisah ribuan`);
       else if (n < 0) errors.push(`${f.label} tidak boleh negatif`);
       else values[f.key] = n;
+    } else if (f.date) {
+      values[f.key] = dateOf(v) ?? '';
+      if (!values[f.key]) errors.push(`${f.label} "${v}" tidak dikenali. Tulis DD/MM/YYYY, misalnya ${f.example}`);
     } else if (f.multi) {
       const find = (t) => f.options.find((o) => keyOf(o) === keyOf(t));
       // Nama pilihan bisa mengandung koma, jadi seluruh isi sel dicocokkan lebih dulu.

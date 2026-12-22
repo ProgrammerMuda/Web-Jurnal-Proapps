@@ -10,7 +10,7 @@ import { buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { MODULE_COLOR } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { CopyIcon, DocNumber } from '@/pages/Pembelian/components.jsx';
 import { TagBadges } from '@/pages/Pembelian/TagField.jsx';
-import { formatDate } from '@/pages/Penjualan/utils.js';
+import { formatDate, formatDateTime } from '@/pages/Penjualan/utils.js';
 
 const goBack = () => {
   if (window.history.length > 1) window.history.back();
@@ -52,7 +52,7 @@ export default function JournalDetail({ id }) {
     ['Jenis transaksi', jenis],
     ...(manualJournal?.tags?.length ? [['Tag', <TagBadges key="tag" tags={manualJournal.tags} />]] : []),
     ['Modul', <Badge key="m" size="sm" radius="sm" variant="light" color={MODULE_COLOR[e.module]} tt="none">{e.module}</Badge>],
-    ['Dibukukan oleh', e.manual ? 'Dicatat manual' : 'Otomatis oleh sistem'],
+    ['Dibukukan oleh', manualJournal?.imported ? `Impor Excel · ${formatDateTime(manualJournal.createdAt)}` : e.manual ? 'Dicatat manual' : 'Otomatis oleh sistem'],
     ['ID sistem', <Group key="id" gap={6} wrap="nowrap"><Text fz="sm" fw={700} c="slate.9" ff="monospace">{e.id}</Text><CopyIcon value={e.id} size={14} /></Group>],
   ];
 

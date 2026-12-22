@@ -432,6 +432,7 @@ export function DataProvider({ children }) {
       journals,
       setJournals,
       addJournal: (j) => setJournals((list) => [...list, j]),
+      addJournals: (added) => setJournals((list) => [...list, ...added]),
       resetJournals: () => setJournals(localJournalSeed),
       resetBudgets: () => setBudgets(budgetsSeed),
       companySettings,
