@@ -169,8 +169,8 @@ function PageIntro({ onAdded }) {
               <Menu.Divider />
               <Menu.Label>Konfigurasi Buku Besar</Menu.Label>
               <Menu.Item leftSection={<Gear size={14} />}>Atur Akun Standar</Menu.Item>
-              <Menu.Item leftSection={<ClipboardText size={14} />}>
-                Saldo Awal (Beginning Balance)
+              <Menu.Item leftSection={<ClipboardText size={14} />} onClick={() => { window.location.hash = 'saldo-awal'; window.scrollTo({ top: 0 }); }}>
+                Saldo Awal
               </Menu.Item>
               <Menu.Item leftSection={<Key size={14} />}>Kunci Periode & Tutup Buku</Menu.Item>
             </Menu.Dropdown>

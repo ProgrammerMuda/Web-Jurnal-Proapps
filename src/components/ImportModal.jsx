@@ -52,8 +52,10 @@ export default function ImportModal({ spec, onClose, onSave }) {
     try {
       const found = dataRows(await readSheets(file), spec.fields);
       if (turn !== latest.current) return;
+      // Diperiksa sebelum disimpan ke state, karena check() boleh menolak seluruh file.
+      const failed = spec.check(found).some((r) => r.errors.length);
       setRows(found);
-      setShow(spec.check(found).some((r) => r.errors.length) ? 'bad' : 'all');
+      setShow(failed ? 'bad' : 'all');
     } catch (e) {
       if (turn !== latest.current) return;
       setError(e instanceof SheetError ? e.message : 'File tidak bisa dibaca. Coba simpan ulang lalu unggah lagi.');
@@ -67,6 +69,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
   const items = useMemo(() => (rows ? check(rows) : []), [rows, fields.length]);
   // Beberapa baris bisa membentuk satu data (mis. jurnal), jadi jumlah yang disimpan bisa berbeda.
   const count = spec.count?.(items) ?? items.length;
+  const [verb, ready] = spec.verb ?? ['Simpan', 'disimpan'];
   const bad = items.filter((r) => r.errors.length);
   const visible = show === 'bad' ? bad : items;
   const pages = Math.max(1, Math.ceil(visible.length / PER_PAGE));
@@ -87,7 +90,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
       opened
       onClose={onClose}
       title={spec.title}
-      subtitle="Tambah banyak data sekaligus dari file Excel"
+      subtitle={spec.subtitle ?? 'Tambah banyak data sekaligus dari file Excel'}
       icon={UploadSimple}
       size={1000}
       footer={
@@ -96,7 +99,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
             Batal
           </Button>
           <Button radius="md" disabled={!items.length} onClick={save} {...blockedProps(bad.length > 0, () => filter('bad'))}>
-            {items.length ? `Simpan ${num(count)} ${spec.noun}` : `Simpan ${spec.noun}`}
+            {items.length ? `${verb} ${num(count)} ${spec.noun}` : `${verb} ${spec.noun}`}
           </Button>
         </>
       }
@@ -107,7 +110,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
             Belum punya file isiannya?
           </Text>
           <Text fz="xs" c="slate.6">
-            Unduh template, isi mulai baris 6, lalu unggah di bawah.
+            {spec.hint ?? 'Unduh template, isi mulai baris 6, lalu unggah di bawah.'}
           </Text>
         </Box>
         <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={() => downloadXlsx(spec.file, spec.template())}>
@@ -136,7 +139,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
             <Text fz="sm" fw={600} c={bad.length ? 'red.8' : 'green.9'} role="status">
               {bad.length
                 ? `${num(bad.length)} dari ${num(items.length)} baris perlu diperbaiki. Perbaiki di file, lalu unggah lagi.`
-                : `Semua ${num(items.length)} baris siap disimpan${spec.count ? ` menjadi ${num(count)} ${spec.noun}` : ''}.`}
+                : `Semua ${num(items.length)} baris siap ${ready}${spec.count ? ` menjadi ${num(count)} ${spec.noun}` : ''}.`}
             </Text>
             {bad.length > 0 && (
               <SegmentedControl

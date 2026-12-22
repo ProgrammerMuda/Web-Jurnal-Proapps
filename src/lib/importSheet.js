@@ -31,8 +31,12 @@ const GUIDE = 'Petunjuk Pengisian';
 
 const col = (i) => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26));
 
-/** Spesifikasi untuk downloadXlsx(). `noun` huruf kapital untuk judul, mis. 'PRODUK & JASA'. */
-export function importTemplate({ noun, title, sheet, intro, fields, notes, examples }) {
+/**
+ * Spesifikasi untuk downloadXlsx(). `noun` huruf kapital untuk judul, mis. 'PRODUK & JASA'.
+ * `prefill`: baris yang sudah terisi (urut kolom) sebagai pengganti baris kosong; sertakan `howTo` dan
+ * `result` bila petunjuk cara mengisi dan hasil impornya berbeda dari impor biasa.
+ */
+export function importTemplate({ noun, title, sheet, intro, fields, notes, examples, prefill, howTo, result }) {
   const last = col(fields.length - 1);
 
   // Pita LANGKAH: kolom bersebelahan dengan `group` sama digabung; warnanya berselang-seling.
@@ -77,8 +81,8 @@ export function importTemplate({ noun, title, sheet, intro, fields, notes, examp
     ...fields.map((f) => [f.label, `${f.required ? 'Wajib' : 'Opsional'}. ${f.rule}`, f.example ?? '—']),
     ...notes.map(([a, b]) => [a, b, '—']),
     ['CSV', 'CSV UTF-8 juga diterima, dengan pemisah koma atau titik koma. Gunakan judul kolom yang sama pada baris pertama.', fields.slice(0, 3).map((f) => f.label).join(',')],
-    ['Cara mengisi', `Lembar ${sheet} sengaja kosong. Isi mulai baris 6. Salin format baris jika memerlukan lebih dari ${BLANK_ROWS} baris. Gunakan nilai, bukan rumus Excel. Contoh di bawah tidak ikut diimpor.`, '—'],
-    ['Hasil impor', `Maksimal ${MAX_ROWS} baris data. Periksa pratinjau sebelum menyimpan. Semua baris disimpan sekaligus; jika satu baris gagal, tidak ada yang tersimpan. Jangan unggah ulang file yang sudah berhasil.`, '—'],
+    ['Cara mengisi', howTo ?? `Lembar ${sheet} sengaja kosong. Isi mulai baris 6. Salin format baris jika memerlukan lebih dari ${BLANK_ROWS} baris. Gunakan nilai, bukan rumus Excel. Contoh di bawah tidak ikut diimpor.`, '—'],
+    ['Hasil impor', result ?? `Maksimal ${MAX_ROWS} baris data. Periksa pratinjau sebelum menyimpan. Semua baris disimpan sekaligus; jika satu baris gagal, tidak ada yang tersimpan. Jangan unggah ulang file yang sudah berhasil.`, '—'],
   ];
 
   return {
@@ -114,9 +118,9 @@ export function importTemplate({ noun, title, sheet, intro, fields, notes, examp
           s: head(bandOf(i).fill),
         })),
       },
-      ...Array.from({ length: BLANK_ROWS }, (_, i) => ({
+      ...Array.from({ length: prefill?.length ?? BLANK_ROWS }, (_, i) => ({
         height: 24,
-        cells: fields.map((f) => ({ v: '', s: body(i, f.money ? '#,##0.00' : '@') })),
+        cells: fields.map((f, c) => ({ v: prefill?.[i][c] ?? '', s: body(i, f.money ? '#,##0.00' : '@') })),
       })),
     ],
     validations,

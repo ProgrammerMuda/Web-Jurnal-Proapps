@@ -47,7 +47,7 @@ export function equityPosition(ledger, asOf) {
 
 // Asal saldo awal menurut modul jurnalnya.
 const OPENING_LABEL = {
-  'Jurnal Umum': 'Saldo awal kas & bank',
+  'Jurnal Umum': 'Saldo awal akun',
   'Kas & Bank': 'Saldo awal kas & bank',
   'Aset Tetap': 'Saldo awal aset tetap',
   Gudang: 'Saldo awal persediaan',

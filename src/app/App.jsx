@@ -39,6 +39,7 @@ import ParameterPajak from '@/pages/Pengaturan/ParameterPajak.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import PemetaanArusKas from '@/pages/Pengaturan/PemetaanArusKas.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
+import SaldoAwal from '@/pages/SaldoAwal/SaldoAwal.jsx';
 import PublicInvoice from '@/pages/Penjualan/PublicInvoice.jsx';
 
 const Tim = lazy(() => import('@/pages/Tim/Tim.jsx'));
@@ -54,6 +55,7 @@ const pages = {
   produk: { section: 'Operasional', title: 'Produk & Jasa', Component: Produk },
   gudang: { section: 'Operasional', title: 'Gudang', Component: Gudang },
   'daftar-akun': { section: 'Master Data', title: 'Daftar Akun', Component: DaftarAkun },
+  'saldo-awal': { section: 'Master Data', title: 'Saldo Awal', Component: SaldoAwal },
   aset: { section: 'Master Data', title: 'Aset Tetap', Component: Aset },
   kontak: { section: 'Master Data', title: 'Kontak', Component: Kontak },
   'syarat-pembayaran': { section: 'Pengaturan', title: 'Syarat Pembayaran', Component: SyaratPembayaran },

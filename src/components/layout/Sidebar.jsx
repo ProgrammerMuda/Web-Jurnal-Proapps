@@ -50,6 +50,7 @@ import {
   Percent,
   ListChecks,
   Receipt,
+  Scales,
   ShieldCheck,
   ShoppingCart,
   SidebarSimple,
@@ -146,6 +147,7 @@ const groups = [
     label: 'Master Data',
     items: [
       { key: 'daftar-akun', label: 'Daftar Akun', icon: ListBullets },
+      { key: 'saldo-awal', label: 'Saldo Awal', icon: Scales },
       // Satu menu saja: daftar aset dan berita acara sudah dipisah lewat tab di halamannya.
       { key: 'aset', label: 'Aset Tetap', icon: Briefcase },
       { key: 'kontak', label: 'Kontak', icon: AddressBook },
