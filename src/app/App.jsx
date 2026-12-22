@@ -129,6 +129,8 @@ export default function App() {
             ? asetTitle(hash)
           : nav.page === 'kas-bank' && hash.startsWith('#kas-bank/transfer/new')
             ? 'Transfer Uang'
+            : hash.startsWith('#daftar-akun/transaksi-baru')
+              ? 'Tambah Transaksi Jurnal'
             : pageTitle;
 
   // Menu yang belum punya halaman diabaikan.

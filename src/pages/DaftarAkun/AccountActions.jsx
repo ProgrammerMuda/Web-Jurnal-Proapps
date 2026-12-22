@@ -10,7 +10,6 @@ import { useState } from 'react';
 import { FormModal } from '@/components/common.jsx';
 import { Archive, CaretDown, CheckCircle, DotsThreeVertical, PencilSimple, Plus, Trash, Warning } from '@/components/Icon.jsx';
 import { accountCategories } from './accounts.js';
-import { JournalFormModal } from '@/pages/KasBank/JournalForms.jsx';
 
 const toast = (title, message, color = 'green') => notifications.show({
   color,
@@ -25,6 +24,10 @@ const PROTOTYPE_NOTE = 'Prototype: perubahan akun belum tersimpan, jadi datanya 
 export default function AccountActions({ acc, hasTx, hasChildren }) {
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
+  const newJournal = () => {
+    window.location.hash = `daftar-akun/transaksi-baru${hasChildren || acc.header ? '' : `?akun=${encodeURIComponent(acc.code)}`}`;
+    window.scrollTo({ top: 0 });
+  };
   // Akun yang sudah punya jurnal atau sub-akun tidak dihapus: saldonya dan riwayatnya ikut hilang.
   const deleteBlock = hasTx
     ? 'Sudah ada transaksi. Arsipkan saja.'
@@ -58,12 +61,11 @@ export default function AccountActions({ acc, hasTx, hasChildren }) {
             </Menu.Dropdown>
           </Menu>
         )}
-        <Button radius="md" leftSection={<Plus size={16} />} onClick={() => setDialog('journal')}>
+        <Button radius="md" leftSection={<Plus size={16} />} onClick={newJournal}>
           Buat Transaksi Jurnal
         </Button>
       </Group>
 
-      {dialog === 'journal' && <JournalFormModal opened onClose={close} defaultAccount={hasChildren || acc.header ? null : acc.code} />}
       {dialog === 'edit' && <EditModal acc={acc} onClose={close} />}
       {dialog === 'archive' && (
         <ConfirmModal

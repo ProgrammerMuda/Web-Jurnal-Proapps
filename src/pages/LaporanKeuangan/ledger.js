@@ -274,6 +274,7 @@ function manualEntries(journals = []) {
       equityAction: j.equityAction,
       closing: j.closing,
       memo: j.memo,
+      reference: j.reference,
       ...(j.kind === 'saldo-awal' ? { opening: true } : {}),
       lines: j.lines,
     }));

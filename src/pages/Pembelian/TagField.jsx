@@ -24,12 +24,12 @@ export const tagsOf = (docs) => cleanTags(docs.flatMap((d) => d.tags ?? [])).sor
 export const matchTags = (doc, picked) =>
   !picked.length || (doc.tags ?? []).some((t) => picked.some((p) => p.toLocaleLowerCase('id-ID') === t.toLocaleLowerCase('id-ID')));
 
-export default function TagField({ value, onChange, suggestions = [], description }) {
+export default function TagField({ value, onChange, suggestions = [], description, label = 'Tag' }) {
   return (
     <TagsInput
       size="sm"
       radius="md"
-      label="Tag"
+      label={label}
       description={description ?? 'Pilih tag yang sudah ada atau ketik tag baru, lalu Enter. Dipakai untuk menyaring daftar.'}
       placeholder={value.length ? 'Tambah tag' : 'Mis. Lantai 3, Renovasi lobby'}
       data={suggestions}

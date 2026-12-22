@@ -10,7 +10,7 @@ import { accountBalances, buildLedger, isCashAccount } from '@/pages/LaporanKeua
 import { MODULE_COLOR } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, rupiah } from '@/pages/Penjualan/utils.js';
-import { CashTxModal, JournalFormModal } from './JournalForms.jsx';
+import { CashTxModal } from './JournalForms.jsx';
 import { cashAccounts, isPettyCash } from './journals.js';
 import TransferForm from './TransferForm.jsx';
 
@@ -60,7 +60,7 @@ export default function KasBank() {
           <Text fz="sm" c="slate.6">Saldo per {formatDate(TODAY)} dari semua jurnal yang menyentuh rekening ini.</Text>
         </Box>
         <Group gap="xs">
-          <Button variant="default" radius="md" leftSection={<Notebook size={16} />} onClick={() => setDialog('jurnal')}>Transaksi jurnal</Button>
+          <Button variant="default" radius="md" leftSection={<Notebook size={16} />} onClick={() => go('#daftar-akun/transaksi-baru')}>Transaksi jurnal</Button>
           <Button variant="default" radius="md" leftSection={<ArrowsLeftRight size={16} />} onClick={() => go('#kas-bank/transfer/new')}>Transfer dana</Button>
           <Button variant="default" radius="md" leftSection={<PaperPlaneTilt size={16} />} onClick={() => setDialog('kirim')}>Kirim uang</Button>
           <Button radius="md" leftSection={<HandCoins size={16} />} onClick={() => setDialog('terima')}>Terima uang</Button>
@@ -141,7 +141,6 @@ export default function KasBank() {
         </Group>
       </Box>
 
-      {dialog === 'jurnal' && <JournalFormModal opened onClose={() => setDialog(null)} />}
       {['terima', 'kirim'].includes(dialog) && (
         <CashTxModal mode={dialog} opened onClose={() => setDialog(null)} defaultAccount={list[0]?.code ?? null} />
       )}

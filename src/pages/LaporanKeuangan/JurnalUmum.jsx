@@ -123,7 +123,7 @@ export default function JurnalUmum({ onBack }) {
   const shown = inRange.filter((e) => {
     if (module !== 'all' && e.module !== module) return false;
     if (!q) return true;
-    const text = `#${e.no} ${e.no} ${describe(e)} ${e.ref} ${e.lines.map((l) => `${l.code} ${l.name} ${l.memo ?? ''}`).join(' ')}`;
+    const text = `#${e.no} ${e.no} ${describe(e)} ${e.ref} ${e.reference ?? ''} ${e.lines.map((l) => `${l.code} ${l.name} ${l.memo ?? ''}`).join(' ')}`;
     return text.toLowerCase().includes(q);
   });
   const sum = (list, k) => list.reduce((n, e) => n + e.lines.reduce((m, l) => m + l[k], 0), 0);

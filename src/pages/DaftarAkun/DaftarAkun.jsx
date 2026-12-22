@@ -21,7 +21,6 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useMemo, useState } from 'react';
-import { JournalFormModal } from '@/pages/KasBank/JournalForms.jsx';
 import { AccountLink } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { useData } from '@/lib/store.jsx';
 import ImportModal from '@/components/ImportModal.jsx';
@@ -33,6 +32,7 @@ import { TODAY } from '@/pages/Penjualan/data.js';
 import AccountDetail from './AccountDetail.jsx';
 import AccountForm from './AccountForm.jsx';
 import JournalDetail from './JournalDetail.jsx';
+import JournalForm from './JournalForm.jsx';
 import {
   ArrowsClockwise,
   Bank,
@@ -104,7 +104,6 @@ const tabs = [
 
 function PageIntro({ onAdded }) {
   const data = useData();
-  const [journalOpen, setJournalOpen] = useState(false);
   const [importSpec, setImportSpec] = useState(null);
   const [adding, setAdding] = useState(false);
   const store = (records, title, message, links) => {
@@ -162,7 +161,7 @@ function PageIntro({ onAdded }) {
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Label>Transaksi</Menu.Label>
-              <Menu.Item leftSection={<Plus size={14} />} onClick={() => setJournalOpen(true)}>Tambah Transaksi Jurnal</Menu.Item>
+              <Menu.Item leftSection={<Plus size={14} />} onClick={() => { window.location.hash = 'daftar-akun/transaksi-baru'; window.scrollTo({ top: 0 }); }}>Tambah Transaksi Jurnal</Menu.Item>
               <Menu.Divider />
               <Menu.Label>Konfigurasi Buku Besar</Menu.Label>
               <Menu.Item leftSection={<Gear size={14} />}>Atur Akun Standar</Menu.Item>
@@ -184,7 +183,6 @@ function PageIntro({ onAdded }) {
     </Card>
     {adding && <AccountForm onClose={() => setAdding(false)} onSave={saveNew} />}
     {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
-    {journalOpen && <JournalFormModal opened onClose={() => setJournalOpen(false)} />}
     </>
   );
 }
@@ -340,6 +338,7 @@ function AccountRow({
   );
 }
 
+// #daftar-akun/transaksi-baru?akun=<kode> → form Transaksi Jurnal; #daftar-akun/jurnal/<id> → detail jurnal.
 // #daftar-akun → daftar; #daftar-akun/<kode>?from=…&to=… → detail akun (periode opsional).
 function parseHash(hash) {
   const m = hash.match(/^#daftar-akun\/([^?]+)(?:\?(.*))?$/);
@@ -357,6 +356,8 @@ export default function DaftarAkun() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  const form = hash.match(/^#daftar-akun\/transaksi-baru(?:\?(.*))?$/);
+  if (form) return <JournalForm key={hash} defaultAccount={new URLSearchParams(form[1] ?? '').get('akun')} />;
   const journal = hash.match(/^#daftar-akun\/jurnal\/([^?]+)/);
   if (journal) return <JournalDetail key={hash} id={decodeURIComponent(journal[1])} />;
   const detail = parseHash(hash);
