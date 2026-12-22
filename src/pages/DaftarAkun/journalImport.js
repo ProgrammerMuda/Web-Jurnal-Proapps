@@ -5,11 +5,6 @@ import { lockedMessage, periodLocked } from '@/pages/Penjualan/data.js';
 import { cleanTags } from '@/pages/Pembelian/TagField.jsx';
 import { accountData, cents, equityChoices, MAX_AMOUNT, newId } from './journalRules.js';
 
-const EQUITY = [
-  'Penutupan laba rugi', 'Koreksi laba rugi', 'Alokasi baru dari operasional', 'Pemindahan hasil sinking fund yang sudah ditutup',
-  'Penggunaan cadangan', 'Pembalikan pemindahan hasil sinking fund', 'Setoran atau penarikan pemilik / dividen', 'Penyesuaian saldo laba',
-];
-
 function journalFields() {
   const accounts = accountData.flatMap((g) => g.items);
   const shared = 'Cukup diisi di baris pertama jurnal, atau ulangi isian yang sama.';
@@ -28,10 +23,6 @@ function journalFields() {
     { key: 'debit', label: 'Debit', money: true, group: 'NOMINAL', width: 20, rule: 'Isi Debit atau Kredit saja di tiap baris, dengan angka tanpa Rp dan pemisah ribuan. Paling banyak 2 angka desimal.', example: '1500000' },
     { key: 'credit', label: 'Kredit', money: true, group: 'NOMINAL', width: 20, rule: 'Isi Debit atau Kredit saja di tiap baris. Total debit harus sama dengan total kredit dalam satu jurnal.', example: '1500000' },
     { key: 'note', label: 'Catatan', max: 500, group: 'CATATAN', width: 34, rule: `Memo untuk seluruh jurnal, maksimal 500 karakter. ${shared}`, example: 'Penerimaan IPL November' },
-    {
-      key: 'equity', label: 'Jenis Mutasi Ekuitas', group: 'CATATAN', width: 38, options: EQUITY, ref: { sheet: 'Referensi Mutasi Ekuitas', label: 'Jenis Mutasi Ekuitas' },
-      rule: `Hanya untuk jurnal yang memindahkan saldo laba, cadangan, atau menutup laba rugi. Kosongkan untuk jurnal biasa. ${shared}`, example: '—',
-    },
   ];
 }
 
@@ -45,6 +36,7 @@ const template = (fields) =>
     notes: [
       ['Keseimbangan', 'Minimal 2 baris per jurnal dan total debit sama dengan total kredit. Akun yang sama tidak boleh ada di sisi debit dan kredit sekaligus.'],
       ['Jurnal yang sama', 'Jurnal yang isinya sama persis dengan jurnal tersimpan ditolak supaya tidak tercatat dua kali. Jika memang transaksi berbeda, bedakan Nomor Referensi atau Catatannya.'],
+      ['Saldo laba dan cadangan', 'Jurnal yang mengubah Laba Ditahan atau Dana Cadangan, misalnya dividen dan tutup buku, dicatat lewat form Tambah Transaksi Jurnal karena jenis mutasinya perlu dipilih.'],
       ['Saldo awal', 'Saldo awal akun tidak diimpor di sini. Gunakan menu Saldo Awal.'],
     ],
     examples: [
@@ -71,7 +63,7 @@ const fingerprint = ({ date, reference, memo, lines }) =>
 
 function checkJournal(code, rows, saved) {
   const first = rows[0];
-  for (const [key, label, show] of [['date', 'Tanggal Transaksi', formatDate], ['reference', 'Nomor Referensi'], ['tags', 'Tag'], ['note', 'Catatan'], ['equity', 'Jenis Mutasi Ekuitas']]) {
+  for (const [key, label, show] of [['date', 'Tanggal Transaksi', formatDate], ['reference', 'Nomor Referensi'], ['tags', 'Tag'], ['note', 'Catatan']]) {
     const source = rows.find((r) => r.values[key]);
     for (const r of rows)
       if (r.values[key] && r.values[key] !== source.values[key])
@@ -93,10 +85,8 @@ function checkJournal(code, rows, saved) {
   if (rows.some((r) => r.errors.length)) return;
 
   const lines = linesOf(rows);
-  const labels = equityChoices(lines).map(([, label]) => label);
-  const equity = sharedValue(rows, 'equity');
-  if (labels.length && !labels.includes(equity)) first.errors.push(`Jenis Mutasi Ekuitas untuk jurnal ${code} harus diisi "${labels.join('" atau "')}"`);
-  else if (!labels.length && equity) first.errors.push(`Jurnal ${code} tidak memerlukan Jenis Mutasi Ekuitas. Kosongkan kolomnya`);
+  // Jenis mutasinya tidak bisa ditebak dari akun, dan hanya form yang menanyakannya.
+  if (equityChoices(lines).length) first.errors.push(`Jurnal ${code} mengubah saldo laba atau cadangan. Catat lewat form Tambah Transaksi Jurnal, karena jenis mutasinya perlu dipilih`);
   const same = saved.get(fingerprint({ date, reference: sharedValue(rows, 'reference'), memo: sharedValue(rows, 'note'), lines }));
   if (same) first.errors.push(`Jurnal ${code} sama persis dengan ${same} yang sudah tersimpan`);
 }
@@ -132,13 +122,11 @@ export function journalImport(journals) {
       return [...groupsOf(items).values()].map((rows) => {
         const { date } = rows[0].values;
         const lines = linesOf(rows);
-        const equity = sharedValue(rows, 'equity');
         const tags = sharedValue(rows, 'tags');
         const journal = {
           id: newId(),
           kind: 'umum',
           imported: true,
-          equityAction: equityChoices(lines).find(([, label]) => label === equity)?.[0],
           number: nextJournalNumber(numbered, 'umum', date),
           date,
           reference: sharedValue(rows, 'reference'),
