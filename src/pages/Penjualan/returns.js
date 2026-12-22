@@ -77,7 +77,7 @@ export const canVoidReturn = (r) =>
 
 // R2: faktur yang bisa diretur — sudah terbit, belum dibatalkan.
 export const canReturnInvoice = (sale) =>
-  ['issued', 'partial', 'paid'].includes(statusOf(sale));
+  !sale.opening && ['issued', 'partial', 'paid'].includes(statusOf(sale));
 
 // Sisa yang masih bisa diretur per baris faktur.
 export const returnableQty = (line) => Math.max((line.qty ?? 0) - (line.returnedQty ?? 0), 0);

@@ -28,7 +28,7 @@ const fitsStorage = (records) => {
   }
 };
 
-export default function ImportModal({ spec, onClose, onSave }) {
+export default function ImportModal({ spec, summary, onClose, onSave }) {
   const [names, setNames] = useState([]);
   const [rows, setRows] = useState(null);
   const [reading, setReading] = useState(false);
@@ -154,6 +154,7 @@ export default function ImportModal({ spec, onClose, onSave }) {
               />
             )}
           </Group>
+          {!bad.length && summary?.(items)}
           <Box style={frame}>
             <ScrollArea type="auto">
               <Table verticalSpacing="xs" horizontalSpacing="md" miw={spec.columns.length > 3 ? 900 : 560} styles={{ th: { fontSize: 'var(--mantine-font-size-xs)', color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } }}>

@@ -58,6 +58,7 @@ import {
   ACTIVITY,
   badgeOf,
   canDelete,
+  canDuplicate,
   canEdit,
   canPay,
   canRequestWaiver,
@@ -77,6 +78,7 @@ import {
   useCustomer,
   waiverPending,
 } from './utils.js';
+import { accountLabel } from './journal.js';
 
 // Satu penerimaan pembayaran, lengkap dengan bukti transfer yang diunggah.
 function PaymentRow({ payment, onVoid }) {
@@ -278,13 +280,15 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
                     {sale.invoiceLink ? 'Salin tautan faktur' : 'Buat tautan faktur'}
                   </Menu.Item>
                 )}
-                <Menu.Item
-                  fz="xs"
-                  leftSection={<Copy size={14} />}
-                  onClick={() => actions.duplicate(sale)}
-                >
-                  Duplikat faktur
-                </Menu.Item>
+                {canDuplicate(sale) && (
+                  <Menu.Item
+                    fz="xs"
+                    leftSection={<Copy size={14} />}
+                    onClick={() => actions.duplicate(sale)}
+                  >
+                    Duplikat faktur
+                  </Menu.Item>
+                )}
                 {fee.amount > 0 && (
                   <Menu.Item
                     fz="xs"
@@ -340,6 +344,15 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
           </Group>
         </Group>
 
+        {sale.opening && status !== 'cancelled' && (
+          <Alert variant="light" color="slate" radius="md" icon={<Notebook size={16} />} mt="md" title="Faktur saldo awal">
+            <Text fz="xs">
+              Piutangnya sudah tercatat di Saldo Awal pada akun {accountLabel(sale.opening.account)}, jadi faktur ini
+              tidak membuat jurnal.
+              {sale.opening.paid > 0 && ` ${rupiah(sale.opening.paid)} sudah dibayar sebelum pindah ke Jurnal.`}
+            </Text>
+          </Alert>
+        )}
         {waiverPending(sale) && (
           <Alert
             variant="light"
@@ -404,8 +417,10 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
           <Alert variant="light" color="red" radius="md" icon={<Prohibit size={16} />} mt="md">
             <Text fz="xs">
               Dibatalkan pada {formatDateTime(sale.cancelledAt)}
-              {sale.cancelReason ? ` — ${sale.cancelReason}` : ''}. Jurnalnya sudah dibalik dan
-              faktur ini tidak lagi dihitung sebagai piutang.
+              {sale.cancelReason ? ` — ${sale.cancelReason}` : ''}.{' '}
+              {sale.opening
+                ? 'Faktur ini tidak lagi menagih. Saldo Awal tidak ikut berubah, jadi sesuaikan di sana bila perlu.'
+                : 'Jurnalnya sudah dibalik dan faktur ini tidak lagi dihitung sebagai piutang.'}
             </Text>
           </Alert>
         )}

@@ -64,6 +64,7 @@ function splitBy(amount, weights) {
 const addTo = (a, b) => Object.entries(b).forEach(([c, v]) => { a[c] = (a[c] ?? 0) + v; });
 
 function receivableBase(sale) {
+  if (sale.opening) return { [sale.opening.account]: computeTotals(sale).total - sale.opening.paid };
   const j = invoiceJournal(sale);
   const codes = new Set(sale.items.map((l) => productAccounts(l.productId).receivable));
   const base = {};
@@ -154,7 +155,8 @@ function taxPostings(rows, reverse = false) {
 }
 
 export function invoiceJournal(sale) {
-  if (sale.draft) return null;
+  // Piutang faktur saldo awal sudah dibukukan jurnal Saldo Awal.
+  if (sale.draft || sale.opening) return null;
   // Faktur yang dibatalkan tetap punya jurnal aslinya — yang dibalik, bukan dihapus.
   const t = computeTotals(sale);
   const lines = [];

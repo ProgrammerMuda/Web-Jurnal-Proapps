@@ -11,7 +11,7 @@ export function loadCreditSales() {
 }
 export function saveCreditSales(sales, salesReturns) {
   try {
-    if (salesReturns.length || loadCreditSales())
+    if (salesReturns.length || sales.some((s) => s.opening) || loadCreditSales())
       localStorage.setItem(key, JSON.stringify({ sales, salesReturns }));
   } catch {
     /* penyimpanan browser dibatasi */

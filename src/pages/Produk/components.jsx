@@ -18,9 +18,9 @@ import { baseUnitOf, unitName } from './catalog.js';
 const number = new Intl.NumberFormat('id-ID');
 
 // Tombol tambah dengan dua cara: isi satu lewat form, atau banyak sekaligus lewat Excel.
-export function AddMenu({ addLabel, importLabel, onAdd, onImport }) {
+export function AddMenu({ addLabel, importLabel, onAdd, onImport, width = 210 }) {
   return (
-    <Menu position="bottom-end" withinPortal shadow="md" width={210}>
+    <Menu position="bottom-end" withinPortal shadow="md" width={width}>
       <Menu.Target>
         <Button radius="md" leftSection={<Plus size={16} />} rightSection={<CaretDown size={14} />}>
           {addLabel}

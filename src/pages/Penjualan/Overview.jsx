@@ -154,7 +154,7 @@ export default function Overview() {
   };
   const jualDi = (ym, untilDay = 31) =>
     sum(
-      sales.filter((s) => !['draft', 'cancelled'].includes(statusOf(s)) && s.date?.startsWith(ym) && Number(s.date.slice(8, 10)) <= untilDay),
+      sales.filter((s) => !s.opening && !['draft', 'cancelled'].includes(statusOf(s)) && s.date?.startsWith(ym) && Number(s.date.slice(8, 10)) <= untilDay),
       dpp,
     );
   const jualIni = jualDi(bulanIni, hariKe);

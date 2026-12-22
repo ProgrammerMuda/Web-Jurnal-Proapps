@@ -124,9 +124,9 @@ export function balanceAsOf(sale, asOf = TODAY) {
 }
 
 function saleAsOf(sale, asOf) {
-  if (sale.draft || sale.date > asOf || (sale.cancelledAt && dayOf(sale.cancelledAt) <= asOf)) return null;
+  if (sale.draft || (sale.opening?.date ?? sale.date) > asOf || (sale.cancelledAt && dayOf(sale.cancelledAt) <= asOf)) return null;
   const { total } = computeTotals(sale);
-  const dibayar = sumBy(
+  const dibayar = (sale.opening?.paid ?? 0) + sumBy(
     (sale.payments ?? []).filter((p) => p.date <= asOf && !(dayOf(p.cancelledAt) && dayOf(p.cancelledAt) <= asOf)),
     (p) => p.amount,
   );

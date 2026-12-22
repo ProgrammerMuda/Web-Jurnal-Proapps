@@ -58,7 +58,9 @@ export function buildSummary(sales, contactsById) {
   const telat = terbit.filter(isOverdue);
   const piutangTelat = sum(telat, (s) => t(s).balance);
 
-  const bulanIni = terbit.filter((s) => monthKey(s.date) === monthKey(TODAY));
+  // Faktur saldo awal menagih piutang lama, bukan penjualan baru.
+  const jual = terbit.filter((s) => !s.opening);
+  const bulanIni = jual.filter((s) => monthKey(s.date) === monthKey(TODAY));
   const penjualanBulanIni = sum(bulanIni, (s) => t(s).total);
 
   // --- enam bulan: ditagihkan vs kas yang benar-benar diterima -------------------
@@ -67,7 +69,7 @@ export function buildSummary(sales, contactsById) {
   const months = keys.map((k) => ({
     key: k,
     m: monthLabel(k),
-    billed: sum(terbit.filter((s) => monthKey(s.date) === k), (s) => t(s).total),
+    billed: sum(jual.filter((s) => monthKey(s.date) === k), (s) => t(s).total),
     paid: sum(pembayaran.filter((p) => monthKey(p.date) === k), cashReceived),
   }));
   const puncak = Math.max(...months.map((d) => Math.max(d.billed, d.paid)), 0);

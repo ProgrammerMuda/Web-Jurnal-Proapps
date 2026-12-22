@@ -111,7 +111,8 @@ export function computeTotals(sale) {
   // tidak ada di dokumen itu — bukan berarti datanya rusak.
   // B3: pembayaran yang dibatalkan tetap tersimpan sebagai jejak, tapi berhenti
   // menutup tagihan — sisa tagihannya kembali seperti sebelum uang itu dicatat.
-  const paid = activePayments(sale).reduce((s, p) => s + p.amount, 0);
+  // Faktur saldo awal bisa sudah dibayar sebagian sebelum pindah ke Jurnal (openingInvoices.js).
+  const paid = activePayments(sale).reduce((s, p) => s + p.amount, sale.opening?.paid ?? 0);
   // Satu retur bisa terbagi: sebagian memotong tagihan, sisanya jadi kredit pelanggan.
   // Yang mengurangi piutang hanya porsi yang memotong tagihan.
   const daftarRetur = sale.returns ?? [];
@@ -191,7 +192,10 @@ export const canPay = (sale) => ['issued', 'partial'].includes(statusOf(sale));
 export const canResend = (sale) => !['draft', 'cancelled'].includes(statusOf(sale));
 // #8: hanya faktur terbit yang belum menerima pembayaran sama sekali yang boleh
 // dibatalkan. Yang sudah dibayar dikoreksi lewat retur, bukan dibatalkan.
-export const canVoid = (sale) => statusOf(sale) === 'issued';
+export const canVoid = (sale) =>
+  statusOf(sale) === 'issued' || (!!sale.opening && canPay(sale) && !activePayments(sale).length);
+// Faktur saldo awal hanya rincian piutang lama, jadi tidak disalin menjadi faktur baru.
+export const canDuplicate = (sale) => !sale.opening;
 
 // #29: denda keterlambatan ------------------------------------------------------------------
 
@@ -235,7 +239,7 @@ export function lateFeeQuote(sale, sales, policy, until = TODAY) {
   // Porsi yang dibayar sebelum jatuh tempo atau masih dalam masa tenggang dianggap tepat waktu.
   const ontime = pays.filter((p) => dayDiff(due, p.date) <= policy.grace);
   const late = pays.filter((p) => dayDiff(due, p.date) > policy.grace);
-  let bal = t.billed - ontime.reduce((n, p) => n + p.amount, 0);
+  let bal = t.billed - (sale.opening?.paid ?? 0) - ontime.reduce((n, p) => n + p.amount, 0);
   // Masih dalam masa tenggang dan belum ada yang lunas terlambat: belum ada denda.
   const lateDays = dayDiff(due, late.length && bal - late.reduce((n, p) => n + p.amount, 0) <= 0 ? late[late.length - 1].date : until);
   if (bal <= 0 || lateDays <= policy.grace) return { ...empty, inGrace: bal > 0 && dayDiff(due, until) > 0, graceEnds: addDays(due, policy.grace) };

@@ -31,7 +31,6 @@ import {
   Notebook,
   PaperPlaneTilt,
   PencilSimple,
-  Plus,
   Prohibit,
   Trash,
   Warning,
@@ -42,6 +41,10 @@ import PaymentModal from './PaymentModal.jsx';
 import { toast, useSaleActions } from './saleActions.jsx';
 import SaleDetail from './SaleDetail.jsx';
 import { downloadInvoice } from './invoicePdf.js';
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import OpeningMatch from './OpeningMatch.jsx';
+import { openingInvoiceImport, openingMatch } from './openingInvoices.js';
 import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { formatHash } from './routes.js';
 import { initialSale, LATE_FEE_WAIVER_APPROVER, paymentTerms, products } from './data.js';
@@ -51,6 +54,7 @@ import { saleJournals } from './journal.js';
 import {
   badgeOf,
   canDelete,
+  canDuplicate,
   canEdit,
   canPay,
   canResend,
@@ -165,6 +169,11 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
             </Tooltip>
           )}
         </Group>
+        {sale.opening && (
+          <Text fz={11} c="slate.6">
+            Saldo awal
+          </Text>
+        )}
         {sale.ref && (
           <Text fz={11} c="slate.6">
             Ref: {sale.ref}
@@ -288,13 +297,15 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
                 Kirim Ulang Email
               </Menu.Item>
             )}
-            <Menu.Item
-              fz="xs"
-              leftSection={<Copy size={14} />}
-              onClick={() => actions.duplicate(sale)}
-            >
-              Duplikat Faktur
-            </Menu.Item>
+            {canDuplicate(sale) && (
+              <Menu.Item
+                fz="xs"
+                leftSection={<Copy size={14} />}
+                onClick={() => actions.duplicate(sale)}
+              >
+                Duplikat Faktur
+              </Menu.Item>
+            )}
             {actions.lateFeeOf(sale).amount > 0 && (
               <Menu.Item
                 fz="xs"
@@ -346,11 +357,12 @@ function SaleRow({ sale, onOpen, onPay, onCreateLink, actions }) {
 // Tab "Faktur Penjualan". Dipasang oleh shell modul (Penjualan.jsx).
 // params (dari halaman lain): { saleId } membuka rincian, { createFor } membuka form untuk kontak itu.
 export default function Invoices({ params }) {
-  const { sales, setSales, orders, quotes, contacts, contactsById, salesReturns, setSalesReturns, pbRole, companySettings } =
+  const { sales, setSales, orders, quotes, contacts, contactsById, salesReturns, setSalesReturns, journals, pbRole, companySettings } =
     useData();
   // Faktur yang sedang dibuka ditentukan alamat halaman, bukan state lokal.
   const detailId = params?.saleId ?? null;
   const [payId, setPayId] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
   // Satu dialog aktif pada satu waktu: { type: 'edit' | 'send' | 'resend' | 'delete', id }.
   const [dialog, setDialog] = useState(null);
 
@@ -475,6 +487,16 @@ export default function Invoices({ params }) {
     goForm({ name: 'invoice', id: copy.id });
   };
 
+  const saveImport = (list) => {
+    setSales((old) => [...list, ...old]);
+    setImportSpec(null);
+    setTab('sent');
+    setStatus('all');
+    setQuery('');
+    setPage(1);
+    toast('Faktur saldo awal diimpor', `${list.length} faktur siap ditagih dan dicatat pembayarannya.`);
+  };
+
   // #28: satu draf faktur per unit untuk periode yang sama.
   const createBulk = ({ productId, period, date, due, price, customerIds }) => {
     const now = nowIso();
@@ -549,18 +571,25 @@ export default function Invoices({ params }) {
   const stats = useMemo(() => {
     // Draf belum terbit dan faktur batal tidak lagi menagih: dua-duanya di luar hitungan.
     const issued = sales.filter((s) => statusOf(s) !== 'draft' && statusOf(s) !== 'cancelled');
-    const active = issued.map(computeTotals);
-    const sum = (k) => active.reduce((n, t) => n + t[k], 0);
+    const sumOf = (list) => {
+      const totals = list.map(computeTotals);
+      return (k) => totals.reduce((n, t) => n + t[k], 0);
+    };
+    const sum = sumOf(issued);
+    // Faktur saldo awal menagih piutang lama: bukan penjualan, dan cicilan lamanya bukan kas baru.
+    const sold = issued.filter((s) => !s.opening);
+    const sumSold = sumOf(sold);
+    const paidBefore = issued.reduce((n, s) => n + (s.opening?.paid ?? 0), 0);
     const overdue = sales.filter(isOverdue).length;
     return [
       {
         label: 'Total Penjualan',
         // B5: penjualan neto — seluruh retur mengurangi, baik yang memotong tagihan
         // maupun yang menjadi kredit pelanggan, karena dua-duanya ke Retur Penjualan.
-        value: rupiahShort(sum('total') - sum('returnedTotal')),
-        hint: sum('returnedTotal')
-          ? `${issued.length} faktur terbit · setelah retur ${rupiahShort(sum('returnedTotal'))}`
-          : `${issued.length} faktur terbit`,
+        value: rupiahShort(sumSold('total') - sumSold('returnedTotal')),
+        hint: sumSold('returnedTotal')
+          ? `${sold.length} faktur terbit · setelah retur ${rupiahShort(sumSold('returnedTotal'))}`
+          : `${sold.length} faktur terbit`,
         icon: Invoice,
         color: 'primary',
       },
@@ -574,7 +603,7 @@ export default function Invoices({ params }) {
       {
         // Isinya total penerimaan kas, termasuk cicilan faktur yang belum lunas.
         label: 'Kas Diterima',
-        value: rupiahShort(sum('paid')),
+        value: rupiahShort(sum('paid') - paidBefore),
         hint: 'Termasuk cicilan faktur berjalan',
         icon: Check,
         color: 'green',
@@ -636,7 +665,9 @@ export default function Invoices({ params }) {
       {dialogSale && dialog.type === 'void' && (
         <ReasonModal
           title="Batalkan Faktur"
-          subtitle={`${dialogSale.number} dibatalkan dan jurnalnya dibalik. Fakturnya tetap tersimpan.`}
+          subtitle={dialogSale.opening
+            ? `${dialogSale.number} berhenti menagih. Saldo Awal tidak ikut berubah.`
+            : `${dialogSale.number} dibatalkan dan jurnalnya dibalik. Fakturnya tetap tersimpan.`}
           label="Alasan pembatalan"
           options={VOID_REASONS}
           confirmLabel="Batalkan faktur"
@@ -739,13 +770,13 @@ export default function Invoices({ params }) {
             >
               Tagihan Rutin
             </Button>
-            <Button
-              radius="md"
-              leftSection={<Plus size={16} />}
-              onClick={() => goForm({ name: 'sale-new' })}
-            >
-              Buat Faktur
-            </Button>
+            <AddMenu
+              addLabel="Buat Faktur"
+              importLabel="Impor Faktur Saldo Awal"
+              width={240}
+              onAdd={() => goForm({ name: 'sale-new' })}
+              onImport={() => setImportSpec(openingInvoiceImport({ sales, contacts, journals }))}
+            />
           </>
         }
       />
@@ -818,6 +849,14 @@ export default function Invoices({ params }) {
       </Card>
 
       {modals}
+      {importSpec && (
+        <ImportModal
+          spec={importSpec}
+          summary={(items) => <OpeningMatch rows={openingMatch({ sales, journals }, items)} />}
+          onClose={() => setImportSpec(null)}
+          onSave={saveImport}
+        />
+      )}
     </Stack>
   );
 }

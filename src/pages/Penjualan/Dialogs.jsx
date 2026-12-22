@@ -375,8 +375,9 @@ export function JournalModal({ sale, journals: given, word = 'Faktur', onClose }
       {journals.length === 0 && (
         <Alert variant="light" color="gray" radius="md" icon={<Warning size={16} />}>
           <Text fz="xs">
-            {word} ini masih draf, jadi belum membentuk jurnal. Jurnal terbentuk saat
-            dokumennya diterbitkan.
+            {sale.opening
+              ? 'Piutang faktur ini sudah tercatat di jurnal Saldo Awal. Jurnal baru terbentuk saat pembayarannya dicatat.'
+              : `${word} ini masih draf, jadi belum membentuk jurnal. Jurnal terbentuk saat dokumennya diterbitkan.`}
           </Text>
         </Alert>
       )}
