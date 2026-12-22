@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Alert,
   Box,
   Button,
   Card,
@@ -39,15 +38,14 @@ import {
   MagnifyingGlass,
   PencilSimple,
   Phone,
-  Plus,
   SquaresFour,
   Truck,
-  UploadSimple,
   User,
   UserCheck,
 } from '@/components/Icon.jsx';
 import { PageIntro } from '@/components/common.jsx';
 import { useData } from '@/lib/store.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
 import { computeTotals, formatDate, nowIso, statusOf } from '@/pages/Penjualan/utils.js';
 import ContactDetail from './ContactDetail.jsx';
 import ContactFormModal from './ContactFormModal.jsx';
@@ -55,7 +53,9 @@ import ContactHistory from './ContactHistory.jsx';
 import { ContactAvatar, TypeBadges } from './components.jsx';
 import { accountLabel } from './data.js';
 import styles from './ContactFilters.module.css';
-import { ArchiveModal, GroupModal, ImportModal } from './OtherModals.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { contactImport } from './contactImport.js';
+import { ArchiveModal, GroupModal } from './OtherModals.jsx';
 import { contactRows, downloadCsv, fullName, generateContactNumber } from './utils.js';
 
 const tabs = [
@@ -245,7 +245,7 @@ const salesRows = (sales) => [
 
 // params dari halaman lain: { contactId } membuka rincian kontak tersebut.
 export default function Kontak({ params, onNavigate }) {
-  const { contacts, setContacts, contactsById, sales } = useData();
+  const { contacts, setContacts, contactsById, groups, sales } = useData();
 
   // view: daftar | rincian | riwayat transaksi
   const [view, setView] = useState(() =>
@@ -255,7 +255,6 @@ export default function Kontak({ params, onNavigate }) {
   const [archiveId, setArchiveId] = useState(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [notice, setNotice] = useState(null);
 
   const [tab, setTab] = useState('all');
   const [query, setQuery] = useState('');
@@ -296,6 +295,23 @@ export default function Kontak({ params, onNavigate }) {
       });
     }
     setForm(null);
+  };
+
+  const saveImport = (records) => {
+    setContacts((list) => [...records, ...list]);
+    setImportOpen(false);
+    setTab('all');
+    setQuery('');
+    setPage(1);
+    notifications.show({
+      color: 'green',
+      icon: <CheckCircle size={18} />,
+      title: 'Impor selesai',
+      message: `${records.length.toLocaleString('id-ID')} kontak ditambahkan ke Direktori Kontak.`,
+      autoClose: 5000,
+      withBorder: true,
+      radius: 'md',
+    });
   };
 
   const confirmArchive = () => {
@@ -347,15 +363,13 @@ export default function Kontak({ params, onNavigate }) {
         onConfirm={confirmArchive}
       />
       <GroupModal opened={groupsOpen} onClose={() => setGroupsOpen(false)} />
-      <ImportModal
-        opened={importOpen}
-        onClose={() => setImportOpen(false)}
-        onImport={(file) =>
-          setNotice(
-            `File "${file.name}" diterima. Pemrosesan impor akan aktif setelah prototype terhubung ke server.`,
-          )
-        }
-      />
+      {importOpen && (
+        <ImportModal
+          spec={contactImport({ contacts, groups })}
+          onClose={() => setImportOpen(false)}
+          onSave={saveImport}
+        />
+      )}
     </>
   );
 
@@ -428,38 +442,17 @@ export default function Kontak({ params, onNavigate }) {
                 >
                   Ekspor Data
                 </Menu.Item>
-                <Menu.Item
-                  fz="xs"
-                  leftSection={<UploadSimple size={14} />}
-                  onClick={() => setImportOpen(true)}
-                >
-                  Impor Kontak
-                </Menu.Item>
               </Menu.Dropdown>
             </Menu>
-            <Button
-              radius="md"
-              leftSection={<Plus size={16} />}
-              onClick={() => setForm({ contact: null })}
-            >
-              Tambah Kontak
-            </Button>
+            <AddMenu
+              addLabel="Tambah Kontak"
+              importLabel="Impor Kontak"
+              onAdd={() => setForm({ contact: null })}
+              onImport={() => setImportOpen(true)}
+            />
           </>
         }
       />
-
-      {notice && (
-        <Alert
-          color="primary"
-          variant="light"
-          radius="md"
-          withCloseButton
-          onClose={() => setNotice(null)}
-          icon={<UploadSimple size={16} />}
-        >
-          <Text fz="xs">{notice}</Text>
-        </Alert>
-      )}
 
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <ContactFilters contacts={pool} selected={tab} onSelect={(value) => {

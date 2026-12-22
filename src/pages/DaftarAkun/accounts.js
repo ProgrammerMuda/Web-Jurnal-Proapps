@@ -2689,3 +2689,134 @@ export const accounts = [
     parent: '8-10000',
   },
 ];
+
+// --- Akun yang ditambahkan pengguna (form dan impor Excel) --------------------------------------
+// Disimpan di localStorage dan disisipkan ke `accounts`, jadi semua modul membaca satu daftar.
+const AKUN_KEY = 'proapps.akun.v1';
+// Akun yang sudah ada lalu ditautkan ke induk baru: { kode sub-akun: kode induk }.
+const INDUK_KEY = 'proapps.akun.induk.v1';
+
+/** Kode → sub-akun langsungnya. */
+export const childrenByCode = (list = accounts) => {
+  const map = new Map();
+  list.forEach((a) => {
+    if (!a.parent) return;
+    if (!map.has(a.parent)) map.set(a.parent, []);
+    map.get(a.parent).push(a);
+  });
+  return map;
+};
+
+// Urut nomor di antara saudaranya: sub-akun di bawah induknya, akun tanpa induk di kategorinya.
+function insert(list) {
+  const byCode = new Map([...accounts, ...list].map((a) => [a.code, a]));
+  const under = (x, code) => {
+    for (let p = x; p; p = byCode.get(p.parent)) if (p.code === code) return true;
+    return false;
+  };
+  for (const a of list) {
+    const next = accounts.findIndex((x) => x.parent === a.parent && x.category === a.category && x.code.localeCompare(a.code) > 0);
+    const last = accounts.findLastIndex((x) => (a.parent ? under(x, a.parent) : x.category === a.category));
+    accounts.splice(next >= 0 ? next : last + 1 || accounts.length, 0, a);
+  }
+}
+
+// Memindahkan akun yang sudah ada, beserta turunannya, ke bawah induk barunya.
+function relink(links) {
+  for (const [code, parent] of Object.entries(links)) {
+    const acc = accounts.find((a) => a.code === code);
+    if (!acc || !accounts.some((a) => a.code === parent)) continue;
+    const kids = childrenByCode();
+    const moved = [acc];
+    for (let i = 0; i < moved.length; i += 1) moved.push(...(kids.get(moved[i].code) ?? []));
+    const out = new Set(moved);
+    accounts.splice(0, accounts.length, ...accounts.filter((a) => !out.has(a)));
+    acc.parent = parent;
+    insert(moved);
+  }
+}
+
+function loadLinks() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(INDUK_KEY));
+    if (raw && typeof raw === 'object') return raw;
+  } catch {
+    /* abaikan: susunan bawaan */
+  }
+  return {};
+}
+
+function loadAdded() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AKUN_KEY));
+    if (Array.isArray(raw)) return raw;
+  } catch {
+    /* abaikan: hanya akun bawaan */
+  }
+  return [];
+}
+const have = new Set(accounts.map((a) => a.code));
+let added = loadAdded().filter((a) => !have.has(a.code));
+insert(added);
+let linked = loadLinks();
+relink(linked);
+
+/** Akun buatan pengguna, bukan bawaan bagan akun. */
+export const isAdded = (code) => added.some((a) => a.code === code);
+
+// Daftar pilihan akun di modul lain dihitung sekali saat modulnya dimuat. Yang dibuat lewat
+// fromAccounts() isinya diperbarui di tempat setiap ada akun baru, tanpa memuat ulang halaman
+// (memuat ulang menghapus kontak dan pesanan, yang hanya ada di memori).
+const derived = [];
+export function fromAccounts(build) {
+  const out = build();
+  derived.push([out, build]);
+  return out;
+}
+function refresh([out, build]) {
+  const next = build();
+  if (Array.isArray(out)) {
+    out.length = 0;
+    next.forEach((x) => out.push(x));
+  } else if (out instanceof Set) {
+    out.clear();
+    next.forEach((x) => out.add(x));
+  } else if (out instanceof Map) {
+    out.clear();
+    next.forEach((v, k) => out.set(k, v));
+  } else {
+    Object.keys(out).forEach((k) => delete out[k]);
+    Object.assign(out, next);
+  }
+}
+
+/**
+ * Kode akun yang hanya menjumlahkan: punya sub-akun, atau dibuat sebagai akun induk walau belum
+ * punya sub-akun. Tidak dipakai mencatat transaksi.
+ */
+export const parentCodes = fromAccounts(
+  () => new Set([...accounts.map((a) => a.parent), ...accounts.map((a) => a.header && a.code)].filter(Boolean)),
+);
+
+/**
+ * Menyimpan akun baru, induk lebih dulu dari sub-akunnya.
+ * @param {Record<string, string>} links akun lama yang ditautkan: { kode sub-akun: kode induk }
+ * @returns {boolean} false bila penyimpanan penuh
+ */
+export function addAccounts(list, links = {}) {
+  const before = localStorage.getItem(AKUN_KEY);
+  try {
+    localStorage.setItem(AKUN_KEY, JSON.stringify([...added, ...list]));
+    if (Object.keys(links).length) localStorage.setItem(INDUK_KEY, JSON.stringify({ ...linked, ...links }));
+  } catch {
+    if (before === null) localStorage.removeItem(AKUN_KEY);
+    else localStorage.setItem(AKUN_KEY, before);
+    return false;
+  }
+  added = [...added, ...list];
+  linked = { ...linked, ...links };
+  insert(list);
+  relink(links);
+  derived.forEach(refresh);
+  return true;
+}

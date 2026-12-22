@@ -1,6 +1,6 @@
 // Data contoh halaman Penjualan — meniru jurnal.proapps.id/sales (dilihat 4 Nov 2026).
 // Semua angka/tanggal disimpan mentah; total & status dihitung di utils.js.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { salesView as products } from '@/pages/Produk/catalog.js';
 
 // Tanggal "hari ini" prototype mengikuti tanggal di header aplikasi.
@@ -71,11 +71,10 @@ const toOption = (a) => ({ value: a.code, label: `${a.code} - ${a.name}` });
 // B5: akun induk hanya menjumlahkan anaknya, tidak pernah menampung transaksi sendiri.
 // Mis. "1-10000 Kas dan Setara Kas" adalah induk dari kas kecil dan rekening bank, jadi
 // yang boleh dipilih sebagai akun setor adalah anaknya, bukan induknya.
-const parentCodes = new Set(accounts.map((a) => a.parent).filter(Boolean));
 export const isPostable = (a) => !parentCodes.has(a.code);
 
-export const depositAccounts = accounts.filter((a) => a.bankCash && isPostable(a)).map(toOption);
-export const allAccounts = accounts.filter(isPostable).map(toOption);
+export const depositAccounts = fromAccounts(() => accounts.filter((a) => a.bankCash && isPostable(a)).map(toOption));
+export const allAccounts = fromAccounts(() => accounts.filter(isPostable).map(toOption));
 
 const item = (productId, qty = 1, price, tax = null) => {
   const p = products.find((x) => x.id === productId);

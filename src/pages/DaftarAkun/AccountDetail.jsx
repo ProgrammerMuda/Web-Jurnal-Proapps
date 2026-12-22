@@ -19,6 +19,7 @@ import { PRESETS, rangeText } from '@/pages/LaporanKeuangan/PeriodFilter.jsx';
 import { AccountLink, accountHref, Amount, MutationTable, Stat } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { addDays, formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import AccountActions from './AccountActions.jsx';
+import { accessText } from './accountRules.js';
 import { accounts } from './accounts.js';
 
 // Tab khusus akun Kas & Bank. Selain Jurnal Transaksi, isinya belum dibuat di prototype.
@@ -121,13 +122,15 @@ export default function AccountDetail({ code, initialRange }) {
                 </Badge>
                 {acc.tax && <Badge size="sm" radius="sm" variant="light" color="blue" tt="none">Pajak {acc.tax}</Badge>}
                 {acc.contra && <Badge size="sm" radius="sm" variant="light" color="orange" tt="none">Kontra</Badge>}
+                {acc.access && <Badge size="sm" radius="sm" variant="light" color="orange" tt="none">Akses: {accessText(acc.access)}</Badge>}
               </Group>
               <Text fz="xs" c="slate.6" mt={2}>
                 <Text span fz="xs" fw={600} c="slate.8">{acc.code}</Text>
                 {` · ${acc.category}`}
                 {parent ? ` · Sub-akun dari ${parent.code} ${parent.name}` : ''}
-                {book.family > 1 ? ` · Akun induk, menjumlah ${book.family - 1} sub-akun` : ''}
+                {book.family > 1 ? ` · Akun induk, menjumlah ${book.family - 1} sub-akun` : acc.header ? ' · Akun induk, belum punya sub-akun' : ''}
               </Text>
+              {acc.description && <Text fz="xs" c="slate.6" mt={2}>{acc.description}</Text>}
             </Box>
           </Group>
           {!data.postedLedger && <AccountActions acc={acc} hasTx={hasTx} hasChildren={subs.length > 0} />}

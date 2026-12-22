@@ -6,7 +6,7 @@
 // - kind 'saldo-awal': saldo awal akun saat mulai memakai aplikasi
 // Semuanya masuk buku besar (LaporanKeuangan/ledger.js) sehingga ikut di Neraca, Laba Rugi,
 // Arus Kas, Buku Besar, dan saldo Daftar Akun.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, isAdded, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 
 export const JOURNAL_KIND = {
   umum: { label: 'Transaksi jurnal', prefix: 'JU', module: 'Jurnal Umum' },
@@ -17,10 +17,10 @@ export const JOURNAL_KIND = {
 };
 
 // Rekening kas & bank yang bisa dipakai bertransaksi: akun induk "Kas dan Setara Kas" dan
-// akun penampung (ayat silang) tidak dipakai langsung.
-export const cashAccounts = accounts.filter(
-  (a) => a.category === 'Kas & Bank' && a.parent !== null && !/ayat silang/i.test(a.name),
-);
+// akun penampung (ayat silang) tidak dipakai langsung. Akun tanpa induk hanya ikut bila buatan pengguna.
+export const cashAccounts = fromAccounts(() => accounts.filter(
+  (a) => a.category === 'Kas & Bank' && (a.parent !== null || isAdded(a.code)) && !parentCodes.has(a.code) && !/ayat silang/i.test(a.name),
+));
 export const isPettyCash = (a) => /kas kecil/i.test(a.name);
 
 // Hanya jurnal transfer antar rekening yang menambah saldo rekening tujuan.

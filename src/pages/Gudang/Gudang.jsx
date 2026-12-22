@@ -23,7 +23,6 @@ import {
   ListChecks,
   Package,
   PencilSimple,
-  Plus,
   Prohibit,
   Trash,
   Warehouse,
@@ -61,6 +60,9 @@ import {
   deactivateBlockers,
   hasTransactions,
 } from './selectors.js';
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { warehouseImport } from './warehouseImport.js';
 import WarehouseForm from './WarehouseForm.jsx';
 import WarehouseDetail from './WarehouseDetail.jsx';
 import MutasiStok from './MutasiStok.jsx';
@@ -158,6 +160,7 @@ function WarehouseList({
   showValue,
   onOpen,
   onAdd,
+  onImport,
   onEdit,
   onMakeDefault,
   onDeactivate,
@@ -279,9 +282,7 @@ function WarehouseList({
             <Button variant="default" size="sm" radius="md" leftSection={<ArrowsClockwise size={16} />}>
               Segarkan
             </Button>
-            <Button radius="md" leftSection={<Plus size={16} />} onClick={onAdd}>
-              Tambah gudang
-            </Button>
+            <AddMenu addLabel="Tambah gudang" importLabel="Impor gudang" onAdd={onAdd} onImport={onImport} />
           </>
         }
       />
@@ -370,6 +371,7 @@ export default function Gudang() {
   };
 
   const [drawer, setDrawer] = useState(null); // { warehouse: null | gudang }
+  const [importSpec, setImportSpec] = useState(null);
   const [makeDefault, setMakeDefault] = useState(null);
   const [deactivate, setDeactivate] = useState(null); // { warehouse, blockers }
   const [remove, setRemove] = useState(null);
@@ -476,6 +478,29 @@ export default function Gudang() {
       toast(`${doc.name} ditambahkan`);
     }
     setDrawer(null);
+  };
+
+  const saveImport = (records) => {
+    const by = picName(pbRole) ?? 'Pengguna';
+    const at = nowIso();
+    const docs = records.map((w, i) => ({ ...w, id: `${uid('wh')}-${i}`, createdBy: by, createdAt: at, updatedAt: at }));
+    const main = docs.some((w) => w.isDefault);
+    setWarehouses((list) => [...(main ? list.map((w) => ({ ...w, isDefault: false })) : list), ...docs]);
+    setWarehouseLogs((list) => [
+      ...docs.map((w) => ({
+        id: `wlog-${w.id}`,
+        warehouseId: w.id,
+        userName: by,
+        at,
+        changes: [
+          { field: 'name', from: null, to: w.name },
+          { field: 'code', from: null, to: w.code },
+        ],
+      })),
+      ...list,
+    ]);
+    setImportSpec(null);
+    toast(`${number.format(docs.length)} gudang ditambahkan`);
   };
 
   const applyDefault = () => {
@@ -907,6 +932,7 @@ export default function Gudang() {
 
   const dialogs = (
     <>
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
       <WarehouseForm
         opened={!!drawer}
         warehouse={drawer?.warehouse ?? null}
@@ -1294,6 +1320,7 @@ export default function Gudang() {
         showValue={showValue}
         onOpen={(w) => go({ name: 'detail', id: w.id })}
         onAdd={() => setDrawer({ warehouse: null })}
+        onImport={() => setImportSpec(warehouseImport(warehouses))}
         onEdit={(w) => setDrawer({ warehouse: w })}
         onMakeDefault={setMakeDefault}
         onDeactivate={askDeactivate}

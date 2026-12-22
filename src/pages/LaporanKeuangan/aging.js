@@ -1,15 +1,15 @@
 import { BUCKETS } from '@/lib/aging.js';
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { salesAgingRows, glCheck, RECEIVABLE_ACCOUNTS } from '@/pages/Penjualan/receivables.js';
 import { payableRows } from '@/pages/Pembelian/payables.js';
 import { AKUN } from '@/pages/Pembelian/journal.js';
 import { isExpense } from '@/pages/Pembelian/utils.js';
 import { accountBalances, accountFamily } from './ledger.js';
 
-const payableAccounts = [...new Set([...accountFamily('2-10000'), AKUN.hutangUsaha])].filter(
+const payableAccounts = fromAccounts(() => [...new Set([...accountFamily('2-10000'), AKUN.hutangUsaha])].filter(
   (code) =>
-    code !== AKUN.belumDitagih && code !== '2-10160' && !accounts.some((a) => a.parent === code),
-);
+    code !== AKUN.belumDitagih && code !== '2-10160' && !parentCodes.has(code),
+));
 export const sumBalance = (rows) => rows.reduce((n, r) => n + r.balance, 0);
 export const matrix = (rows) => [
   ...BUCKETS.map((b) => sumBalance(rows.filter((r) => r.bucket === b.key))),

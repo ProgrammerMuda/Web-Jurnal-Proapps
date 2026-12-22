@@ -28,20 +28,10 @@ import {
   Tag,
   Warehouse,
 } from '@/components/Icon.jsx';
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { Callout } from '@/pages/Pembelian/components.jsx';
 import { opnameHoldingProduct } from '@/pages/Gudang/opname.js';
 import { buyTaxOptions, emptyProduct, generateSku, saleTaxOptions } from './catalog.js';
-
-// Hanya akun paling bawah (bukan induk) yang boleh dipetakan ke produk.
-const leafAccounts = accounts.filter((a) => !accounts.some((x) => x.parent === a.code));
-const optionsOf = (filter) =>
-  leafAccounts.filter(filter).map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` }));
-
-const revenueOptions = optionsOf((a) => a.normal === 'kredit');
-const receivableOptions = optionsOf((a) => a.normal === 'debit');
-const expenseOptions = optionsOf((a) => ['Beban', 'Harga Pokok Penjualan', 'Beban Lainnya'].includes(a.category) || a.normal === 'debit');
-const inventoryOptions = optionsOf((a) => a.category === 'Persediaan');
+import { expenseOptions, inventoryOptions, receivableOptions, revenueOptions } from './productAccounts.js';
 
 const kindOptions = [
   { value: 'barang', label: 'Barang' },

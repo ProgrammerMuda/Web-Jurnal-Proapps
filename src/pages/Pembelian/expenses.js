@@ -7,7 +7,7 @@
 //
 // Dokumen Biaya disimpan di koleksi `invoices` dengan `type: 'biaya'` supaya Hutang Usaha,
 // umur hutang, dan Payment Request membacanya tanpa jalur kedua.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { RULES, TODAY } from './data.js';
 import { addDays, invOverdue, isExpense } from './utils.js';
 
@@ -34,11 +34,11 @@ export const expenseLineName = (line) => line.name?.trim() || categoryOf(line.ca
 
 // Akun beban pada form pengajuan: akun daun kelompok 5 dan 6, tanpa akun penyusutan
 // (penyusutan dibuat modul Aset, bukan diajukan sebagai biaya) dan tanpa diskon/retur pembelian.
-const isLeaf = (code) => !accounts.some((a) => a.parent === code);
-export const EXPENSE_ACCOUNTS = accounts
-  .filter((a) => /^[56]-/.test(a.code) && isLeaf(a.code))
+const isLeaf = (code) => !parentCodes.has(code);
+export const EXPENSE_ACCOUNTS = fromAccounts(() => accounts
+  .filter((a) => ['Harga Pokok Penjualan', 'Beban'].includes(a.category) && isLeaf(a.code))
   .filter((a) => !/Peny\.|Amortisasi|Diskon Pembelian|Retur Pembelian/i.test(a.name))
-  .map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` }));
+  .map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` })));
 
 // PPh yang dipotong dari pembayaran ke penerima. Nilainya dikreditkan ke Hutang PPh, jadi yang
 // dibayar ke penerima berkurang sebesar itu.

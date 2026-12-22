@@ -48,6 +48,7 @@ import {
   provinces,
   salutations,
 } from './data.js';
+import { isEmail } from './utils.js';
 
 const typeOptions = contactTypes.map((t) => ({ value: t.value, label: t.long }));
 const provinceOptions = Object.keys(provinces);
@@ -89,8 +90,6 @@ function DigitsInput({ label, value, max, onValue, ...props }) {
     />
   );
 }
-
-const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 // Kartu PIC: header sendiri (ikon, judul, badge Opsional) dan isian nama.
 function PicSection({ form, set }) {

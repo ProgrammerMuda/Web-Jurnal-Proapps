@@ -10,13 +10,13 @@
 // BA adalah catatan data di aplikasi (jenis, tanggal, nilai, akun): itulah yang dipakai untuk
 // persetujuan dan jurnal. Dokumennya boleh dibuat dari aplikasi atau berupa BA klien yang
 // sudah ditandatangani lalu diunggah.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { CLOSED_BEFORE, TODAY } from '@/pages/Penjualan/data.js';
 
 export { TODAY, CLOSED_BEFORE };
 
-export const accountsByCode = Object.fromEntries(accounts.map((a) => [a.code, a]));
-const isLeaf = (code) => !accounts.some((a) => a.parent === code);
+export const accountsByCode = fromAccounts(() => Object.fromEntries(accounts.map((a) => [a.code, a])));
+const isLeaf = (code) => !parentCodes.has(code);
 export const accountName = (code) => accountsByCode[code]?.name ?? code ?? '—';
 export const accountLabel = (code) => (code ? `${code} · ${accountName(code)}` : '—');
 const option = (a) => ({ value: a.code, label: `${a.code} · ${a.name}` });
@@ -25,11 +25,11 @@ const leafOf = (cat) => accounts.filter((a) => a.category === cat && isLeaf(a.co
 // --- Pilihan akun ---------------------------------------------------------------------------------
 // Tiap kolom hanya menawarkan akun yang masuk akal untuk perannya. Aturan yang sama juga dicek
 // saat menyimpan (validateAccounts), supaya data impor atau sinkron tidak bisa melewatinya.
-export const ASSET_ACCOUNTS = leafOf('Aktiva Tetap').map(option);
-export const ACCUM_ACCOUNTS = leafOf('Depresiasi & Amortisasi').map(option);
-export const DEP_EXPENSE_ACCOUNTS = accounts.filter((a) => a.code.startsWith('6-500') && isLeaf(a.code)).map(option);
-const CASH = leafOf('Kas & Bank').filter((a) => a.code !== '1-10099');
-const PAYABLE = leafOf('Akun Hutang').filter((a) => a.code !== '2-10150');
+export const ASSET_ACCOUNTS = fromAccounts(() => leafOf('Aktiva Tetap').map(option));
+export const ACCUM_ACCOUNTS = fromAccounts(() => leafOf('Depresiasi & Amortisasi').map(option));
+export const DEP_EXPENSE_ACCOUNTS = fromAccounts(() => accounts.filter((a) => a.code.startsWith('6-500') && isLeaf(a.code)).map(option));
+const CASH = fromAccounts(() => leafOf('Kas & Bank').filter((a) => a.code !== '1-10099'));
+const PAYABLE = fromAccounts(() => leafOf('Akun Hutang').filter((a) => a.code !== '2-10150'));
 export const OPENING_EQUITY = '3-10000';
 // Akun lawan perolehan: dibayar tunai/bank atau masih terhutang. Ekuitas Saldo Awal hanya
 // untuk aset yang dicatat sebagai saldo awal.
@@ -37,23 +37,23 @@ export const offsetAccounts = (source) => (source === 'saldo_awal'
   ? [option(accountsByCode[OPENING_EQUITY])]
   : [{ group: 'Kas & Bank', items: CASH.map(option) }, { group: 'Hutang', items: PAYABLE.map(option) }]);
 // Uang yang diterima dari pelepasan: kas, bank, atau piutang.
-export const RECEIPT_ACCOUNTS = [
+export const RECEIPT_ACCOUNTS = fromAccounts(() => [
   { group: 'Kas & Bank', items: CASH.map(option) },
   { group: 'Piutang', items: leafOf('Akun Piutang').filter((a) => !/Cadangan/.test(a.name)).map(option) },
-];
+]);
 export const GAIN_LOSS_ACCOUNT = '8-10005';
 export const DONATION_ACCOUNT = '6-20000';
 // Akun laba/rugi pelepasan bisa diganti per berita acara (mis. rugi kehilangan dicatat ke akun
 // sendiri), tapi hanya ke pendapatan/beban lain-lain. Akun pajak tidak ditawarkan.
-export const RESULT_ACCOUNTS = [
+export const RESULT_ACCOUNTS = fromAccounts(() => [
   { group: 'Beban Lainnya', items: leafOf('Beban Lainnya').filter((a) => a.code.startsWith('8-1')).map(option) },
   { group: 'Pendapatan Lainnya', items: leafOf('Pendapatan Lainnya').map(option) },
-];
+]);
 // Nilai buku aset yang dihibahkan jadi beban: beban operasional atau beban lain-lain.
-export const DONATION_ACCOUNTS = [
+export const DONATION_ACCOUNTS = fromAccounts(() => [
   { group: 'Beban', items: leafOf('Beban').filter((a) => !a.code.startsWith('6-500')).map(option) },
   { group: 'Beban Lainnya', items: leafOf('Beban Lainnya').filter((a) => a.code.startsWith('8-1')).map(option) },
-];
+]);
 // Akun hasil pelepasan untuk satu BA: pilihan di BA bila ada, kalau tidak akun bawaan.
 export const resultAccountOf = (ba) => ba?.resultAccount || (ba?.type === 'hibah' ? DONATION_ACCOUNT : GAIN_LOSS_ACCOUNT);
 

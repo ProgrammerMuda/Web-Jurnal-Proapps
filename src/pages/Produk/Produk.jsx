@@ -21,6 +21,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { CopyIcon, FormModal, PageIntro } from '@/components/common.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
 import {
   ArrowsClockwise,
   CheckCircle,
@@ -28,7 +29,6 @@ import {
   Eye,
   MagnifyingGlass,
   PencilSimple,
-  Plus,
   Ruler,
   SelectionAll,
   Tag,
@@ -37,7 +37,7 @@ import {
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { rupiah } from '@/pages/Penjualan/utils.js';
-import { ProductAvatar, ProductStats, StockCell } from './components.jsx';
+import { AddMenu, ProductAvatar, ProductStats, StockCell } from './components.jsx';
 import { categoryName, generateSku, unitName } from './catalog.js';
 import { productUsage, usageCount } from './usage.js';
 import { getBalance } from '@/pages/Gudang/stock.js';
@@ -45,6 +45,7 @@ import { TODAY } from '@/pages/Gudang/data.js';
 import ProductForm from './ProductForm.jsx';
 import ProductDetail from './ProductDetail.jsx';
 import MasterList from './MasterList.jsx';
+import { categoryImport, productImport, unitImport } from './productImport.js';
 import { formatHash, parseHash } from './routes.js';
 
 const pageSizes = ['10', '25', '50'];
@@ -159,7 +160,17 @@ function ProductRow({ product, categories, units, totalQty, onView, onEdit, onDe
   );
 }
 
-function ProductList({ products, categories, units, qtyOf, onView, onEdit, onDelete, onAdd }) {
+function ProductList({
+  products,
+  categories,
+  units,
+  qtyOf,
+  onView,
+  onEdit,
+  onDelete,
+  onAdd,
+  onImport,
+}) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(null);
   const [mode, setMode] = useState(null); // dijual | dibeli | dilacak
@@ -170,7 +181,10 @@ function ProductList({ products, categories, units, qtyOf, onView, onEdit, onDel
     const q = query.trim().toLowerCase();
     return products.filter(
       (p) =>
-        (!q || [p.name, p.sku, p.description, p.externalCode].some((v) => v?.toLowerCase().includes(q))) &&
+        (!q ||
+          [p.name, p.sku, p.description, p.externalCode].some((v) =>
+            v?.toLowerCase().includes(q),
+          )) &&
         (!category || p.categoryId === category) &&
         (!mode ||
           (mode === 'dijual' && p.sellable) ||
@@ -200,9 +214,7 @@ function ProductList({ products, categories, units, qtyOf, onView, onEdit, onDel
             <ActionIcon variant="default" size="lg" radius="md" aria-label="Segarkan katalog">
               <ArrowsClockwise size={16} />
             </ActionIcon>
-            <Button radius="md" leftSection={<Plus size={16} />} onClick={onAdd}>
-              Tambah Produk
-            </Button>
+            <AddMenu addLabel="Tambah Produk" importLabel="Impor Produk" onAdd={onAdd} onImport={onImport} />
           </>
         }
       />
@@ -345,7 +357,13 @@ function ProductList({ products, categories, units, qtyOf, onView, onEdit, onDel
                   value={pageSize}
                   onChange={reset(setPageSize)}
                 />
-                <Pagination size="sm" radius="md" total={totalPages} value={current} onChange={setPage} />
+                <Pagination
+                  size="sm"
+                  radius="md"
+                  total={totalPages}
+                  value={current}
+                  onChange={setPage}
+                />
               </Group>
             </Group>
           </Box>
@@ -389,6 +407,7 @@ export default function Produk({ onNavigate }) {
 
   const [form, setForm] = useState(null); // { product: null | produk }
   const [confirm, setConfirm] = useState(null); // produk yang akan dihapus
+  const [importing, setImporting] = useState(null); // 'items' | 'categories' | 'units'
 
   const data = { sales, quotes, orders, pb, contactsById };
   // Qty stok datang dari saldo gudang (sumber yang sama dengan Mutasi Stok),
@@ -461,13 +480,42 @@ export default function Produk({ onNavigate }) {
     // id satuan = namanya, karena dokumen Pembelian menyimpan satuan sebagai teks.
     const id = name;
     setProductUnits((list) =>
-      list.some((u) => u.id === id) ? list : [...list, { id, name, description, createdAt: nowIso() }],
+      list.some((u) => u.id === id)
+        ? list
+        : [...list, { id, name, description, createdAt: nowIso() }],
     );
     return id;
   };
 
+  // Impor Excel: satu alur untuk produk, kategori, dan satuan; bedanya hanya aturan kolomnya.
+  const importSpec =
+    importing === 'items'
+      ? productImport({ products, categories: productCategories, units: productUnits })
+      : importing === 'categories'
+        ? categoryImport(productCategories)
+        : importing === 'units'
+          ? unitImport(productUnits)
+          : null;
+  const saveImport = (records) => {
+    if (importing === 'items') setProducts((list) => [...records, ...list]);
+    else
+      (importing === 'categories' ? setProductCategories : setProductUnits)((list) => [
+        ...list,
+        ...records,
+      ]);
+    toast(
+      'Impor selesai',
+      `${records.length.toLocaleString('id-ID')} ${importSpec.noun} ditambahkan ke Persediaan.`,
+    );
+    setImporting(null);
+  };
+  const importModal = importSpec && (
+    <ImportModal spec={importSpec} onClose={() => setImporting(null)} onSave={saveImport} />
+  );
+
   const formModal = (
     <>
+      {importModal}
       <ProductForm
         opened={!!form}
         product={form?.product ?? null}
@@ -498,8 +546,8 @@ export default function Produk({ onNavigate }) {
         }
       >
         <Text fz="sm" c="slate.7">
-          Hapus <b>{confirm?.name}</b> dari katalog? Produk ini akan hilang dari pilihan di
-          modul Penjualan dan Pembelian.
+          Hapus <b>{confirm?.name}</b> dari katalog? Produk ini akan hilang dari pilihan di modul
+          Penjualan dan Pembelian.
         </Text>
       </FormModal>
     </>
@@ -507,40 +555,48 @@ export default function Produk({ onNavigate }) {
 
   if (route.tab === 'categories')
     return (
-      <MasterList
-        icon={Tag}
-        title="Kategori Produk"
-        description="Kelompokkan produk dan jasa agar mudah dicari dan dilaporkan."
-        hint="Kelompokkan produk Anda untuk kemudahan pelaporan dan pencarian."
-        searchPlaceholder="Cari kategori..."
-        addLabel="Tambah Kategori"
-        entryLabel="Nama kategori"
-        entryPlaceholder="Contoh: Utility, Home Service"
-        nounSingular="Kategori"
-        entries={productCategories}
-        setEntries={setProductCategories}
-        usedBy={(c) => products.filter((p) => p.categoryId === c.id).length}
-      />
+      <>
+        <MasterList
+          icon={Tag}
+          title="Kategori Produk"
+          description="Kelompokkan produk dan jasa agar mudah dicari dan dilaporkan."
+          hint="Kelompokkan produk Anda untuk kemudahan pelaporan dan pencarian."
+          searchPlaceholder="Cari kategori..."
+          addLabel="Tambah Kategori"
+          entryLabel="Nama kategori"
+          entryPlaceholder="Contoh: Utility, Home Service"
+          nounSingular="Kategori"
+          entries={productCategories}
+          setEntries={setProductCategories}
+          usedBy={(c) => products.filter((p) => p.categoryId === c.id).length}
+          onImport={() => setImporting('categories')}
+        />
+        {importModal}
+      </>
     );
 
   if (route.tab === 'units')
     return (
-      <MasterList
-        icon={Ruler}
-        title="Satuan"
-        description="Satuan ukuran yang dipakai produk dan jasa, misalnya pcs, jam, atau kWh."
-        hint="Satuan ukuran untuk produk dan jasa (misal: pcs, jam, kWh, m3)."
-        searchPlaceholder="Cari satuan unit..."
-        addLabel="Tambah Satuan Unit"
-        entryLabel="Nama satuan unit"
-        entryPlaceholder="Contoh: kWh, m3, Unit, Bulan"
-        nounSingular="Satuan"
-        entries={productUnits}
-        setEntries={setProductUnits}
-        usedBy={(u) =>
-          products.filter((p) => p.saleUnitId === u.id || p.buyUnitId === u.id).length
-        }
-      />
+      <>
+        <MasterList
+          icon={Ruler}
+          title="Satuan"
+          description="Satuan ukuran yang dipakai produk dan jasa, misalnya pcs, jam, atau kWh."
+          hint="Satuan ukuran untuk produk dan jasa (misal: pcs, jam, kWh, m3)."
+          searchPlaceholder="Cari satuan unit..."
+          addLabel="Tambah Satuan Unit"
+          entryLabel="Nama satuan unit"
+          entryPlaceholder="Contoh: kWh, m3, Unit, Bulan"
+          nounSingular="Satuan"
+          entries={productUnits}
+          setEntries={setProductUnits}
+          usedBy={(u) =>
+            products.filter((p) => p.saleUnitId === u.id || p.buyUnitId === u.id).length
+          }
+          onImport={() => setImporting('units')}
+        />
+        {importModal}
+      </>
     );
 
   const selected = products.find((p) => p.id === route.view.id);
@@ -578,6 +634,7 @@ export default function Produk({ onNavigate }) {
         onEdit={(p) => setForm({ product: p })}
         onDelete={deleteProduct}
         onAdd={() => setForm({ product: null })}
+        onImport={() => setImporting('items')}
       />
       {formModal}
     </>

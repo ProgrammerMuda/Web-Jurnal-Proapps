@@ -60,7 +60,7 @@ export const contactRows = (contacts) => [
   ...contacts.map((c) => columns.map(([, get]) => get(c))),
 ];
 
-export const templateRows = () => [columns.slice(1, -1).map(([h]) => h)];
+export const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 export const canBeInvoiced = (c) =>
   !c.archived && c.types.some((t) => t === 'customer' || t === 'unit');

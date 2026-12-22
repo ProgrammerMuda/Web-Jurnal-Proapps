@@ -19,19 +19,25 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { useEffect, useMemo, useState } from 'react';
 import { JournalFormModal } from '@/pages/KasBank/JournalForms.jsx';
 import { AccountLink } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { useData } from '@/lib/store.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { accountImport } from './accountImport.js';
 import { TabBar } from '@/pages/Pembelian/components.jsx';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import AccountDetail from './AccountDetail.jsx';
+import AccountForm from './AccountForm.jsx';
 import JournalDetail from './JournalDetail.jsx';
 import {
   ArrowsClockwise,
   Bank,
   CaretDown,
+  CheckCircle,
   ClipboardText,
   DotsThreeVertical,
   Gear,
@@ -43,8 +49,10 @@ import {
   MagnifyingGlass,
   Plus,
   SquaresFour,
+  Warning,
 } from '@/components/Icon.jsx';
-import { accountCategories, accounts } from './accounts.js';
+import { accessText } from './accountRules.js';
+import { accountCategories, accounts, addAccounts, childrenByCode, fromAccounts } from './accounts.js';
 
 // Format saldo seperti aslinya: Rp 1.234,00 dan negatif dalam kurung.
 const money = new Intl.NumberFormat('id-ID', {
@@ -58,13 +66,10 @@ const formatBalance = (n) => {
   return v < 0 ? `(Rp ${money.format(-v)})` : `Rp ${money.format(v)}`;
 };
 
-const childrenOf = accounts.reduce((map, a) => {
-  if (a.parent) (map[a.parent] ||= []).push(a);
-  return map;
-}, {});
-const roots = accounts.filter((a) => !a.parent);
+const childrenOf = fromAccounts(() => childrenByCode());
+const roots = fromAccounts(() => accounts.filter((a) => !a.parent));
 
-const stats = [
+const stats = fromAccounts(() => [
   {
     label: 'Total Akun COA',
     value: accounts.length,
@@ -89,7 +94,7 @@ const stats = [
     hint: 'Proteksi periode tutup buku',
     icon: Lock,
   },
-];
+]);
 
 const tabs = [
   { value: 'all', label: 'Semua Akun', icon: ListBullets, match: () => true },
@@ -97,8 +102,31 @@ const tabs = [
   { value: 'locked', label: 'Akun Terkunci', icon: LockSimple, match: (a) => a.locked },
 ];
 
-function PageIntro() {
+function PageIntro({ onAdded }) {
+  const data = useData();
   const [journalOpen, setJournalOpen] = useState(false);
+  const [importSpec, setImportSpec] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const store = (records, title, message, links) => {
+    const ok = addAccounts(records, links);
+    notifications.show({
+      color: ok ? 'green' : 'red',
+      icon: ok ? <CheckCircle size={18} /> : <Warning size={18} />,
+      title: ok ? title : 'Akun tidak tersimpan',
+      message: ok ? message : 'Penyimpanan browser penuh. Tidak ada akun yang ditambahkan.',
+      radius: 'md',
+      withBorder: true,
+    });
+    if (ok) onAdded();
+  };
+  const saveImport = (records) => {
+    setImportSpec(null);
+    store(records, 'Impor selesai', `${records.length.toLocaleString('id-ID')} akun ditambahkan ke Daftar Akun.`);
+  };
+  const saveNew = (record, links) => {
+    setAdding(false);
+    store([record], 'Akun ditambahkan', `${record.code} ${record.name} kini ada di Daftar Akun.`, links);
+  };
   return (
     <>
     <Card withBorder radius="lg" padding="lg" bg="white">
@@ -133,7 +161,7 @@ function PageIntro() {
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Label>Transaksi & Impor</Menu.Label>
+              <Menu.Label>Transaksi</Menu.Label>
               <Menu.Item leftSection={<Plus size={14} />} onClick={() => setJournalOpen(true)}>Tambah Transaksi Jurnal</Menu.Item>
               <Menu.Divider />
               <Menu.Label>Konfigurasi Buku Besar</Menu.Label>
@@ -144,12 +172,18 @@ function PageIntro() {
               <Menu.Item leftSection={<Key size={14} />}>Kunci Periode & Tutup Buku</Menu.Item>
             </Menu.Dropdown>
           </Menu>
-          <Button radius="md" leftSection={<Plus size={16} />}>
-            Tambah Akun
-          </Button>
+          {data.postedLedger ? (
+            <Button radius="md" leftSection={<Plus size={16} />}>
+              Tambah Akun
+            </Button>
+          ) : (
+            <AddMenu addLabel="Tambah Akun" importLabel="Impor Akun" onAdd={() => setAdding(true)} onImport={() => setImportSpec(accountImport(data))} />
+          )}
         </Group>
       </Group>
     </Card>
+    {adding && <AccountForm onClose={() => setAdding(false)} onSave={saveNew} />}
+    {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
     {journalOpen && <JournalFormModal opened onClose={() => setJournalOpen(false)} />}
     </>
   );
@@ -203,7 +237,7 @@ function AccountRow({
         />
       </Table.Td>
       <Table.Td>
-        <Group justify="space-between" wrap="nowrap" pl={isSub ? 'sm' : 0} gap="xs">
+        <Group justify="space-between" wrap="nowrap" pl={depth * 12} gap="xs">
           <Text fz="sm" fw={isSub ? 500 : 700} c="slate.9" ff="monospace">
             {account.code}
           </Text>
@@ -255,7 +289,7 @@ function AccountRow({
         )}
       </Table.Td>
       <Table.Td>
-        <Box pl={isSub ? 'sm' : 0} tt="capitalize">
+        <Box pl={depth * 12} tt="capitalize">
           <AccountLink code={account.code}>{account.name}</AccountLink>
         </Box>
       </Table.Td>
@@ -278,6 +312,11 @@ function AccountRow({
         {account.allUsers && (
           <Badge size="sm" radius="sm" color="blue" tt="none" fw={500}>
             All Users
+          </Badge>
+        )}
+        {account.access && (
+          <Badge size="sm" radius="sm" variant="light" color="orange" tt="none" fw={500} title={accessText(account.access)}>
+            {account.access.users ? 'Pengguna tertentu' : 'Role tertentu'}
           </Badge>
         )}
       </Table.Td>
@@ -331,10 +370,12 @@ export default function DaftarAkun() {
 
 function DaftarAkunList() {
   const data = useData();
+  // `accounts` bertambah di tempat, jadi perubahannya ditandai dengan angka ini.
+  const [version, setVersion] = useState(0);
   // Saldo akhir dihitung dari jurnal per hari ini, sama dengan Neraca Saldo dan detail akun.
   const balances = useMemo(
     () => accountBalances(buildLedger(data), TODAY),
-    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
+    [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger, version], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [tab, setTab] = useState('all');
   const [query, setQuery] = useState('');
@@ -366,17 +407,16 @@ function DaftarAkunList() {
       (!category || a.category === category) &&
       (!q || a.code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q));
 
-    return roots.flatMap((a) => {
-      const kids = (childrenOf[a.code] || []).filter(match);
-      if (!match(a)) return kids.map((c) => ({ account: c, depth: 0 }));
+    const walk = (a, depth) => {
+      const kids = childrenOf.get(a.code) ?? [];
+      if (!match(a)) return kids.flatMap((c) => walk(c, depth));
+      const below = kids.flatMap((c) => walk(c, depth + 1));
       // Saat mencari, default terbuka; klik chevron tetap bisa menutupnya.
-      const open = kids.length > 0 && !!q !== expanded.has(a.code);
-      return [
-        { account: a, depth: 0, expandable: kids.length > 0, open },
-        ...(open ? kids.map((c) => ({ account: c, depth: 1 })) : []),
-      ];
-    });
-  }, [tabMatch, category, q, expanded]);
+      const open = below.length > 0 && !!q !== expanded.has(a.code);
+      return [{ account: a, depth, expandable: below.length > 0, open }, ...(open ? below : [])];
+    };
+    return roots.flatMap((a) => walk(a, 0));
+  }, [tabMatch, category, q, expanded, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Belum ada akun diarsipkan di data; toggle hanya menampilkan status kosong.
   const visibleRows = showArchived ? [] : rows;
@@ -393,7 +433,7 @@ function DaftarAkunList() {
 
   return (
     <Stack gap="lg" p="lg" maw={1440} mx="auto">
-      <PageIntro />
+      <PageIntro onAdded={() => setVersion((n) => n + 1)} />
 
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
         {stats.map((s) => (

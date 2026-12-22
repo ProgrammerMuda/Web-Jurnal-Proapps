@@ -1,7 +1,7 @@
 // Piutang usaha: satu sumber angka untuk halaman Piutang, Ringkasan Penjualan, dan Ringkasan
 // beranda. Piutang tidak disimpan — ia diturunkan dari faktur (sisa tagihan) supaya tidak ada
 // dua sumber kebenaran. Umur dihitung dari tanggal jatuh tempo ke TODAY.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { accountBalances, accountFamily, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { TODAY } from './data.js';
 import { PIUTANG_UMUM } from './journal.js';
@@ -113,8 +113,8 @@ export function upcomingOrders(orders, customerId) {
 
 // Akun piutang di buku besar: keluarga 1-10100 ditambah akun cadangan PIUTANG_UMUM. Hanya akun
 // daun yang dijumlahkan, karena saldo akun induk sudah berisi saldo turunannya.
-const isLeaf = (code) => !accounts.some((a) => a.parent === code);
-export const RECEIVABLE_ACCOUNTS = [...new Set([...accountFamily('1-10100'), PIUTANG_UMUM])].filter(isLeaf);
+const isLeaf = (code) => !parentCodes.has(code);
+export const RECEIVABLE_ACCOUNTS = fromAccounts(() => [...new Set([...accountFamily('1-10100'), PIUTANG_UMUM])].filter(isLeaf));
 
 // Sisa satu faktur per tanggal asOf, memakai aturan yang sama dengan buku besar: hanya faktur,
 // pembayaran, retur, dan pembatalan bertanggal <= asOf yang dihitung.

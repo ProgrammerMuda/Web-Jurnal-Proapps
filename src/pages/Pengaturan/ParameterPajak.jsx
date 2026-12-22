@@ -17,7 +17,7 @@ import { MagnifyingGlass, PencilSimple, Percent, Plus, Trash } from '@/component
 import NumberField from '@/components/NumberField.jsx';
 import { FormModal, PageIntro } from '@/components/common.jsx';
 import { useData } from '@/lib/store.jsx';
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { DataTable, RowMenu, Section } from '@/pages/Pembelian/components.jsx';
 import { rupiah } from '@/pages/Penjualan/utils.js';
 
@@ -33,11 +33,10 @@ const blank = {
   purchaseAccount: null,
   active: true,
 };
-const parentCodes = new Set(accounts.map((a) => a.parent));
-const accountOptions = accounts
+const accountOptions = fromAccounts(() => accounts
   .filter((a) => !parentCodes.has(a.code))
-  .map((a) => ({ value: a.code, label: a.code + ' · ' + a.name }));
-const accountNames = new Map(accounts.map((a) => [a.code, a.name]));
+  .map((a) => ({ value: a.code, label: a.code + ' · ' + a.name })));
+const accountNames = fromAccounts(() => new Map(accounts.map((a) => [a.code, a.name])));
 const rateLabel = (rate) => rate.toLocaleString('id-ID', { maximumFractionDigits: 4 }) + '%';
 const taxRateLabel = (tax) => rateLabel(tax.rate) + (tax.dpp ? ' · ' + dppLabel(tax) : '');
 

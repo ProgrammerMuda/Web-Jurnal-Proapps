@@ -25,6 +25,7 @@ import {
   Trash,
   Warning,
 } from '@/components/Icon.jsx';
+import { AddMenu } from './components.jsx';
 import { formatDate } from '@/pages/Pembelian/utils.js';
 
 const slug = (name, taken) => {
@@ -117,6 +118,7 @@ export default function MasterList({
   entries,
   setEntries,
   usedBy,
+  onImport,
 }) {
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(null); // { entry: null | entri }
@@ -130,15 +132,13 @@ export default function MasterList({
 
   const save = (data) => {
     if (modal.entry) {
-      setEntries((list) =>
-        list.map((e) => (e.id === modal.entry.id ? { ...e, ...data } : e)),
-      );
+      setEntries((list) => list.map((e) => (e.id === modal.entry.id ? { ...e, ...data } : e)));
     } else {
-      const id = slug(data.name, entries.map((e) => e.id));
-      setEntries((list) => [
-        ...list,
-        { id, ...data, createdAt: new Date().toISOString() },
-      ]);
+      const id = slug(
+        data.name,
+        entries.map((e) => e.id),
+      );
+      setEntries((list) => [...list, { id, ...data, createdAt: new Date().toISOString() }]);
     }
     notifications.show({
       color: 'green',
@@ -194,13 +194,12 @@ export default function MasterList({
               {hint}
             </Text>
           </Group>
-          <Button
-            radius="md"
-            leftSection={<Plus size={16} />}
-            onClick={() => setModal({ entry: null })}
-          >
-            {addLabel}
-          </Button>
+          <AddMenu
+            addLabel={addLabel}
+            importLabel={`Impor ${nounSingular}`}
+            onAdd={() => setModal({ entry: null })}
+            onImport={onImport}
+          />
         </Group>
 
         <Box p="lg">

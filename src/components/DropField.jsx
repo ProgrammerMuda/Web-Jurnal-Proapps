@@ -17,7 +17,9 @@ const accepted = (file, accept) => accept.split(',').some((part) => {
 
 // size mengikuti ukuran kolom isian di sekitarnya, supaya labelnya sama dengan label
 // TextInput / Select di baris yang sama.
-export function DropField({ label, value = [], onChange, error, withAsterisk, multiple = false, accept = '.pdf,.doc,.docx,.xls,.xlsx,image/*', hint = 'PDF, Word, Excel, atau gambar', size = 'sm', maxMb = MAX_UPLOAD_MB }) {
+// onFiles: untuk berkas yang langsung dibaca (mis. impor Excel), bukan lampiran — isinya diberikan
+// ke pemanggil dan tidak ikut disimpan di IndexedDB.
+export function DropField({ label, value = [], onChange, error, withAsterisk, multiple = false, accept = '.pdf,.doc,.docx,.xls,.xlsx,image/*', hint = 'PDF, Word, Excel, atau gambar', size = 'sm', maxMb = MAX_UPLOAD_MB, readyText = 'Siap dilampirkan', onFiles }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   const [rejected, setRejected] = useState([]);
@@ -31,7 +33,8 @@ export function DropField({ label, value = [], onChange, error, withAsterisk, mu
       ...wrongType.map((f) => ({ name: f.name, detail: 'Format tidak didukung' })),
     ]);
     const ok = files.filter((f) => f.size <= limit && accepted(f, accept));
-    registerFiles(ok);
+    if (!onFiles) registerFiles(ok);
+    else if (ok.length) onFiles(ok);
     const names = ok.map((f) => f.name);
     if (!names.length) return;
     if (!multiple) return onChange([names[0]]);
@@ -63,9 +66,13 @@ export function DropField({ label, value = [], onChange, error, withAsterisk, mu
               <Box style={{ minWidth: 0 }}>
                 <Text fz="sm" fw={700} c="slate.9" truncate>{name}</Text>
                 <Group gap={4} wrap="nowrap">
-                  <CheckCircle size={13} color="var(--mantine-color-green-7)" />
+                  {onFiles && error ? (
+                    <Warning size={13} color="var(--mantine-color-red-7)" />
+                  ) : (
+                    <CheckCircle size={13} color="var(--mantine-color-green-7)" />
+                  )}
                   <Text fz={11} fw={600} c="slate.6">
-                    {(name.includes('.') ? name.split('.').pop().toUpperCase() + ' · ' : '') + 'Siap dilampirkan'}
+                    {(name.includes('.') ? name.split('.').pop().toUpperCase() + ' · ' : '') + readyText}
                   </Text>
                 </Group>
               </Box>

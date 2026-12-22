@@ -1,3 +1,4 @@
+import { fromAccounts } from '@/pages/DaftarAkun/accounts.js';
 import { accountsByCode, balanceSheet } from './ledger.js';
 import { equityBlock, netAssetBlock } from './equity.js';
 
@@ -6,15 +7,15 @@ export const fundLabels = {
   restricted: 'Aset neto dengan pembatasan',
 };
 
-export const bankOptions = Object.values(accountsByCode).filter(
+export const bankOptions = fromAccounts(() => Object.values(accountsByCode).filter(
   (a) => a.isBank,
-);
-export const depositOptions = Object.values(accountsByCode).filter(
+));
+export const depositOptions = fromAccounts(() => Object.values(accountsByCode).filter(
   (a) =>
     a.category.startsWith('Kewajiban') &&
     /^(deposit |uang jaminan)/i.test(a.name) &&
     a.code !== '2-30005',
-);
+));
 export const defaultMapping = { banks: { '1-10003': 'operating' }, longTerm: ['2-30001'] };
 
 // Hanya mengatur penyajian. Satu akun masuk tepat satu kelompok per tanggal.

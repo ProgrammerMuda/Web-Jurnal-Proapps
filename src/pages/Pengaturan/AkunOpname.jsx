@@ -8,7 +8,7 @@ import { Box, Select, Stack, Table, Text } from '@mantine/core';
 import { PageIntro } from '@/components/common.jsx';
 import { ListChecks } from '@/components/Icon.jsx';
 import { Callout, DataTable, Section } from '@/pages/Pembelian/components.jsx';
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { OPNAME_REASON, defaultOpnameAccounts } from '@/pages/Gudang/opname.js';
 import { useData } from '@/lib/store.jsx';
 import { OPNAME_ACCOUNT_CATEGORIES } from './settings.js';
@@ -17,8 +17,7 @@ const ARAH = { loss: 'Selisih kurang', gain: 'Selisih lebih', both: 'Kurang / le
 
 // Akun induk hanya pengelompokan di laporan; yang boleh dijurnal adalah akun
 // paling bawah. Induk dikenali dari kode yang dipakai sebagai parent akun lain.
-const PARENT_CODES = new Set(accounts.map((a) => a.parent).filter(Boolean));
-const isPostable = (a) => !PARENT_CODES.has(a.code);
+const isPostable = (a) => !parentCodes.has(a.code);
 
 export default function AkunOpname() {
   const { companySettings, setCompanySettings } = useData();

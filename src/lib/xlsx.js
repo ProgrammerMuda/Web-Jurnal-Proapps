@@ -17,7 +17,8 @@
 // borderColor (warna garis atas/bawah), leftColor / rightColor (warna garis kiri / kanan; bawaannya borderColor).
 // Sel bisa berisi teks berlapis gaya: { rich: [{ t, bold, italic, size, color }] } menggantikan `v`
 // (mis. nama barang tebal dengan spesifikasi kecil di barisnya sendiri).
-// Lembar: landscape (kertas mendatar) dan fit (cetak muat satu halaman lebar).
+// Lembar: landscape (kertas mendatar), fit (cetak muat satu halaman lebar), tabColor (warna tab),
+// autoFilter (tombol saring, mis. 'A5:G5').
 
 const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
 
@@ -85,7 +86,7 @@ ${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.map((f, i) => `
 // Teks berlapis gaya: tiap potongan membawa hurufnya sendiri di dalam satu sel.
 const richRuns = (runs) => runs.map((r) => `<r><rPr>${r.bold ? '<b/>' : ''}${r.italic ? '<i/>' : ''}<sz val="${r.size ?? 10}"/>${r.color ? `<color rgb="FF${r.color}"/>` : ''}<rFont val="Calibri"/><family val="2"/></rPr><t xml:space="preserve">${xmlEsc(r.t)}</t></r>`).join('');
 
-function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freezeCols = 0, gridLines = false, landscape = false, fit = false }, styles) {
+function sheetXml({ columns = [], rows = [], merges = [], validations = [], freezeRows = 0, freezeCols = 0, gridLines = false, landscape = false, fit = false, tabColor, autoFilter }, styles) {
   const cols = columns.length
     ? `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 12}" customWidth="1"/>`).join('')}</cols>`
     : '';
@@ -111,12 +112,16 @@ function sheetXml({ columns = [], rows = [], merges = [], freezeRows = 0, freeze
     : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-${fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}
+${fit || tabColor ? `<sheetPr>${tabColor ? `<tabColor rgb="FF${tabColor}"/>` : ''}${fit ? '<pageSetUpPr fitToPage="1"/>' : ''}</sheetPr>` : ''}
 <sheetViews><sheetView workbookViewId="0"${gridLines ? '' : ' showGridLines="0"'}>${pane}</sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="18"/>
 ${cols}
 <sheetData>${body}</sheetData>
+${autoFilter ? `<autoFilter ref="${autoFilter}"/>` : ''}
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
+${validations.length ? `<dataValidations count="${validations.length}">${validations.map(({ range, source, error, required }) =>
+  `<dataValidation type="list" allowBlank="${required ? 0 : 1}" showErrorMessage="1" errorStyle="stop" errorTitle="Pilihan tidak valid" error="${xmlEsc(error)}" sqref="${xmlEsc(range)}"><formula1>${xmlEsc(source)}</formula1></dataValidation>`
+).join('')}</dataValidations>` : ''}
 ${fit ? '<printOptions horizontalCentered="1"/>' : ''}
 <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
@@ -190,7 +195,7 @@ function zip(files) {
   });
 }
 
-export function buildXlsx({ sheet = 'Sheet1', title, extraSheets = [], ...rest }) {
+export function buildXlsx({ sheet = 'Sheet1', title, extraSheets = [], definedNames = {}, ...rest }) {
   const styles = styleBook();
   const sheets = [{sheet,...rest},...extraSheets].map((spec,i)=>({
     name: xmlEsc(spec.sheet.replace(/[\\/?*[\]:]/g,' ').slice(0,31)),
@@ -220,6 +225,9 @@ ${sheets.map(({id})=>`<Override PartName="/xl/worksheets/sheet${id}.xml" Content
     { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheets>${sheets.map(({id,name})=>`<sheet name="${name}" sheetId="${id}" r:id="rId${id}"/>`).join('')}</sheets>
+${Object.keys(definedNames).length ? `<definedNames>${Object.entries(definedNames).map(([name, ref]) =>
+  `<definedName name="${xmlEsc(name)}">${xmlEsc(ref)}</definedName>`
+).join('')}</definedNames>` : ''}
 </workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">

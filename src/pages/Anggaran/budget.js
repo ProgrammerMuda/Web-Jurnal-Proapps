@@ -13,7 +13,7 @@
 //
 // Realisasi diambil dari buku besar bersama (ledger.js), jadi angkanya selalu sama dengan Laba
 // Rugi dan Buku Besar. Anggaran tidak membuat jurnal.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { accountsByCode, PL_CATS, PL_SECTIONS, INCOME_TAX_CODES } from '@/pages/LaporanKeuangan/ledger.js';
 import { DEFAULT_THRESHOLD, diffLines, sum, zeros } from './seed.js';
 
@@ -25,8 +25,7 @@ export const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'A
 
 // --- Akun yang boleh dianggarkan ----------------------------------------------------------------
 // Hanya akun laba rugi yang bisa dijurnal (akun daun, bukan induk), sama seperti di produksi.
-const hasChildren = new Set(accounts.filter((a) => a.parent).map((a) => a.parent));
-export const budgetableAccounts = accounts.filter((a) => PL_CATS.includes(a.category) && !hasChildren.has(a.code));
+export const budgetableAccounts = fromAccounts(() => accounts.filter((a) => PL_CATS.includes(a.category) && !parentCodes.has(a.code)));
 
 // Akun yang biasanya tidak direncanakan: akun koreksi/retur, hasil selisih atau kejadian tak
 // terduga, pajak tangguhan (hitungan akhir tahun), dan akun yang sifatnya lebih ke neraca. Tetap

@@ -4,10 +4,11 @@ import { useData } from '@/lib/store.jsx';
 import { toast } from '@/pages/Pembelian/usePb.js';
 import { useState } from 'react';
 import { Button, Divider, Group, Card, SimpleGrid, Select, Stack, Text } from '@mantine/core';
+import { fromAccounts } from '@/pages/DaftarAkun/accounts.js';
 import { accountsByCode } from '../LaporanKeuangan/ledger.js';
 import { cashOptions } from '../LaporanKeuangan/cashFlow.js';
 
-const accounts = Object.values(accountsByCode).filter((a) => a.category !== 'Kas & Bank');
+const accounts = fromAccounts(() => Object.values(accountsByCode).filter((a) => a.category !== 'Kas & Bank'));
 const options = { in: cashOptions(true), out: cashOptions(false) };
 const caption = (code) => code + ' · ' + accountsByCode[code]?.name;
 

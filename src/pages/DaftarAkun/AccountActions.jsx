@@ -2,8 +2,8 @@
 // menu ubah, arsipkan, dan hapus akun. Akun terkunci adalah akun standar sistem, jadi tidak
 // bisa diubah dari sini.
 //
-// Daftar Akun di prototype masih data tetap (accounts.js) tanpa penyimpanan, sehingga aksi ini
-// baru sampai konfirmasi dan pemberitahuan; datanya belum benar-benar berubah.
+// Yang tersimpan di prototype baru penambahan akun lewat form dan impor (addAccounts di accounts.js).
+// Aksi ini baru sampai konfirmasi dan pemberitahuan; datanya belum benar-benar berubah.
 import { Button, Group, Menu, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -20,7 +20,7 @@ const toast = (title, message, color = 'green') => notifications.show({
   radius: 'md',
   withBorder: true,
 });
-const PROTOTYPE_NOTE = 'Prototype: Daftar Akun belum tersimpan, jadi datanya belum berubah.';
+const PROTOTYPE_NOTE = 'Prototype: perubahan akun belum tersimpan, jadi datanya belum berubah.';
 
 export default function AccountActions({ acc, hasTx, hasChildren }) {
   const [dialog, setDialog] = useState(null);
@@ -63,7 +63,7 @@ export default function AccountActions({ acc, hasTx, hasChildren }) {
         </Button>
       </Group>
 
-      {dialog === 'journal' && <JournalFormModal opened onClose={close} defaultAccount={hasChildren ? null : acc.code} />}
+      {dialog === 'journal' && <JournalFormModal opened onClose={close} defaultAccount={hasChildren || acc.header ? null : acc.code} />}
       {dialog === 'edit' && <EditModal acc={acc} onClose={close} />}
       {dialog === 'archive' && (
         <ConfirmModal

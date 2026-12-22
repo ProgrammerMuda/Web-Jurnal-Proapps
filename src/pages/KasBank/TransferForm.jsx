@@ -9,9 +9,10 @@ import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js'
 import { BackLink, PageIntro, Section } from '@/pages/Pembelian/components.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, nowIso, rupiah } from '@/pages/Penjualan/utils.js';
+import { fromAccounts } from '@/pages/DaftarAkun/accounts.js';
 import { cashAccounts, nextJournalNumber } from './journals.js';
 
-const accountOptions = cashAccounts.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }));
+const accountOptions = fromAccounts(() => cashAccounts.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` })));
 const accountName = (code) => cashAccounts.find((account) => account.code === code)?.name;
 const newId = () => `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 

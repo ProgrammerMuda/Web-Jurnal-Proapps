@@ -116,6 +116,18 @@ function loadBudgets() {
   return budgetsSeed;
 }
 
+const KONTAK_KEY = 'proapps.kontak.v1';
+
+function loadKontak() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KONTAK_KEY));
+    if (Array.isArray(raw?.contacts) && Array.isArray(raw.groups)) return raw;
+  } catch {
+    /* abaikan: pakai data contoh */
+  }
+  return { contacts: seedContacts, groups: seedGroups };
+}
+
 function loadGudang() {
   try {
     const raw = JSON.parse(localStorage.getItem(GUDANG_KEY));
@@ -257,8 +269,16 @@ function loadPb() {
 }
 
 export function DataProvider({ children }) {
-  const [contacts, setContacts] = useState(seedContacts);
-  const [groups, setGroups] = useState(seedGroups);
+  const [savedKontak] = useState(loadKontak);
+  const [contacts, setContacts] = useState(savedKontak.contacts);
+  const [groups, setGroups] = useState(savedKontak.groups);
+  useEffect(() => {
+    try {
+      localStorage.setItem(KONTAK_KEY, JSON.stringify({ contacts, groups }));
+    } catch {
+      /* penyimpanan penuh / diblokir: abaikan */
+    }
+  }, [contacts, groups]);
   const [savedSales] = useState(loadCreditSales);
   const [sales, setSales] = useState(savedSales?.sales ?? seedSales);
   const [orders, setOrders] = useState(seedOrders);

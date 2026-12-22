@@ -2,18 +2,41 @@
 import {
   Badge,
   Box,
+  Button,
   Card,
   Grid,
   Group,
+  Menu,
   Stack,
   Text,
   ThemeIcon,
 } from '@mantine/core';
-import { Invoice, Package, ShoppingCart, Warehouse } from '@/components/Icon.jsx';
+import { CaretDown, Invoice, Package, Plus, ShoppingCart, UploadSimple, Warehouse } from '@/components/Icon.jsx';
 import { CompositionCard, QueueCard } from '@/components/overview.jsx';
 import { baseUnitOf, unitName } from './catalog.js';
 
 const number = new Intl.NumberFormat('id-ID');
+
+// Tombol tambah dengan dua cara: isi satu lewat form, atau banyak sekaligus lewat Excel.
+export function AddMenu({ addLabel, importLabel, onAdd, onImport }) {
+  return (
+    <Menu position="bottom-end" withinPortal shadow="md" width={210}>
+      <Menu.Target>
+        <Button radius="md" leftSection={<Plus size={16} />} rightSection={<CaretDown size={14} />}>
+          {addLabel}
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item leftSection={<Plus size={16} />} onClick={onAdd}>
+          {addLabel}
+        </Menu.Item>
+        <Menu.Item leftSection={<UploadSimple size={16} />} onClick={onImport}>
+          {importLabel}
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
 
 export function ProductStats({ products, categories, units, onFilter }) {
   const total = products.length;

@@ -5,7 +5,7 @@ import { computeCashFlow, cashAmount } from './cashFlow.js';
 // Jurnalnya tetap dibentuk oleh modul masing-masing — fungsi yang sama dengan yang tampil di
 // kartu "Jurnal" tiap dokumen — supaya angka di laporan tidak pernah berbeda dengan angka di
 // dokumennya. Modul ini hanya menyeragamkan bentuknya dan menjaga satu jurnal tidak terhitung dua kali.
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts } from '@/pages/DaftarAkun/accounts.js';
 import { moveJournal } from '@/pages/Gudang/journal.js';
 import { formatHash as gudangHash } from '@/pages/Gudang/routes.js';
 import { listMoves, MOVE_TYPE } from '@/pages/Gudang/stock.js';
@@ -20,7 +20,7 @@ import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
 import { JOURNAL_KIND } from '@/pages/KasBank/journals.js';
 
-export const accountsByCode = Object.fromEntries(accounts.map((a) => [a.code, a]));
+export const accountsByCode = fromAccounts(() => Object.fromEntries(accounts.map((a) => [a.code, a])));
 
 // Satu bentuk baris: { code, debit, credit, memo }. Modul memberi nama field yang berbeda-beda.
 const norm = (l) => ({

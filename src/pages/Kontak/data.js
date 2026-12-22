@@ -1,5 +1,5 @@
 // Data & opsi halaman Kontak — meniru jurnal.proapps.id/contact (dilihat 4 Nov 2026).
-import { accounts } from '@/pages/DaftarAkun/accounts.js';
+import { accounts, fromAccounts } from '@/pages/DaftarAkun/accounts.js';
 
 // Urutan & warna mengikuti bar "Komposisi tipe kontak" di aslinya.
 export const contactTypes = [
@@ -103,8 +103,8 @@ export const banks = [
 ];
 
 const option = (a) => ({ value: a.code, label: `${a.code} - ${a.name}` });
-export const arAccounts = accounts.filter((a) => a.category === 'Akun Piutang').map(option);
-export const apAccounts = accounts.filter((a) => a.category === 'Akun Hutang').map(option);
+export const arAccounts = fromAccounts(() => accounts.filter((a) => a.category === 'Akun Piutang').map(option));
+export const apAccounts = fromAccounts(() => accounts.filter((a) => a.category === 'Akun Hutang').map(option));
 export const accountLabel = (code) => {
   const a = accounts.find((x) => x.code === code);
   return a ? `${a.code} · ${a.name}` : null;

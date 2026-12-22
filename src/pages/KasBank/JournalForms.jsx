@@ -12,15 +12,15 @@ import { useData } from '@/lib/store.jsx';
 import { accountsByCode, accountBalances, buildLedger, closingAccounts, LABA_DITAHAN } from '@/pages/LaporanKeuangan/ledger.js';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { nowIso, rupiah } from '@/pages/Penjualan/utils.js';
+import { fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { accountSelectData, cashAccounts, JOURNAL_KIND, nextJournalNumber } from './journals.js';
 
 const newId = () => `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 // Akun induk yang punya sub-akun hanya menjumlahkan; jurnal dicatat ke sub-akunnya.
-const parents = new Set(Object.values(accountsByCode).map((a) => a.parent).filter(Boolean));
-const postable = (a) => !parents.has(a.code);
-const accountData = accountSelectData(postable);
-const cashData = cashAccounts.map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` }));
-const nonCashData = accountSelectData((a) => postable(a) && a.category !== 'Kas & Bank');
+const postable = (a) => !parentCodes.has(a.code);
+const accountData = fromAccounts(() => accountSelectData(postable));
+const cashData = fromAccounts(() => cashAccounts.map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` })));
+const nonCashData = fromAccounts(() => accountSelectData((a) => postable(a) && a.category !== 'Kas & Bank'));
 
 function saved(j) {
   notifications.show({
