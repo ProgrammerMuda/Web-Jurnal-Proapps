@@ -3,13 +3,13 @@
 // Data aset dan BA disimpan di store (localStorage). Jurnalnya tidak disimpan: dihitung dari
 // data lewat calc.js, sama seperti modul lain, dan ikut masuk Buku Besar dan Neraca.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Grid, Select, Stack, Table, Text } from '@mantine/core';
+import { Card, Grid, Select, Stack, Table, Text } from '@mantine/core';
 import StatCards from '@/components/StatCards.jsx';
-import { Archive, Briefcase, Calculator, CheckCircle, ClipboardText, Clock, Coins, Eye, Package, Plus, SignOut } from '@/components/Icon.jsx';
+import { Archive, Briefcase, Calculator, CheckCircle, ClipboardText, Clock, Coins, Eye, Package, SignOut } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill, TabBar } from '@/pages/Pembelian/components.jsx';
 import { formatDate, rupiahShort } from '@/pages/Pembelian/utils.js';
-import { TODAY } from '@/pages/Pembelian/data.js';
+import { personLabel, TODAY } from '@/pages/Pembelian/data.js';
 import { accountBalances, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import {
   ASSET_STATUS,
@@ -27,6 +27,12 @@ import {
 import { assetState } from './calc.js';
 import { asetTabs, formatHash, parseHash } from './routes.js';
 import { num, rp } from './ui.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { toast } from '@/pages/Pembelian/usePb.js';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { isPublished, openingOf } from '@/pages/SaldoAwal/opening.js';
+import { assetImport } from './assetImport.js';
+import ImportEffect from './ImportEffect.jsx';
 import AsetEdit from './AsetEdit.jsx';
 import AsetForm from './AsetForm.jsx';
 import AsetDetail from './AsetDetail.jsx';
@@ -71,8 +77,9 @@ export default function Aset({ onNavigate }) {
 
 // --- Daftar ---------------------------------------------------------------------------------------
 function AsetList({ ctx, tab }) {
-  const { aset, role, go } = ctx;
+  const { aset, role, go, contacts, purchaseVendors, setAset } = ctx;
   const { assets, bas } = aset;
+  const [importSpec, setImportSpec] = useState(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(null);
   const [baType, setBaType] = useState(null);
@@ -80,6 +87,15 @@ function AsetList({ ctx, tab }) {
   const [pageSize, setPageSize] = useState('10');
 
   const data = useData();
+  const opening = openingOf(data.journals);
+  const openingLines = isPublished(opening) ? opening.lines : [];
+  const saveImport = (records) => {
+    setAset((s) => ({ ...s, assets: [...s.assets, ...records] }));
+    setImportSpec(null);
+    toast(`${records.length.toLocaleString('id-ID')} aset ditambahkan.`);
+    // Buka tab yang berisi hasilnya: kalau tidak ada yang langsung aktif, asetnya di tab menunggu.
+    if (!records.some((a) => a.activatedAt)) go({ name: 'tab', tab: 'menunggu' });
+  };
   const items = useMemo(() => assets.map((a) => ({ a, st: assetState(a, bas) })), [assets, bas]);
   const count = (s) => items.filter((x) => x.st.status === s).length;
   const booked = items.filter((x) => x.st.status === 'aktif' || x.st.status === 'lunas');
@@ -267,9 +283,17 @@ function AsetList({ ctx, tab }) {
         title="Aset Tetap"
         description="Daftar aset gedung, penyusutannya tiap bulan, dan berita acara saat aset dijual, rusak, hilang, atau pindah."
         actions={can(CAN_REGISTER, role) && (
-          <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'new' })}>Catat aset</Button>
+          <AddMenu addLabel="Catat aset" importLabel="Impor aset" onAdd={() => go({ name: 'new' })} onImport={() => setImportSpec(assetImport({ assets, contacts, purchaseVendors, by: personLabel(role) }))} />
         )}
       />
+      {importSpec && (
+        <ImportModal
+          spec={importSpec}
+          summary={(rows) => <ImportEffect items={rows} spec={importSpec} assets={assets} openingLines={openingLines} />}
+          onClose={() => setImportSpec(null)}
+          onSave={saveImport}
+        />
+      )}
       <StatCards items={stats} />
       {/* Perlu tindakan di kiri, ringkasan nilai di kanan (kategori di atas, buku besar di bawah). */}
       {(withTasks || booked.length > 0) && (

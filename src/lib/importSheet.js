@@ -8,7 +8,7 @@
 //   multi: sel boleh berisi beberapa pilihan dipisah koma; nilainya jadi array. Tanpa dropdown,
 //        karena dropdown Excel hanya menerima satu pilihan; daftarnya tetap ada di lembar ref.
 //   numFmt: format angka Excel bila bukan nominal rupiah, mis. '0' untuk jumlah barang.
-//   date: sel berisi tanggal; nilainya jadi YYYY-MM-DD.
+//   date: sel berisi tanggal; nilainya jadi YYYY-MM-DD. from: tahun paling awal, bawaan 2000.
 //   hint: keterangan dalam kurung di judul kolom; tidak ikut dicocokkan saat dibaca.
 //   options: daftar teks yang boleh dipilih; menjadi dropdown di Excel dan diperiksa saat dibaca.
 //   ref: { sheet, label, extra? } lembar tempat daftar pilihan ditulis; extra = { label, values }
@@ -203,7 +203,7 @@ const amountOf = (v) => {
 };
 
 // Tanggal Excel (jumlah hari sejak 30 Des 1899), DD/MM/YYYY, atau YYYY-MM-DD. Null bila bukan tanggal.
-const dateOf = (v) => {
+const dateOf = (v, from = '2000') => {
   let iso;
   if (typeof v === 'number') {
     if (v < 1 || v > 100000) return null;
@@ -213,7 +213,7 @@ const dateOf = (v) => {
     iso = dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : String(v).match(/^(\d{4}-\d{2}-\d{2})(T[\d:.]+Z?)?$/)?.[1];
   }
   const d = new Date(`${iso}T00:00:00Z`);
-  return iso >= '2000' && iso < '2100' && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
+  return iso >= from && iso < '2100' && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
 };
 
 /**
@@ -235,7 +235,7 @@ export function checkCells(cells, fields) {
       else if (n < 0) errors.push(`${f.label} tidak boleh negatif`);
       else values[f.key] = n;
     } else if (f.date) {
-      values[f.key] = dateOf(v) ?? '';
+      values[f.key] = dateOf(v, f.from) ?? '';
       if (!values[f.key]) errors.push(`${f.label} "${v}" tidak dikenali. Tulis DD/MM/YYYY, misalnya ${f.example}`);
     } else if (f.multi) {
       const find = (t) => f.options.find((o) => keyOf(o) === keyOf(t));
