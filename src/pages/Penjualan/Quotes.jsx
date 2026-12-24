@@ -41,6 +41,7 @@ import { DeleteModal, ReasonModal, SendModal } from './Dialogs.jsx';
 import { DOC } from './docTypes.js';
 import QuoteDetail from './QuoteDetail.jsx';
 import { formatHash } from './routes.js';
+import { openLastTab, periodEmpty, SalesPeriodSelect, useSalesPeriod } from './SalesPeriod.jsx';
 import {
   canAnswerQuote,
   canConvertQuote,
@@ -284,12 +285,17 @@ export default function Quotes({ params }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
+  const period = useSalesPeriod('quotes', { withAll: true, onPick: () => setPage(1) });
+  const { has: inPeriod, range, label } = period;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => quotes.filter(inPeriod), [quotes, range?.[0], range?.[1]]);
+  const di = range ? ` · ${label}` : '';
 
   const update = (id, fn) =>
     setQuotes((list) => list.map((q) => (q.id === id ? { ...fn(q), updatedAt: nowIso() } : q)));
   const closeDialog = () => setDialog(null);
   const openDetail = (id) => goForm({ name: 'quote', id });
-  const closeDetail = () => goForm({ name: 'tab', tab: 'quotes' });
+  const closeDetail = () => openLastTab('quotes');
 
   const sendQuote = (quote, { to, note }, resend) => {
     update(quote.id, (q) => ({
@@ -378,12 +384,12 @@ export default function Quotes({ params }) {
 
   const stats = useMemo(() => {
     const total = (q) => computeTotals(q).total;
-    const waiting = quotes.filter((q) => quoteStatus(q) === 'sent' && !isExpired(q));
-    const accepted = quotes.filter((q) =>
+    const waiting = shown.filter((q) => quoteStatus(q) === 'sent' && !isExpired(q));
+    const accepted = shown.filter((q) =>
       ['accepted', 'converted', 'invoiced'].includes(quoteStatus(q)),
     );
     // P3: kedaluwarsa dihitung sebagai gagal — pelanggan tidak pernah menjawab.
-    const lost = quotes.filter((q) => quoteStatus(q) === 'rejected' || isExpired(q));
+    const lost = shown.filter((q) => quoteStatus(q) === 'rejected' || isExpired(q));
     const decided = accepted.length + lost.length;
     const rate = decided ? Math.round((accepted.length / decided) * 100) : 0;
     const sum = (list) => list.reduce((n, q) => n + total(q), 0);
@@ -391,14 +397,14 @@ export default function Quotes({ params }) {
       {
         label: 'Menunggu jawaban',
         value: rupiahShort(sum(waiting)),
-        hint: `${waiting.length} menunggu jawaban`,
+        hint: `${waiting.length} menunggu jawaban${di}`,
         icon: PaperPlaneTilt,
         color: 'blue',
       },
       {
         label: 'Diterima pelanggan',
         value: rupiahShort(sum(accepted)),
-        hint: `${accepted.length} penawaran disetujui`,
+        hint: `${accepted.length} penawaran disetujui${di}`,
         icon: CheckCircle,
         color: 'green',
       },
@@ -406,28 +412,29 @@ export default function Quotes({ params }) {
         // Angka yang paling dicari dari modul penawaran: berapa yang jadi.
         label: 'Tingkat konversi',
         value: `${rate}%`,
-        hint: `${accepted.length} diterima dari ${decided} yang selesai`,
+        hint: `${accepted.length} diterima dari ${decided} yang selesai${di}`,
         icon: TrendUp,
         color: 'primary',
       },
     ];
-  }, [quotes]);
+  }, [shown, di]);
 
   const tabCounts = useMemo(
-    () => Object.fromEntries(tabs.map((t) => [t.value, quotes.filter(t.match).length])),
-    [quotes],
+    () => Object.fromEntries(tabs.map((t) => [t.value, shown.filter(t.match).length])),
+    [shown],
   );
 
   const filtered = useMemo(() => {
     const match = tabs.find((t) => t.value === tab).match;
     const q = query.trim().toLowerCase();
-    return quotes.filter((quote) => {
+    // Pencarian mencakup semua tanggal, supaya dokumen lama tidak terlihat hilang.
+    return (q ? quotes : shown).filter((quote) => {
       if (!match(quote)) return false;
       if (!q) return true;
       const c = toCustomer(contactsById[quote.customerId]);
       return [quote.number, quote.ref, c?.name, c?.email].some((v) => v?.toLowerCase().includes(q));
     });
-  }, [quotes, contactsById, tab, query]);
+  }, [quotes, shown, contactsById, tab, query]);
 
   const detail = quotes.find((q) => q.id === detailId);
   const dialogQuote = dialog && quotes.find((q) => q.id === dialog.id);
@@ -538,6 +545,9 @@ export default function Quotes({ params }) {
           }}
         />
         <ListShell
+          flexSearch
+          filters={<SalesPeriodSelect period={period} />}
+          note={range && query.trim() ? 'Hasil pencarian dari semua tanggal.' : null}
           query={query}
           onQuery={(v) => {
             setQuery(v);
@@ -558,6 +568,7 @@ export default function Quotes({ params }) {
             <QuoteRow key={q.id} quote={q} onOpen={() => openDetail(q.id)} actions={actions} />
           ))}
           noun="penawaran"
+          empty={periodEmpty(period, 'penawaran', !query.trim())}
           minWidth={980}
           page={page}
           setPage={setPage}

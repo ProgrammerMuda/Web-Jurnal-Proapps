@@ -1,11 +1,17 @@
 import { Button, Menu } from '@mantine/core';
 import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls } from '@/components/Icon.jsx';
-import { exportSalesDocument } from './salesExport.js';
+import { saveBlob } from '@/lib/pdf.js';
+import { returnPdfBlob } from './salesItemPdf.js';
+import { exportSalesDocument, salesDocument } from './salesExport.js';
 import { exportSalesList } from './salesListExport.js';
 
 export function SalesExportItems({ onPdf, ...props }) {
   const download = (format) => props.documents ? exportSalesList(props, format) : exportSalesDocument(props, format);
-  const pdf = props.documents ? () => download('pdf') : onPdf;
+  function downloadReturn() {
+    const model = salesDocument(props);
+    saveBlob(returnPdfBlob(model), model.number.replaceAll('/', '-') + '.pdf');
+  }
+  const pdf = props.documents ? () => download('pdf') : props.kind === 'return' ? downloadReturn : onPdf;
   return (
     <>
       {pdf && <Menu.Item leftSection={<FilePdf size={18} />} onClick={pdf}>Dokumen PDF (.pdf)</Menu.Item>}
@@ -16,6 +22,7 @@ export function SalesExportItems({ onPdf, ...props }) {
 }
 
 export default function SalesExport(props) {
+  const unit = props.kind === 'receivableCustomer' ? 'pelanggan' : props.kind === 'receivableInvoice' ? 'faktur' : 'dokumen';
   return (
     <Menu position="bottom-end" width={240} shadow="md" radius="md">
       <Menu.Target>
@@ -25,7 +32,7 @@ export default function SalesExport(props) {
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>{props.documents ? `${props.documents.length} dokumen sesuai filter` : 'Pilih format ekspor'}</Menu.Label>
+        <Menu.Label>{props.documents ? `${props.documents.length} ${unit} sesuai filter` : 'Pilih format ekspor'}</Menu.Label>
         <SalesExportItems {...props} />
       </Menu.Dropdown>
     </Menu>

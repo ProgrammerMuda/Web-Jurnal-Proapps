@@ -38,6 +38,7 @@ import { DeleteModal, SendModal } from './Dialogs.jsx';
 import OrderDetail from './OrderDetail.jsx';
 import { DOC } from './docTypes.js';
 import { formatHash } from './routes.js';
+import { openLastTab, periodEmpty, SalesPeriodSelect, useSalesPeriod } from './SalesPeriod.jsx';
 import { paymentTerms } from './data.js';
 import {
   canCancelOrder,
@@ -234,12 +235,17 @@ export default function Orders({ params }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
+  const period = useSalesPeriod('orders', { withAll: true, onPick: () => setPage(1) });
+  const { has: inPeriod, range, label } = period;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => orders.filter(inPeriod), [orders, range?.[0], range?.[1]]);
+  const di = range ? ` · ${label}` : '';
 
   const update = (id, fn) =>
     setOrders((list) => list.map((o) => (o.id === id ? { ...fn(o), updatedAt: nowIso() } : o)));
   const closeDialog = () => setDialog(null);
   const openDetail = (id) => goForm({ name: 'order', id });
-  const closeDetail = () => goForm({ name: 'tab', tab: 'orders' });
+  const closeDetail = () => openLastTab('orders');
 
   // --- aksi pesanan --------------------------------------------------------------
   const sendOrder = (order, { to, note }, resend) => {
@@ -299,9 +305,9 @@ export default function Orders({ params }) {
 
   const stats = useMemo(() => {
     const total = (o) => computeTotals(o).total;
-    const waiting = orders.filter((o) => orderStatus(o) === 'sent');
-    const ready = orders.filter((o) => ['confirmed', 'partial'].includes(orderStatus(o)));
-    const done = orders.filter((o) => ['partial', 'invoiced'].includes(orderStatus(o)));
+    const waiting = shown.filter((o) => orderStatus(o) === 'sent');
+    const ready = shown.filter((o) => ['confirmed', 'partial'].includes(orderStatus(o)));
+    const done = shown.filter((o) => ['partial', 'invoiced'].includes(orderStatus(o)));
     const sum = (list) => list.reduce((n, o) => n + total(o), 0);
     // B9: pesanan yang difakturkan sebagian ikut dihitung di dua kartu, masing-masing
     // sebesar porsinya — bukan seluruh nilai pesanan di salah satunya.
@@ -311,42 +317,43 @@ export default function Orders({ params }) {
       {
         label: 'Menunggu konfirmasi',
         value: rupiahShort(sum(waiting)),
-        hint: `${waiting.length} menunggu konfirmasi`,
+        hint: `${waiting.length} menunggu konfirmasi${di}`,
         icon: PaperPlaneTilt,
         color: 'blue',
       },
       {
         label: 'Siap difakturkan',
         value: rupiahShort(sumSisa(ready)),
-        hint: `${ready.length} pesanan siap ditagih`,
+        hint: `${ready.length} pesanan siap ditagih${di}`,
         icon: CheckCircle,
         color: 'green',
       },
       {
         label: 'Sudah difakturkan',
         value: rupiahShort(sumDifaktur(done)),
-        hint: `${orders.filter((o) => orderStatus(o) === 'invoiced').length} pesanan selesai`,
+        hint: `${shown.filter((o) => orderStatus(o) === 'invoiced').length} pesanan selesai${di}`,
         icon: Invoice,
         color: 'primary',
       },
     ];
-  }, [orders]);
+  }, [shown, di]);
 
   const tabCounts = useMemo(
-    () => Object.fromEntries(tabs.map((t) => [t.value, orders.filter(t.match).length])),
-    [orders],
+    () => Object.fromEntries(tabs.map((t) => [t.value, shown.filter(t.match).length])),
+    [shown],
   );
 
   const filtered = useMemo(() => {
     const match = tabs.find((t) => t.value === tab).match;
     const q = query.trim().toLowerCase();
-    return orders.filter((o) => {
+    // Pencarian mencakup semua tanggal, supaya dokumen lama tidak terlihat hilang.
+    return (q ? orders : shown).filter((o) => {
       if (!match(o)) return false;
       if (!q) return true;
       const c = toCustomer(contactsById[o.customerId]);
       return [o.number, o.ref, c?.name, c?.email].some((v) => v?.toLowerCase().includes(q));
     });
-  }, [orders, contactsById, tab, query]);
+  }, [orders, shown, contactsById, tab, query]);
 
   const detail = orders.find((o) => o.id === detailId);
   const dialogOrder = dialog && orders.find((o) => o.id === dialog.id);
@@ -427,6 +434,9 @@ export default function Orders({ params }) {
           }}
         />
         <ListShell
+          flexSearch
+          filters={<SalesPeriodSelect period={period} />}
+          note={range && query.trim() ? 'Hasil pencarian dari semua tanggal.' : null}
           query={query}
           onQuery={(v) => {
             setQuery(v);
@@ -447,6 +457,7 @@ export default function Orders({ params }) {
             <OrderRow key={o.id} order={o} onOpen={() => openDetail(o.id)} actions={actions} />
           ))}
           noun="pesanan"
+          empty={periodEmpty(period, 'pesanan', !query.trim())}
           minWidth={960}
           page={page}
           setPage={setPage}

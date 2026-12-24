@@ -6,7 +6,6 @@ import {
   ChartBar,
   CheckCircle,
   Clock,
-  DownloadSimple,
   EnvelopeSimple,
   Eye,
   Invoice,
@@ -20,7 +19,8 @@ import StatCards from '@/components/StatCards.jsx';
 import { Quiet } from '@/components/overview.jsx';
 import rowClasses from '@/components/overview.module.css';
 import { useData } from '@/lib/store.jsx';
-import { downloadCsv, toCustomer } from '@/pages/Kontak/utils.js';
+import SalesExport from './SalesExport.jsx';
+import { toCustomer } from '@/pages/Kontak/utils.js';
 import { DocNumber, ListShell, RowMenu, TabBar } from '@/pages/Pembelian/components.jsx';
 import CustomerReceivableDrawer, { AgeBadge } from './CustomerReceivableDrawer.jsx';
 import { PageIntro } from './components.jsx';
@@ -39,6 +39,7 @@ import {
   upcomingOrders,
 } from './receivables.js';
 import { formatHash } from './routes.js';
+import { openAllDates } from './SalesPeriod.jsx';
 import { toast, useSaleActions } from './saleActions.jsx';
 import { canPay, formatDate, formatDateTime, lastSend, lateFeePolicy, lateFeeQuote, rupiah, rupiahShort } from './utils.js';
 
@@ -189,22 +190,6 @@ export default function Piutang({ onNavigate }) {
     ],
   };
 
-  const exportCsv = () =>
-    downloadCsv(`piutang-usaha-${TODAY}.csv`, [
-      ['No. Faktur', 'Pelanggan', 'Tanggal', 'Jatuh tempo', 'Hari terlambat', 'Kelompok umur', 'Total', 'Dibayar', 'Sisa'],
-      ...filteredRows.map((r) => [
-        r.sale.number,
-        nameOf(r.customerId),
-        r.sale.date,
-        r.sale.dueDate,
-        Math.max(r.late, 0),
-        BUCKETS.find((b) => b.key === r.bucket).label,
-        r.total,
-        r.paid,
-        r.balance,
-      ]),
-    ]);
-
   const stats = [
     {
       label: 'Total Piutang',
@@ -340,11 +325,6 @@ export default function Piutang({ onNavigate }) {
         icon={ChartBar}
         title="Piutang Usaha"
         description={`Sisa tagihan pelanggan per ${formatDate(TODAY)}, dihitung dari faktur yang belum lunas. Tagih dan catat pembayaran dari sini.`}
-        actions={
-          <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={exportCsv} disabled={!rows.length}>
-            Ekspor
-          </Button>
-        }
       />
 
       <StatCards items={stats} />
@@ -373,6 +353,14 @@ export default function Piutang({ onNavigate }) {
               }}
             />
             <ListShell
+              flexSearch
+              exportMenu={
+                <SalesExport
+                  kind={tab === 'customers' ? 'receivableCustomer' : 'receivableInvoice'}
+                  documents={tab === 'customers' ? filteredCustomers : filteredRows}
+                  contactsById={contactsById}
+                />
+              }
               query={query}
               onQuery={(v) => {
                 setQuery(v);
@@ -431,8 +419,8 @@ export default function Piutang({ onNavigate }) {
         upcoming={drawerGroup ? upcomingOrders(orders, drawerGroup.customerId) : { count: 0, value: 0 }}
         onClose={() => setDrawerId(null)}
         onOpenContact={() => onNavigate?.('kontak', { contactId: drawerId })}
-        onOpenOrders={() => go({ name: 'tab', tab: 'orders' })}
-        onOpenPayments={() => go({ name: 'tab', tab: 'payments' })}
+        onOpenOrders={() => openAllDates('orders')}
+        onOpenPayments={() => openAllDates('payments')}
         invoiceActions={invoiceActions}
       />
 

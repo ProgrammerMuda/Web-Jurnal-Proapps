@@ -53,6 +53,12 @@ import {
   receiptStatus,
   RECEIPT_STATUS,
   requesterOf,
+  RETURN_STATUS,
+  returnGross,
+  returnLines,
+  returnState,
+  returnTotals,
+  SETTLEMENT_LABEL,
   routeLabel,
   sum,
   termParts,
@@ -493,6 +499,65 @@ function invoiceDoc(inv, pb) {
 }
 
 // ============================================================================================
+// Retur pembelian — returnPdf.js
+// ============================================================================================
+function returnDoc(ret, pb) {
+  const inv = pb.invoicesById[ret.invoiceId];
+  const po = pb.posById[inv?.poId];
+  const vendor = pb.vendorsById[ret.vendorId ?? inv?.vendorId];
+  const t = returnTotals(ret, inv);
+  const pencatat = (ret.createdBy ?? '').split(' · ');
+  return {
+    title: 'RETUR PEMBELIAN',
+    sheet: 'Retur Pembelian',
+    number: ret.number,
+    subtitle: NPWP_LINE,
+    filename: fileName(ret.number),
+    blocks: [
+      {
+        type: 'strip',
+        cells: [
+          { label: 'TANGGAL RETUR', value: formatDate(ret.date) },
+          { label: 'FAKTUR ASAL', value: inv?.number ?? 'Tidak ada', muted: !inv },
+          { label: 'NO. INVOICE VENDOR', value: inv?.vendorNo || 'Tidak ada', muted: !inv?.vendorNo },
+          { label: po ? `NO. ${poDocLabel(po).toUpperCase()}` : 'NO. PESANAN', value: po?.number ?? 'Tidak ada', muted: !po },
+        ],
+      },
+      {
+        type: 'panels',
+        panels: [
+          { label: 'VENDOR', title: vendor?.name ?? '-', rows: [['PIC', vendor?.pic], ['Email', vendorEmail(vendor)], ['Telepon', vendor?.phone]] },
+          {
+            label: 'PENYELESAIAN',
+            title: SETTLEMENT_LABEL[ret.settlement],
+            rows: [['Alasan', ret.reason], ['Refund', ret.refund ? `${formatDate(ret.refund.date)}, ${ret.refund.ref}` : '']],
+          },
+        ],
+      },
+      {
+        type: 'table',
+        cols: [NO, col('BARANG', 9), col('QTY', 2, { fmt: 'qty' }), col('SATUAN', 2), col('HARGA SATUAN', 4, { fmt: 'rp' }), col('PAJAK', 2), col('JUMLAH', 4, { fmt: 'rp', bold: true })],
+        rows: returnLines(ret, pb).map((l, i) => [i + 1, { v: l.desc, sub: l.receipt ? `Dari ${l.receipt.number}` : '' }, l.qty, l.unit, l.price, l.taxText, l.dpp]),
+      },
+      {
+        type: 'totals',
+        left: [],
+        right: [
+          ['Subtotal retur', t.dpp],
+          ...(t.ppn > 0 ? [['Koreksi PPN', t.ppn]] : []),
+          ...(t.freight > 0 ? [['Ongkir dikembalikan', t.freight]] : []),
+        ],
+        band: ['Total retur', t.total],
+      },
+      signatures([
+        { label: 'DICATAT OLEH', name: pencatat[0], role: pencatat[1] ?? '' },
+        { label: 'DITERIMA VENDOR', name: '', role: vendor?.name ?? '' },
+      ]),
+    ],
+  };
+}
+
+// ============================================================================================
 // Pembayaran: Payment Request (prPdf.js) dan Payment Voucher (voucherPdf.js)
 // ============================================================================================
 // Enam kolom yang sama di kedua dokumen. Nomor rekening membawa nama banknya di baris kedua.
@@ -762,6 +827,8 @@ export function docModel(kind, doc, pb, meta) {
       return receiptDoc(doc, pb);
     case 'bills':
       return invoiceDoc(doc, pb);
+    case 'returns':
+      return returnDoc(doc, pb);
     case 'payments':
       return prDoc(doc, pb, meta);
     case 'voucher':
@@ -780,6 +847,7 @@ const LIST_TITLES = {
   receipts: 'Penerimaan Barang dan Jasa',
   bills: 'Tagihan Vendor',
   payments: 'Pembayaran Pembelian',
+  returns: 'Retur Pembelian',
   expenses: 'Biaya',
 };
 
@@ -860,6 +928,17 @@ function listColumns(kind, pb) {
             .filter(Boolean).join(' · ')).join('\n')],
         ['JUMLAH', 19, (d) => d.amount, 'rp'],
       ];
+    case 'returns':
+      return [
+        ['NOMOR', 24, (d) => d.number],
+        ['TANGGAL', 13, (d) => day(d.date), 'date'],
+        ['VENDOR', 34, (d) => vendor(d.vendorId)],
+        ['REFERENSI FAKTUR', 28, (d) => pb.invoicesById[d.invoiceId]?.number ?? ''],
+        ['ALASAN', 34, (d) => d.reason ?? ''],
+        ['PENYELESAIAN', 24, (d) => SETTLEMENT_LABEL[d.settlement] ?? ''],
+        ['STATUS', 20, (d) => label(RETURN_STATUS, returnState(d, pb.calc))],
+        ['NILAI RETUR', 19, (d) => returnGross(d, pb.invoices), 'rp'],
+      ];
     default:
       return [];
   }
@@ -870,6 +949,7 @@ const HEADLINE = {
   orders: ['NILAI', 'TOTAL NILAI PESANAN'],
   bills: ['SISA HUTANG', 'TOTAL SISA HUTANG'],
   payments: ['JUMLAH', 'TOTAL PENGAJUAN'],
+  returns: ['NILAI RETUR', 'TOTAL NILAI RETUR'],
   expenses: ['SISA DIBAYAR', 'TOTAL SISA DIBAYAR'],
 };
 

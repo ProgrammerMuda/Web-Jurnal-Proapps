@@ -579,6 +579,24 @@ export function journalEntry(kind, doc, pb, ctx = {}) {
       back: { name: 'invoice', id: doc.id },
     };
   }
+  if (kind === 'return') {
+    const inv = pb.invoicesById?.[doc.invoiceId];
+    return {
+      kind,
+      typeLabel: 'Retur pembelian',
+      date: doc.date,
+      lines: returnJournal(doc, pb, ctx),
+      note: `Retur ${doc.number} atas ${inv?.number ?? 'faktur'} ke ${vendor}`,
+      source: { label: doc.number, view: { name: 'return', id: doc.id } },
+      party: vendor,
+      basisLabel: 'Faktur asal',
+      basis: inv ? [{ label: inv.number, view: { name: 'invoice', id: inv.id } }] : [],
+      extra: [['Alasan retur', doc.reason || '—']],
+      by: doc.createdBy || '—',
+      files: [],
+      back: { name: 'return', id: doc.id },
+    };
+  }
   if (kind === 'receipt') {
     const po = pb.posById?.[doc.poId];
     const jasa = doc.kind === 'jasa';

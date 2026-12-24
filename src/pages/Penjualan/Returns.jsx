@@ -40,13 +40,14 @@ import { useData } from '@/lib/store.jsx';
 import { ListShell, TabBar } from '@/pages/Pembelian/components.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { CopyIcon, PageIntro, StatusBadge } from './components.jsx';
-import { TODAY } from './data.js';
 import { JournalModal, ReasonModal } from './Dialogs.jsx';
 import { FormModal } from '@/components/common.jsx';
 import { returnJournals } from './journal.js';
+import SalesExport from './SalesExport.jsx';
 import ReturnDetail from './ReturnDetail.jsx';
 import { approvalBlock, approveReturn, rejectReturn, submitReturn } from './returnApproval.js';
 import { formatHash } from './routes.js';
+import { openLastTab, periodEmpty, SalesPeriodSelect, useSalesPeriod } from './SalesPeriod.jsx';
 import {
   applyReturnToSale,
   canDeleteReturn,
@@ -343,14 +344,19 @@ export default function Returns({ params }) {
   const { salesReturns, setSalesReturns, sales, setSales, contactsById, pbRole } = useData();
   const detailId = params?.returnId ?? null;
   const [dialog, setDialog] = useState(null);
-  const [tab, setTab] = useState(() => firstFilledTab(salesReturns));
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const period = useSalesPeriod('returns', { withAll: true, onPick: () => setPage(1) });
+  const { has: inPeriod, range, label } = period;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => salesReturns.filter(inPeriod), [salesReturns, range?.[0], range?.[1]]);
+  const di = range ? ` · ${label}` : '';
+  const [tab, setTab] = useState(() => firstFilledTab(shown));
   const [pageSize, setPageSize] = useState('10');
 
   const closeDialog = () => setDialog(null);
   const openDetail = (id) => goForm({ name: 'return', id });
-  const closeDetail = () => goForm({ name: 'tab', tab: 'returns' });
+  const closeDetail = () => openLastTab('returns');
   const openInvoice = (id) => goForm({ name: 'invoice', id });
 
   const saveDecision = (doc) => {
@@ -427,55 +433,54 @@ export default function Returns({ params }) {
   };
 
   const stats = useMemo(() => {
-    const aktif = salesReturns.filter((r) => ['issued', 'completed'].includes(returnStatus(r)));
-    // Bulan berjalan menurut tanggal aplikasi, sama seperti halaman lain.
-    const bulan = TODAY.slice(0, 7);
-    const bulanIni = aktif.filter((r) => r.date.startsWith(bulan));
+    const aktif = shown.filter((r) => ['issued', 'completed'].includes(returnStatus(r)));
+    // Saldo kredit adalah posisi hari ini, jadi tidak ikut periode.
     const kredit = [...new Set(salesReturns.map((r) => r.customerId))].reduce(
       (n, id) => n + customerCredit(salesReturns, id),
       0,
     );
-    const pending = salesReturns.filter((r) => returnStatus(r) === 'pending');
+    const pending = shown.filter((r) => returnStatus(r) === 'pending');
     return [
       {
-        label: 'Retur bulan ini',
-        value: rupiahShort(bulanIni.reduce((n, r) => n + r.total, 0)),
-        hint: `${bulanIni.length} retur diterbitkan bulan ini`,
+        label: 'Retur terbit',
+        value: rupiahShort(aktif.reduce((n, r) => n + r.total, 0)),
+        hint: `${aktif.length} retur diterbitkan${di}`,
         icon: ArrowCounterClockwise,
         color: 'orange',
       },
       {
         label: 'Kredit pelanggan',
         value: rupiahShort(kredit),
-        hint: 'Saldo kredit yang belum terpakai',
+        hint: 'Saldo yang belum terpakai · semua tanggal',
         icon: Coins,
         color: 'blue',
       },
       {
         label: 'Menunggu Chief Finance',
         value: String(pending.length),
-        hint: `${rupiahShort(pending.reduce((n, r) => n + r.total, 0))} diajukan untuk persetujuan`,
+        hint: `${rupiahShort(pending.reduce((n, r) => n + r.total, 0))} diajukan${di}`,
         icon: Receipt,
         color: 'slate',
       },
     ];
-  }, [salesReturns]);
+  }, [salesReturns, shown, di]);
 
   const tabCounts = useMemo(
-    () => Object.fromEntries(tabs.map((t) => [t.value, salesReturns.filter(t.match).length])),
-    [salesReturns],
+    () => Object.fromEntries(tabs.map((t) => [t.value, shown.filter(t.match).length])),
+    [shown],
   );
 
   const filtered = useMemo(() => {
     const match = tabs.find((t) => t.value === tab).match;
     const q = query.trim().toLowerCase();
-    return salesReturns.filter((ret) => {
+    // Pencarian mencakup semua tanggal, supaya dokumen lama tidak terlihat hilang.
+    return (q ? salesReturns : shown).filter((ret) => {
       if (!match(ret)) return false;
       if (!q) return true;
       const c = toCustomer(contactsById[ret.customerId]);
       return [ret.number, ret.invoiceNumber, c?.name].some((v) => v?.toLowerCase().includes(q));
     });
-  }, [salesReturns, contactsById, tab, query]);
+  }, [salesReturns, shown, contactsById, tab, query]);
 
   const detail = salesReturns.find((r) => r.id === detailId);
   const dialogReturn = dialog && salesReturns.find((r) => r.id === dialog.id);
@@ -610,6 +615,10 @@ export default function Returns({ params }) {
           }}
         />
         <ListShell
+          flexSearch
+          exportMenu={<SalesExport kind="return" documents={filtered} contactsById={contactsById} />}
+          filters={<SalesPeriodSelect period={period} />}
+          note={range && query.trim() ? 'Hasil pencarian dari semua tanggal.' : null}
           query={query}
           onQuery={(v) => {
             setQuery(v);
@@ -636,6 +645,7 @@ export default function Returns({ params }) {
             />
           ))}
           noun="retur"
+          empty={periodEmpty(period, 'retur', !query.trim())}
           minWidth={1040}
           page={page}
           setPage={setPage}

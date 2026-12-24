@@ -1,4 +1,4 @@
-// Halaman detail Jurnal Transaksi satu dokumen pembelian: FPB/BAPP, faktur, atau Payment Voucher.
+// Halaman detail Jurnal Transaksi satu dokumen pembelian: FPB/BAPP, faktur, retur, atau Payment Voucher.
 //
 // Jurnalnya tidak disimpan — dibentuk ulang dari dokumennya setiap kali dibaca (lihat
 // journal.js). Jadi halaman ini selalu memperlihatkan keadaan terbaru dokumen sumbernya,
@@ -11,7 +11,7 @@ import { journalEntry } from './journal.js';
 import { formatDate } from './utils.js';
 
 // Id jurnal dokumen ini di buku besar (LaporanKeuangan/ledger.js).
-const LEDGER_PREFIX = { receipt: 'pb-rc', invoice: 'pb-inv', pv: 'pb-pv' };
+const LEDGER_PREFIX = { receipt: 'pb-rc', invoice: 'pb-inv', pv: 'pb-pv', return: 'pb-rt' };
 
 export default function JournalDetail({ kind = 'pv', doc: v, pb, onBack, go }) {
   const { stockMoves, products } = useData();

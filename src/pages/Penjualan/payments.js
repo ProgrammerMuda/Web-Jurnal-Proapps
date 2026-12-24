@@ -100,6 +100,3 @@ export const accountLabelOf = (code) =>
   depositAccounts.find((a) => a.value === code)?.label ?? code ?? '—';
 
 export const accountOptions = depositAccounts;
-
-// Bulan berjalan menurut tanggal aplikasi, mis. "2026-11".
-export const monthOf = (iso) => (iso ?? '').slice(0, 7);

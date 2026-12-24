@@ -927,7 +927,7 @@ export default function Gudang() {
       return;
     }
     if (b.action === 'po') {
-      window.location.hash = '#pembelian/tab/orders';
+      window.location.hash = '#pembelian/tab/orders?periode=semua';
       return;
     }
     go({ name: 'tab', tab: 'warehouses' });
@@ -1078,6 +1078,10 @@ export default function Gudang() {
       return go({ name: 'transfer', id: m.sourceId });
     if (m.sourceType === 'stock_opname' && stockOpnames.some((o) => o.id === m.sourceId))
       return go({ name: 'opname', id: m.sourceId });
+    if (m.sourceType === 'purchase_return' && pb.returns.some((r) => r.id === m.sourceId)) {
+      window.location.hash = `#pembelian/return/${m.sourceId}`;
+      return undefined;
+    }
     if (m.sourceType === 'goods_receipt' && pb.receipts.some((r) => r.id === m.sourceId)) {
       window.location.hash = `#pembelian/receipt/${m.sourceId}`;
       return undefined;

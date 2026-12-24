@@ -1,11 +1,17 @@
 // Tab Ringkasan: kartu hutang, pipeline, "Perlu tindakan" per peran, umur hutang.
+//
+// Semua kartu mengikuti satu filter periode menurut tanggal dokumen, bawaannya bulan ini, sama
+// dengan Ringkasan Penjualan. Status dan sisa hutang tetap keadaan hari ini. Yang tertinggal di
+// luar periode tidak boleh hilang diam-diam: jumlahnya ditulis di sebelah filter dan di kartunya.
 import { useState } from 'react';
-import { Badge, Box, Button, Card, Grid, Group, Pagination, Progress, SegmentedControl, SimpleGrid, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Box, Button, Card, Grid, Group, Pagination, Progress, SegmentedControl, SimpleGrid, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
 import { CheckCircle, ListChecks, Storefront, Truck, Wallet, Warning } from '@/components/Icon.jsx';
 import { CardTitle, CompareBars, CompositionCard, FlowCard, Legend, QueueCard, Quiet, ShareList } from '@/components/overview.jsx';
 import { Callout, RoleChip } from './components.jsx';
-import { actionsFor, aging, daysLate, debtByVendor, dueSoon, pipeline, procurementMix, purchasesInMonth, readiness, unbilled, vendorClaims } from './selectors.js';
+import { actionsFor, actionsInPeriod, aging, daysLate, debtByVendor, dueSoon, pipeline, procurementMix, purchasesIn, readiness, unbilled, vendorClaims } from './selectors.js';
 import { useData } from '@/lib/store.jsx';
+import { previousRange, shortLabel } from '@/pages/LaporanKeuangan/PeriodFilter.jsx';
+import { outsideText, SalesPeriodCard, useSalesPeriod, within } from '@/pages/Penjualan/SalesPeriod.jsx';
 
 // Warna baris "Perlu tindakan" per tingkat umur tugas (lihat taskAge di selectors.js).
 const LEVEL = {
@@ -13,6 +19,7 @@ const LEVEL = {
   stale: { bg: 'var(--mantine-color-red-0)', edge: 'var(--mantine-color-red-6)', text: 'red.8', btn: 'red' },
 };
 
+import { openTab, PURCHASE_ROUTE } from './period.js';
 import { roleOf, TODAY } from './data.js';
 import { invTotals, rupiah, rupiahShort, sum, formatDate, RETURN_STATUS } from './utils.js';
 
@@ -25,12 +32,17 @@ function ageLine(a) {
 
 export default function Overview({ pb, go, openDialog }) {
   const role = pb.role;
-  const live = pb.invoices.map((i) => ({ i, t: invTotals(i, pb.calc) })).filter((x) => x.t.balance > 0);
+  const [page, setPage] = useState(1);
+  const period = useSalesPeriod('overview', { route: PURCHASE_ROUTE, onPick: () => setPage(1) });
+  const { range, label: periode, has } = period;
+  const semuaHutang = pb.invoices.map((i) => ({ i, t: invTotals(i, pb.calc) })).filter((x) => x.t.balance > 0);
+  const live = semuaHutang.filter((x) => has(x.i));
   const debt = sum(live, (x) => x.t.balance);
   const overdue = sum(live.filter((x) => daysLate(x.i.dueDate) > 0), (x) => x.t.balance);
   const overduePct = debt ? Math.round((overdue / debt) * 100) : 0;
-  const ready = pb.prs.filter((p) => p.status === 'disetujui');
-  const todo = actionsFor(role, pb);
+  const ready = pb.prs.filter((p) => has(p) && p.status === 'disetujui');
+  const semuaTugas = actionsFor(role, pb);
+  const todo = actionsInPeriod(semuaTugas, pb, has);
   // Tugas yang sudah lewat batas wajar: ini yang perlu menonjol di dashboard peran ini.
   const telat = todo.filter((a) => a.late > 0);
   const berlarut = todo.filter((a) => a.level === 'stale');
@@ -39,7 +51,6 @@ export default function Overview({ pb, go, openDialog }) {
   // Filter dan halaman daftar "Perlu tindakan".
   const PER_PAGE = 8;
   const [level, setLevel] = useState('all');
-  const [page, setPage] = useState(1);
   const shownTodo = level === 'all' ? todo : todo.filter((a) => a.level === level);
   const totalPages = Math.max(1, Math.ceil(shownTodo.length / PER_PAGE));
   const current = Math.min(page, totalPages);
@@ -51,35 +62,41 @@ export default function Overview({ pb, go, openDialog }) {
     { value: 'warn', label: `Lewat batas (${mulaiLama.length})` },
     { value: 'ok', label: `Baru (${baru.length})` },
   ];
-  const flow = pipeline(pb);
+  const flow = pipeline(pb, has);
   // Retensi yang masih ditahan setelah termin terakhir: dipantau di sini selama masa
   // pemeliharaan, supaya tidak hanya terlihat kalau orang membuka PO-nya.
-  const retensi = readiness(pb).retention;
+  const semuaRetensi = readiness(pb).retention;
+  const retensi = semuaRetensi.filter((x) => has(x.po));
   const retensiTotal = sum(retensi, (x) => x.rt.balance);
+  const luarRetensi = sum(semuaRetensi, (x) => x.rt.balance) - retensiTotal;
   const bulanLagi = (iso) => {
     const d = daysLate(iso) * -1;
     return d <= 0 ? 'Bisa dilepas' : d < 31 ? `${d} hari lagi` : `${Math.round(d / 30)} bulan lagi`;
   };
-  const buckets = aging(pb);
+  const buckets = aging(pb, has);
   const agingTotal = sum(buckets, (b) => b.value);
   const { stockMoves, products } = useData();
   const ctx = { stockMoves, products };
-  const belumTagih = unbilled(pb, ctx);
-  const klaim = vendorClaims(pb, ctx);
-  const segera = dueSoon(pb, 7);
-  const perVendor = debtByVendor(pb);
-  const mix = procurementMix(pb);
-  const bulanIni = TODAY.slice(0, 7);
-  const bulanLalu = (() => {
-    const [y, m] = bulanIni.split('-').map(Number);
-    return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-  })();
-  const beliIni = purchasesInMonth(pb, bulanIni);
-  const hariKe = Number(TODAY.slice(8, 10));
-  const beliLalu = purchasesInMonth(pb, bulanLalu);
-  // Dibanding periode yang sama bulan lalu (1–tanggal hari ini), bukan sebulan penuh.
-  const beliLaluSd = purchasesInMonth(pb, bulanLalu, hariKe);
+  const belumTagih = unbilled(pb, ctx, has);
+  const klaim = vendorClaims(pb, has);
+  const segera = dueSoon(pb, 7, has);
+  const perVendor = debtByVendor(pb, has);
+  const mix = procurementMix(pb, has);
+  // Di luar periode: cukup jumlah dan nilainya, bukan daftarnya.
+  const luar = semuaHutang.filter((x) => !has(x.i));
+  const luarTelat = luar.filter((x) => daysLate(x.i.dueDate) > 0).length;
+  const klaimLuar = vendorClaims(pb, (x) => !has(x));
+  const luarKlaim = klaimLuar.dp + klaimLuar.kredit + klaimLuar.refund;
+  // Pembelian periode ini vs periode sebelumnya. Periode berjalan dihitung sampai hari ini,
+  // supaya pembandingnya sama panjang.
+  const rangeIni = range[0] <= TODAY && range[1] > TODAY ? [range[0], TODAY] : range;
+  const rangeLalu = previousRange(rangeIni, period.preset);
+  const beliIni = purchasesIn(pb, within(rangeIni));
+  const beliLaluSd = purchasesIn(pb, within(rangeLalu));
   const beliDelta = beliLaluSd ? Math.round(((beliIni - beliLaluSd) / beliLaluSd) * 100) : null;
+  // Bulan berjalan dibandingkan sampai tanggal yang sama; angka sebulan penuh ditulis terpisah.
+  const bulanLalu = rangeLalu[0].slice(0, 7);
+  const beliLalu = period.preset === 'month' ? purchasesIn(pb, within([`${bulanLalu}-01`, `${bulanLalu}-31`])) : null;
   const namaBulan = (ym) => formatDate(`${ym}-01`).replace(/^1 /, '');
   const overdueList = live.filter((x) => daysLate(x.i.dueDate) > 0);
   const segeraNilai = sum(segera, (x) => x.bal);
@@ -106,7 +123,7 @@ export default function Overview({ pb, go, openDialog }) {
       hint: belumTagih.count ? `${belumTagih.count} FPB/BAPP menunggu faktur vendor` : 'Semua penerimaan sudah difaktur',
       icon: Truck,
       tone: 'gray',
-      onClick: () => go({ name: 'tab', tab: 'receipts' }),
+      onClick: () => openTab('receipts', period),
     },
     {
       key: 'ready',
@@ -115,7 +132,7 @@ export default function Overview({ pb, go, openDialog }) {
       hint: ready.length ? `${rupiah(sum(ready, (p) => p.amount))} menunggu Finance` : 'Belum ada Payment Request disetujui',
       icon: Wallet,
       tone: 'gray',
-      onClick: () => go({ name: 'tab', tab: 'payments' }),
+      onClick: () => openTab('payments', period),
     },
   ];
   const klaimKosong = !klaim.dp && !klaim.kredit && !klaim.refund && klaim.openReturns.length === 0;
@@ -127,12 +144,21 @@ export default function Overview({ pb, go, openDialog }) {
 
   return (
     <Stack gap="lg">
+      <SalesPeriodCard
+        period={period}
+        note="Menurut tanggal dokumen. Status dan sisa hutang per hari ini."
+        late={luarTelat > 0}
+        outside={outsideText({ open: luar.length, value: rupiah(sum(luar, (x) => x.t.balance)), late: luarTelat, other: semuaTugas.length - todo.length, otherNoun: 'tindakan' })}
+        quiet="Tidak ada hutang atau tindakan di luar periode ini."
+        action={luar.length > 0 && <Anchor component="button" type="button" fz="inherit" fw={600} onClick={() => go({ name: 'tab', tab: 'payables' })}>Lihat Hutang Usaha</Anchor>}
+      />
+
       <Grid gutter="lg" align="stretch">
         {/* Satu kartu hutang: angka utama + komposisinya menurut jatuh tempo. */}
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <CompositionCard
             title="Hutang usaha berjalan"
-            text={`${live.length} faktur belum lunas`}
+            text={`${live.length} faktur belum lunas, terbit ${periode}`}
             action={{ label: 'Laporan hutang', onClick: () => go({ name: 'tab', tab: 'payables' }) }}
             figure={rupiah(debt)}
             parts={komposisi}
@@ -146,8 +172,8 @@ export default function Overview({ pb, go, openDialog }) {
 
       <FlowCard
         title="Alur pembelian"
-        text="Dokumen yang masih berjalan, masing-masing hanya di satu tahap. Klik tahap untuk membuka daftarnya."
-        steps={flow.map((f) => ({ ...f, onClick: () => go({ name: 'tab', tab: f.tab }) }))}
+        text="Dokumen yang masih berjalan, masing-masing hanya di satu tahap. Klik tahap untuk membuka daftarnya (semua tanggal)."
+        steps={flow.map((f) => ({ ...f, onClick: () => openTab(f.tab, period) }))}
       />
 
       <Grid gutter="lg" align="flex-start">
@@ -173,7 +199,7 @@ export default function Overview({ pb, go, openDialog }) {
               <Stack align="center" gap={6} py={36}>
                 <ThemeIcon variant="light" color="green" size={48} radius="xl"><CheckCircle size={26} /></ThemeIcon>
                 <Text fz="sm" fw={700}>Semua sudah beres</Text>
-                <Text fz="xs" c="slate.6">Tidak ada dokumen yang menunggu tindakan {roleOf(role).label}.</Text>
+                <Text fz="xs" c="slate.6">Tidak ada dokumen {periode} yang menunggu tindakan {roleOf(role).label}.</Text>
               </Stack>
             ) : (
               <Stack gap={4}>
@@ -237,7 +263,7 @@ export default function Overview({ pb, go, openDialog }) {
 
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack gap="lg">
-            {retensi.length > 0 && (
+            {semuaRetensi.length > 0 && (
               <Card withBorder radius="lg" padding="lg" bg="white">
                 <Group justify="space-between" align="flex-start" wrap="nowrap">
                   <Box>
@@ -265,6 +291,7 @@ export default function Overview({ pb, go, openDialog }) {
                   })}
                 </Stack>
                 {retensi.length > 5 && <Text fz="xs" c="slate.6" pt="xs">+{retensi.length - 5} pesanan lain</Text>}
+                {luarRetensi > 0 && <Text fz={11} c="slate.6" mt="xs">Di luar periode ini masih ada {rupiah(luarRetensi)}.</Text>}
               </Card>
             )}
             <Card withBorder radius="lg" padding="lg" bg="white">
@@ -285,7 +312,7 @@ export default function Overview({ pb, go, openDialog }) {
             <Card withBorder radius="lg" padding="lg" bg="white">
               <CardTitle title="Hutang per vendor" text="Sisa hutang terbesar" right={perVendor.length > 0 && `${perVendor.length} vendor`} />
               {perVendor.length === 0 ? (
-                <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Semua faktur vendor sudah lunas." />
+                <Quiet icon={CheckCircle} title="Tidak ada hutang berjalan" text="Semua faktur di periode ini sudah lunas." />
               ) : (
                 <ShareList
                   rows={perVendor.map((v) => ({ ...v, display: rupiahShort(v.value), sub: `${v.count} faktur` }))}
@@ -299,7 +326,7 @@ export default function Overview({ pb, go, openDialog }) {
             <Card withBorder radius="lg" padding="lg" bg="white">
               <CardTitle title="Uang muka, kredit & retur" text="Hak kita atas vendor yang belum terpakai" />
               {klaimKosong ? (
-                <Quiet icon={Wallet} title="Tidak ada yang tertahan" text="Uang muka, kredit retur, dan refund akan muncul di sini." />
+                <Quiet icon={Wallet} title="Tidak ada yang tertahan" text={luarKlaim > 0 ? `Di luar periode ini masih ada ${rupiah(luarKlaim)}.` : 'Uang muka, kredit retur, dan refund akan muncul di sini.'} />
               ) : (
                 <>
                   <SimpleGrid cols={3} spacing={6} mt="sm">
@@ -328,14 +355,15 @@ export default function Overview({ pb, go, openDialog }) {
                       ))}
                     </Stack>
                   )}
+                  {luarKlaim > 0 && <Text fz={11} c="slate.6" mt="xs">Di luar periode ini masih ada {rupiah(luarKlaim)}.</Text>}
                 </>
               )}
             </Card>
 
             <Card withBorder radius="lg" padding="lg" bg="white">
               <CardTitle
-                title={`Pembelian ${namaBulan(bulanIni)}`}
-                text={`Faktur masuk 1–${hariKe} ${namaBulan(bulanIni).split(' ')[0]}, DPP tanpa uang muka`}
+                title={`Pembelian ${shortLabel(rangeIni)}`}
+                text="Faktur masuk, DPP tanpa uang muka"
                 right={beliDelta != null && (
                   <Badge size="sm" radius="xl" variant="light" color={beliDelta > 0 ? 'orange' : 'green'} tt="none">
                     {beliDelta > 0 ? '+' : ''}{beliDelta}%
@@ -345,20 +373,20 @@ export default function Overview({ pb, go, openDialog }) {
               <Text fz={24} fw={700} c="slate.9" lh="32px" mt="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>{rupiahShort(beliIni)}</Text>
               <CompareBars
                 bars={[
-                  { label: `1–${hariKe} ${namaBulan(bulanIni).split(' ')[0]}`, value: beliIni, display: rupiah(beliIni), color: 'primary.8' },
-                  { label: `1–${hariKe} ${namaBulan(bulanLalu).split(' ')[0]}`, value: beliLaluSd, display: rupiah(beliLaluSd), color: 'slate.4' },
+                  { label: shortLabel(rangeIni), value: beliIni, display: rupiah(beliIni), color: 'primary.8' },
+                  { label: shortLabel(rangeLalu), value: beliLaluSd, display: rupiah(beliLaluSd), color: 'slate.4' },
                 ]}
               />
-              <Text fz={11} c="slate.6" mt="sm" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+              {beliLalu != null && <Text fz={11} c="slate.6" mt="sm" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
                 Sebulan penuh {namaBulan(bulanLalu)}: <Text span fz={11} c="slate.8" fw={600}>{rupiah(beliLalu)}</Text>
                 {beliLalu > 0 && ` · bulan ini sudah ${Math.round((beliIni / beliLalu) * 100)}%`}
-              </Text>
+              </Text>}
             </Card>
 
             <Card withBorder radius="lg" padding="lg" bg="white">
               <CardTitle title="Pengadaan berjalan" text="Permintaan yang belum jadi PO, menurut jalurnya" />
               {mix.aktif === 0 ? (
-                <Quiet icon={CheckCircle} title="Tidak ada pengadaan berjalan" text="Semua permintaan sudah jadi PO." />
+                <Quiet icon={CheckCircle} title="Tidak ada pengadaan berjalan" text="Tidak ada permintaan di periode ini yang belum jadi PO." />
               ) : (
                 <>
                   <Group gap={6} align="baseline" mt="sm">

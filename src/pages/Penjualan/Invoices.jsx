@@ -47,6 +47,7 @@ import OpeningMatch from './OpeningMatch.jsx';
 import { invoiceImport, openingMatch } from './invoiceImport.js';
 import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { formatHash } from './routes.js';
+import { openLastTab, periodEmpty, SalesPeriodSelect, useSalesPeriod } from './SalesPeriod.jsx';
 import { initialSale, LATE_FEE_WAIVER_APPROVER, paymentTerms, products } from './data.js';
 import { canReturnInvoice } from './returns.js';
 import { PAYMENT_VOID_REASONS, releaseCredit, voidPayment } from './payments.js';
@@ -371,11 +372,19 @@ export default function Invoices({ params }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
+  const period = useSalesPeriod('invoices', { withAll: true, onPick: () => setPage(1) });
+  const { has: inPeriod, range, label } = period;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const periodSales = useMemo(() => sales.filter(inPeriod), [sales, range?.[0], range?.[1]]);
+  // Faktur yang baru dibuat massal tidak boleh langsung tersembunyi oleh filter.
+  const reveal = (list) => {
+    if (!list.every(inPeriod)) period.showAll();
+  };
 
   const { updateSale, recordPayment, recordSend, copyLink } = useSaleActions();
 
   const openDetail = (id) => goForm({ name: 'invoice', id });
-  const closeDetail = () => goForm({ name: 'tab', tab: 'invoices' });
+  const closeDetail = () => openLastTab('invoices');
 
   const createLink = copyLink;
 
@@ -490,6 +499,7 @@ export default function Invoices({ params }) {
   const saveImport = (list) => {
     setSales((old) => [...list, ...old]);
     setImportSpec(null);
+    reveal(list);
     setTab(list.every((s) => s.draft) ? 'draft' : 'sent');
     setStatus('all');
     setQuery('');
@@ -541,6 +551,7 @@ export default function Invoices({ params }) {
       return bernomor;
     });
     setSales((list) => [...hasil, ...list]);
+    reveal(hasil);
     setDialog(null);
     setTab('draft');
     toast('Tagihan rutin dibuat', `${hasil.length} draf faktur untuk periode ${labelPeriode}.`);
@@ -571,7 +582,7 @@ export default function Invoices({ params }) {
 
   const stats = useMemo(() => {
     // Draf belum terbit dan faktur batal tidak lagi menagih: dua-duanya di luar hitungan.
-    const issued = sales.filter((s) => statusOf(s) !== 'draft' && statusOf(s) !== 'cancelled');
+    const issued = periodSales.filter((s) => statusOf(s) !== 'draft' && statusOf(s) !== 'cancelled');
     const sumOf = (list) => {
       const totals = list.map(computeTotals);
       return (k) => totals.reduce((n, t) => n + t[k], 0);
@@ -581,7 +592,8 @@ export default function Invoices({ params }) {
     const sold = issued.filter((s) => !s.opening);
     const sumSold = sumOf(sold);
     const paidBefore = issued.reduce((n, s) => n + (s.opening?.paid ?? 0), 0);
-    const overdue = sales.filter(isOverdue).length;
+    const overdue = periodSales.filter(isOverdue).length;
+    const di = range ? ` · ${label}` : '';
     return [
       {
         label: 'Total Penjualan',
@@ -589,41 +601,41 @@ export default function Invoices({ params }) {
         // maupun yang menjadi kredit pelanggan, karena dua-duanya ke Retur Penjualan.
         value: rupiahShort(sumSold('total') - sumSold('returnedTotal')),
         hint: sumSold('returnedTotal')
-          ? `${sold.length} faktur terbit · setelah retur ${rupiahShort(sumSold('returnedTotal'))}`
-          : `${sold.length} faktur terbit`,
+          ? `${sold.length} faktur terbit${di} · setelah retur ${rupiahShort(sumSold('returnedTotal'))}`
+          : `${sold.length} faktur terbit${di}`,
         icon: Invoice,
         color: 'primary',
       },
       {
         label: 'Sisa Tagihan (Piutang)',
         value: rupiahShort(sum('balance')),
-        hint: 'Menunggu pelunasan',
+        hint: range ? `Dari faktur ${label}` : 'Menunggu pelunasan',
         icon: Clock,
         color: 'orange',
       },
       {
-        // Isinya total penerimaan kas, termasuk cicilan faktur yang belum lunas.
-        label: 'Kas Diterima',
+        // Pembayaran atas faktur di periode ini, kapan pun dibayarnya, termasuk cicilan faktur yang belum lunas.
+        label: 'Sudah Diterima',
         value: rupiahShort(sum('paid') - paidBefore),
-        hint: 'Termasuk cicilan faktur berjalan',
+        hint: range ? `Dari faktur ${label}` : 'Termasuk cicilan faktur berjalan',
         icon: Check,
         color: 'green',
       },
       {
         label: 'Lewat Jatuh Tempo',
         value: `${overdue} Faktur`,
-        hint: overdue ? 'Perlu segera ditagih' : 'Tidak ada tunggakan',
+        hint: overdue ? `Perlu segera ditagih${di}` : range ? `Tidak ada di ${label}` : 'Tidak ada tunggakan',
         icon: Warning,
         color: overdue ? 'red' : 'gray',
       },
     ];
-  }, [sales]);
+  }, [periodSales, range, label]);
 
-  // Jumlah per tab dihitung dari seluruh data, bukan dari hasil pencarian,
+  // Jumlah per tab dihitung dari seluruh data di periode ini, bukan dari hasil pencarian,
   // supaya angkanya tidak berubah-ubah saat mengetik.
   const tabCounts = useMemo(
-    () => Object.fromEntries(tabs.map((t) => [t.value, sales.filter(t.match).length])),
-    [sales],
+    () => Object.fromEntries(tabs.map((t) => [t.value, periodSales.filter(t.match).length])),
+    [periodSales],
   );
 
   const filtered = useMemo(() => {
@@ -632,13 +644,14 @@ export default function Invoices({ params }) {
     const byStatus =
       tab === 'sent' ? statusFilters.find((f) => f.value === status).match : () => true;
     const q = query.trim().toLowerCase();
-    return sales.filter((s) => {
+    // Pencarian mencakup semua tanggal: mencari faktur lama tidak boleh terlihat seperti fakturnya hilang.
+    return (q ? sales : periodSales).filter((s) => {
       if (!match(s) || !byStatus(s)) return false;
       if (!q) return true;
       const c = toCustomer(contactsById[s.customerId]);
       return [s.number, s.ref, c?.name, c?.email].some((v) => v?.toLowerCase().includes(q));
     });
-  }, [sales, contactsById, tab, status, query]);
+  }, [sales, periodSales, contactsById, tab, status, query]);
 
   const detail = sales.find((s) => s.id === detailId);
   const paying = sales.find((s) => s.id === payId);
@@ -793,6 +806,7 @@ export default function Invoices({ params }) {
           }}
         />
         <ListShell
+          flexSearch
           query={query}
           onQuery={(v) => {
             setQuery(v);
@@ -806,7 +820,7 @@ export default function Invoices({ params }) {
                 <Select
                   size="sm"
                   radius="md"
-                  w={170}
+                  w={150}
                   allowDeselect={false}
                   aria-label="Saring status pembayaran"
                   data={statusFilters.map((f) => ({ value: f.value, label: f.label }))}
@@ -817,6 +831,7 @@ export default function Invoices({ params }) {
                   }}
                 />
               )}
+              <SalesPeriodSelect period={period} />
             </>
           }
           head={[
@@ -839,7 +854,9 @@ export default function Invoices({ params }) {
               actions={actions}
             />
           ))}
+          note={range && query.trim() ? 'Hasil pencarian dari semua tanggal.' : null}
           noun="faktur"
+          empty={periodEmpty(period, 'faktur', !query.trim() && status === 'all')}
           minWidth={1100}
           page={page}
           setPage={setPage}

@@ -41,7 +41,6 @@ import { PageIntro } from './components.jsx';
 import SalesExport, { SalesExportItems } from './SalesExport.jsx';
 import { JournalModal, ReasonModal } from './Dialogs.jsx';
 import { notifications } from '@mantine/notifications';
-import { TODAY } from './data.js';
 import { TagBadge } from '@/pages/Pembelian/TagField.jsx';
 import { paymentMethodsOf } from '@/pages/Pengaturan/transactionMaster.js';
 import { withholdingType } from './journal.js';
@@ -50,13 +49,13 @@ import {
   accountOptions,
   allPayments,
   cashReceived,
-  monthOf,
   PAYMENT_VOID_REASONS,
   releaseCredit,
   voidPayment,
   withheld,
 } from './payments.js';
 import { formatHash } from './routes.js';
+import { SalesPeriodSelect, useSalesPeriod } from './SalesPeriod.jsx';
 import { formatDate, logActivity, nowIso, rupiah, rupiahShort, useCustomer } from './utils.js';
 
 const pageSizes = ['10', '20', '50'].map((v) => ({ value: v, label: `${v} / hal` }));
@@ -208,7 +207,6 @@ export default function Payments() {
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('all');
   const [method, setMethod] = useState('all');
-  const [month, setMonth] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
   const [journalId, setJournalId] = useState(null);
@@ -216,27 +214,33 @@ export default function Payments() {
   const [voiding, setVoiding] = useState(null);
 
   const payments = useMemo(() => allPayments(sales), [sales]);
+  // Menurut tanggal bayar.
+  const period = useSalesPeriod('payments', { withAll: true, onPick: () => setPage(1) });
+  const { has: inPeriod, range, label } = period;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => payments.filter(inPeriod), [payments, range?.[0], range?.[1]]);
+  const di = range ? ` · ${label}` : '';
 
   const stats = useMemo(() => {
     // B3: pembayaran yang dibatalkan tetap tampil di daftar, tapi tidak ikut dihitung —
     // termasuk jumlah barisnya, bukan hanya nilainya.
-    const berlaku = payments.filter((p) => !p.cancelledAt);
-    const bulanIni = berlaku.filter((p) => monthOf(p.date) === monthOf(TODAY));
+    const berlaku = shown.filter((p) => !p.cancelledAt);
     const sum = (list, f) => list.reduce((n, p) => n + f(p), 0);
     return [
       {
-        label: 'Diterima bulan ini',
-        value: rupiahShort(sum(bulanIni, cashReceived)),
-        hint: `${bulanIni.length} penerimaan di ${formatDate(TODAY).slice(-8)}`,
+        // Tiga kartu ini satu hitungan: dibayar dikurangi pajak dipotong sama dengan masuk kas.
+        label: 'Dibayar pelanggan',
+        value: rupiahShort(sum(berlaku, (p) => cashReceived(p) + withheld(p))),
+        hint: `Sebelum pajak dipotong${di}`,
         icon: HandCoins,
         color: 'green',
       },
       {
-        label: 'Total penerimaan',
+        label: 'Masuk kas',
         value: rupiahShort(sum(berlaku, cashReceived)),
         hint: `${berlaku.length} pembayaran tercatat${
-          payments.length > berlaku.length ? ` · ${payments.length - berlaku.length} dibatalkan` : ''
-        }`,
+          shown.length > berlaku.length ? ` · ${shown.length - berlaku.length} dibatalkan` : ''
+        }${di}`,
         icon: Check,
         color: 'primary',
       },
@@ -244,40 +248,29 @@ export default function Payments() {
         // Berguna saat merekap bukti potong dari pelanggan.
         label: 'Pajak dipotong pelanggan',
         value: rupiahShort(sum(berlaku, withheld)),
-        hint: 'PPh yang perlu bukti potong',
+        hint: `PPh yang perlu bukti potong${di}`,
         icon: Percent,
         color: 'orange',
       },
     ];
-  }, [payments]);
+  }, [shown, di]);
 
   // Metode yang sudah dihapus tetap bisa disaring selama masih ada pembayarannya.
   const methodNames = [...new Set([...paymentMethodsOf(companySettings).map((m) => m.name), ...payments.map((p) => p.method).filter(Boolean)])];
 
-  const months = useMemo(() => {
-    const unik = [...new Set(payments.map((p) => monthOf(p.date)))].sort().reverse();
-    return [
-      { value: 'all', label: 'Semua bulan' },
-      ...unik.map((m) => ({
-        value: m,
-        label: formatDate(`${m}-01`).replace(/^\d+ /, ''),
-      })),
-    ];
-  }, [payments]);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return payments.filter((p) => {
+    // Pencarian mencakup semua tanggal, supaya pembayaran lama tidak terlihat hilang.
+    return (q ? payments : shown).filter((p) => {
       if (account !== 'all' && p.account !== account) return false;
       if (method !== 'all' && p.method !== method) return false;
-      if (month !== 'all' && monthOf(p.date) !== month) return false;
       if (!q) return true;
       const c = toCustomer(contactsById[p.customerId]);
       return [p.saleNumber, p.memo, c?.name, c?.email, ...(p.tags ?? [])].some((v) =>
         v?.toLowerCase().includes(q),
       );
     });
-  }, [payments, contactsById, query, account, method, month]);
+  }, [payments, shown, contactsById, query, account, method]);
 
   const size = Number(pageSize);
   const totalPages = Math.max(1, Math.ceil(filtered.length / size));
@@ -354,8 +347,8 @@ export default function Payments() {
             placeholder="Cari nomor faktur, pelanggan, memo, atau tag..."
             size="sm"
             radius="md"
-            w={300}
-            maw="100%"
+            maw={320}
+            style={{ flex: '1 1 200px' }}
             leftSection={<MagnifyingGlass size={14} />}
             value={query}
             onChange={(e) => reset(setQuery)(e.currentTarget.value)}
@@ -363,7 +356,7 @@ export default function Payments() {
           <Select
             size="sm"
             radius="md"
-            w={220}
+            w={170}
             allowDeselect={false}
             aria-label="Saring akun setor"
             data={[{ value: 'all', label: 'Semua akun setor' }, ...accountOptions]}
@@ -373,24 +366,16 @@ export default function Payments() {
           <Select
             size="sm"
             radius="md"
-            w={200}
+            w={165}
             allowDeselect={false}
             aria-label="Saring cara pembayaran"
             data={[{ value: 'all', label: 'Semua cara bayar' }, ...methodNames]}
             value={method}
             onChange={reset(setMethod)}
           />
-          <Select
-            size="sm"
-            radius="md"
-            w={150}
-            allowDeselect={false}
-            aria-label="Saring bulan"
-            data={months}
-            value={month}
-            onChange={reset(setMonth)}
-          />
+          <SalesPeriodSelect period={period} />
           <SalesExport kind="payment" documents={filtered} contactsById={contactsById} />
+          {range && query.trim() && <Text fz="xs" c="slate.7" w="100%">Hasil pencarian dari semua tanggal.</Text>}
         </Group>
 
         <Box
@@ -450,7 +435,7 @@ export default function Payments() {
         {filtered.length === 0 && (
           <Center py="xl">
             <Text fz="sm" c="slate.6">
-              Belum ada pembayaran yang cocok. Penerimaan dicatat lewat tombol{' '}
+              {range && !query.trim() ? `Tidak ada pembayaran bertanggal ${label} yang cocok.` : 'Belum ada pembayaran yang cocok.'} Penerimaan dicatat lewat tombol{' '}
               <b>Catat pembayaran</b> di faktur.
             </Text>
           </Center>

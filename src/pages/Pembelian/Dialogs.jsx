@@ -23,7 +23,6 @@ import {
 } from '@mantine/core';
 import { useState } from 'react';
 import {
-  ClipboardText,
   CurrencyCircleDollar,
   FileText,
   ArrowCounterClockwise,
@@ -35,7 +34,7 @@ import {
 import DateField from '@/components/DateField.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import AttachmentList from './Attachments.jsx';
-import { Callout, CopyIcon, Field, FormModal, StatusPill, blockedProps } from './components.jsx';
+import { Callout, CopyIcon, Field, FormModal, blockedProps } from './components.jsx';
 import TermBreakdown from './TermBreakdown.jsx';
 import GoodsPlanFields, { initialGoodsPlan, maxGoodsStages, validGoodsPlan } from './GoodsPlanFields.jsx';
 import { periodOptions, personLabel, TODAY } from './data.js';
@@ -43,11 +42,7 @@ import { logEntry, receiptKind, signApproval } from './permissions.js';
 import { snapshotTerm, termFields, termMechanics } from './paymentTerms.js';
 import {
   REJECT_KINDS,
-  RETURN_STATUS,
-  returnCreditLeft,
   returnGross,
-  returnState,
-  SETTLEMENT_LABEL,
   addDays,
   advancePct,
   dpInvoiceOf,
@@ -2162,6 +2157,7 @@ export function ReturnModal({ opened, onClose, invoice, pb }) {
                 settlement,
                 freightRefunded: adaOngkir ? freightRefunded : false,
                 status: 'selesai',
+                createdBy: personLabel(pb.role),
                 lines,
               });
               if (aset.assets.some((a) => a.purchaseInvoiceId === invoice.id)) {
@@ -2795,95 +2791,6 @@ export function CreditModal({ opened, onClose, invoice: inv, pb }) {
           </Box>
         </>
       )}
-    </FormModal>
-  );
-}
-
-// --- Detail ringkas dokumen ---------------------------------------------------------------------------
-export function DetailModal({ opened, onClose, kind, doc, pb, onRefund }) {
-  if (!doc) return null;
-  const retur = kind === 'returns';
-  const retState = retur ? returnState(doc, pb) : null;
-  // Retur tidak menyimpan poId — PO-nya dicari lewat faktur sumbernya, supaya nama item tampil.
-  const po = pb.posById[doc.poId ?? pb.invoicesById?.[doc.invoiceId]?.poId];
-  const vendor = pb.vendorsById[doc.vendorId];
-  const itemOf = (id) => po?.items.find((i) => i.id === id);
-  const titles = { receipts: doc.kind === 'jasa' ? 'Detail BAPP' : 'Detail penerimaan barang (FPB)', invoices: 'Detail faktur pembelian', prs: 'Detail Payment Request', returns: 'Detail retur pembelian' };
-  const showLines = kind !== 'prs';
-  const t = kind === 'invoices' ? invTotals(doc, pb.calc) : null;
-  return (
-    <FormModal
-      opened={opened}
-      onClose={onClose}
-      size={680}
-      icon={ClipboardText}
-      title={titles[kind]}
-      subtitle={doc.number}
-      footer={
-        <>
-          <Button radius="md" variant="default" onClick={onClose}>Tutup</Button>
-          {retState === 'menunggu_refund' && onRefund && <Button radius="md" onClick={onRefund}>Catat refund diterima</Button>}
-        </>
-      }
-    >
-      {retState === 'menunggu_refund' && (
-        <Callout tone="warn" title="Menunggu refund dari vendor">
-          Nilai retur dicatat sebagai tagihan ke vendor (Piutang Lainnya). Catat refund setelah uangnya masuk ke rekening.
-        </Callout>
-      )}
-      <SimpleGrid cols={{ base: 2, sm: 3 }}>
-        {retur && <Field label="Status"><StatusPill map={RETURN_STATUS} status={retState} /></Field>}
-        <Field label="Vendor">{vendor?.name}</Field>
-        <Field label="Tanggal">{formatDate(doc.date)}</Field>
-        {po && <Field label={poDocLabel(po)}>{po.number}</Field>}
-        {doc.doNumber && <Field label="Surat jalan / BAPP">{doc.doNumber}</Field>}
-        {doc.vendorNo && <Field label="No. invoice vendor" placeholder="Contoh: INV-2026-0123">{doc.vendorNo}</Field>}
-        {doc.taxNo && <Field label="No. faktur pajak">{doc.taxNo}</Field>}
-        {doc.dueDate && <Field label="Jatuh tempo">{formatDate(doc.dueDate)}</Field>}
-        {doc.reason && <Field label="Alasan">{doc.reason}</Field>}
-        {doc.settlement && <Field label="Penyelesaian">{SETTLEMENT_LABEL[doc.settlement]}</Field>}
-        {retur && <Field label="Nilai retur">{rupiah(returnGross(doc, pb.invoices))}</Field>}
-        {retur && doc.settlement === 'kredit' && <Field label="Sisa kredit vendor">{rupiah(returnCreditLeft(doc, pb))}</Field>}
-        {retur && doc.refund && <Field label="Refund diterima">{`${formatDate(doc.refund.date)} · ${doc.refund.source ?? ''}`}</Field>}
-        {kind === 'prs' && <Field label="Nominal">{rupiah(doc.amount)}</Field>}
-        {kind === 'prs' && <Field label="Jenis">{doc.kind === 'refund' ? 'Refund kredit pelanggan' : doc.kind === 'dp' ? 'DP / CBD' : 'Pelunasan'}</Field>}
-      </SimpleGrid>
-      {showLines && (
-        <Box style={tableFrame}>
-          <Table verticalSpacing="xs" horizontalSpacing="sm" styles={th}>
-            <Table.Thead bg="slate.0">
-              <Table.Tr>
-                <Table.Th>Item</Table.Th>
-                <Table.Th ta="right">Qty</Table.Th>
-                {kind !== 'receipts' && <Table.Th ta="right">Harga</Table.Th>}
-                {kind === 'receipts' && <Table.Th ta="right">Ditolak</Table.Th>}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {doc.lines.map((l, i) => (
-                <Table.Tr key={i}>
-                  <Table.Td fz="sm">{itemOf(l.itemId)?.desc}</Table.Td>
-                  <Table.Td ta="right" fz="sm">{l.qty} {itemOf(l.itemId)?.unit}</Table.Td>
-                  {kind !== 'receipts' && <Table.Td ta="right" fz="sm">{rupiah(l.price)}</Table.Td>}
-                  {kind === 'receipts' && <Table.Td ta="right" fz="sm">{l.rejected || 0}</Table.Td>}
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Box>
-      )}
-      {t && (
-        <Box p="sm" bg="slate.0" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' }}>
-          <SimpleGrid cols={{ base: 2, sm: 5 }}>
-            <Field label="DPP">{rupiah(t.dpp)}</Field>
-            <Field label="PPN">{rupiah(t.ppn)}</Field>
-            <Field label="Potongan DP / PPh / retur">-{rupiah(t.dp + t.pph + t.ret)}</Field>
-            <Field label="Dibayar">{rupiah(t.paid)}</Field>
-            <Field label="Sisa hutang" valueProps={{ c: t.balance ? 'red.8' : 'green.8' }}>{rupiah(t.balance)}</Field>
-          </SimpleGrid>
-        </Box>
-      )}
-      {doc.note && <Text fz="xs" c="slate.7">Catatan: {doc.note}</Text>}
     </FormModal>
   );
 }

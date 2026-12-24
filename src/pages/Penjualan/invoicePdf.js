@@ -1,6 +1,7 @@
 // Susun faktur penjualan menjadi PDF satu halaman: dipratinjau sebelum dikirim,
 // dan dipakai juga oleh tombol "Unduh PDF". Tanpa pustaka luar (lihat src/lib/pdf.js).
 import { buildPdf, line, PAGE, rect, saveBlob, text, wrap } from '@/lib/pdf.js';
+import { offerOrderPdf } from './salesItemPdf.js';
 import { DOC } from './docTypes.js';
 import { paymentTerms, products, TODAY } from './data.js';
 import { computeTotals, formatDate, lineAmount, rupiah, taxLabel } from './utils.js';
@@ -24,6 +25,9 @@ export function invoicePdfBlob(sale, { customer, doc = DOC.invoice } = {}) {
   const D = doc.pdf;
   const t = computeTotals(sale);
   const term = paymentTerms.find((p) => p.value === sale.term)?.label;
+  if (doc.kind === 'quote' || doc.kind === 'order') {
+    return offerOrderPdf(sale, { customer, doc, term, t, productName });
+  }
   let c = '';
 
   // --- kepala dokumen ---

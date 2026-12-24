@@ -1,4 +1,4 @@
-// Rute modul Pembelian (disimpan di hash): #pembelian[/tab/<tab> | /fppbj/new | /fppbj/<id>[/edit] | /po/<id> | /receipt/<id> | /invoice/new[?from=<id,id>] | /invoice/<id> | /pr/new[?inv=<id,id>|?po=<id>] | /pr/<id> | /pv/<id>[/jurnal] | /invoice/<id>/jurnal | /receipt/<id>/jurnal].
+// Rute modul Pembelian (disimpan di hash): #pembelian[/tab/<tab> | /fppbj/new | /fppbj/<id>[/edit] | /po/<id> | /receipt/<id> | /invoice/new[?from=<id,id>] | /invoice/<id> | /pr/new[?inv=<id,id>|?po=<id>] | /pr/<id> | /pv/<id>[/jurnal] | /invoice/<id>/jurnal | /receipt/<id>/jurnal | /return/<id>[/jurnal]].
 // Tiap tab = satu menu di sidebar (submenu Pembelian), seperti di produksi.
 export const pembelianTabs = [
   { value: 'overview', label: 'Ringkasan Pembelian', title: 'Ringkasan Pembelian' },
@@ -33,6 +33,8 @@ export function parseHash(h) {
   if (a === 'invoice' && b === 'new') return { tab: 'bills', view: { name: 'invoice-new', receiptIds: from ? from.split(',').filter(Boolean) : [], poId: poFrom || null, dpPoId: q.get('dp') || null } };
   if (a === 'invoice' && b && b !== 'new' && c === 'jurnal') return { tab: 'bills', view: { name: 'journal', kind: 'invoice', id: b } };
   if (a === 'invoice' && b) return { tab: 'bills', view: { name: 'invoice', id: b } };
+  if (a === 'return' && b && c === 'jurnal') return { tab: 'returns', view: { name: 'journal', kind: 'return', id: b } };
+  if (a === 'return' && b) return { tab: 'returns', view: { name: 'return', id: b } };
   if (a === 'pr' && b === 'new') return { tab: 'payments', view: { name: 'pr-new', invoiceIds: invFrom ? invFrom.split(',').filter(Boolean) : [], poId: poFrom || null } };
   if (a === 'pr' && b) return { tab: 'payments', view: { name: 'pr', id: b } };
   if (a === 'pv' && b && c === 'jurnal') return { tab: 'payments', view: { name: 'journal', kind: 'pv', id: b } };
@@ -55,6 +57,7 @@ export function formatHash(v) {
     case 'receipt': return `#pembelian/receipt/${v.id}`;
     case 'invoice-new': return `#pembelian/invoice/new${v.dpPoId ? `?dp=${v.dpPoId}` : v.poId ? `?po=${v.poId}` : v.receiptIds?.length ? `?from=${v.receiptIds.join(',')}` : ''}`;
     case 'invoice': return `#pembelian/invoice/${v.id}`;
+    case 'return': return `#pembelian/return/${v.id}`;
     case 'pr-new': return `#pembelian/pr/new${v.poId ? `?po=${v.poId}` : v.invoiceIds?.length ? `?inv=${v.invoiceIds.join(',')}` : ''}`;
     case 'pr': return `#pembelian/pr/${v.id}`;
     case 'voucher': return `#pembelian/pv/${v.id}`;

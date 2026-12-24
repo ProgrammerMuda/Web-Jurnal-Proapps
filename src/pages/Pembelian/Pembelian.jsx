@@ -1,5 +1,5 @@
 // Modul Pembelian: permintaan → verifikasi → pengadaan (bidding / vendor tunggal) → PO → penerimaan → faktur → pembayaran.
-import { ActionIcon, Badge, Button, Card, Group, Menu, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Menu, Stack, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import {
   ArrowCounterClockwise,
@@ -14,17 +14,18 @@ import {
   Package,
 } from '@/components/Icon.jsx';
 import { PageIntro, ReferencePicker, StatusPill } from './components.jsx';
-import { CreditModal, DetailModal, DpInvoiceModal, PayModal, ReasonModal, RefundModal, RetentionReleaseModal, ReturnModal, ReceiptModal, VoucherModal } from './Dialogs.jsx';
+import { CreditModal, DpInvoiceModal, PayModal, ReasonModal, RefundModal, RetentionReleaseModal, ReturnModal, ReceiptModal, VoucherModal } from './Dialogs.jsx';
 import FppbjDetail from './FppbjDetail.jsx';
 import FppbjForm from './FppbjForm.jsx';
 import LaporanHutang from './LaporanHutang.jsx';
-import ListTab from './Lists.jsx';
-import ListStats from './ListStats.jsx';
+import ListPage from './Lists.jsx';
+import { openAllDates, openLastTab } from './period.js';
 import Overview from './Overview.jsx';
 import MenuActions from './MenuActions.jsx';
 import PoDetail from './PoDetail.jsx';
 import ReorderModal from './ReorderModal.jsx';
 import ReceiptDetail from './ReceiptDetail.jsx';
+import ReturnDetail from './ReturnDetail.jsx';
 import InvoiceDetail from './InvoiceDetail.jsx';
 import InvoiceForm from './InvoiceForm.jsx';
 import ExpenseList from './ExpenseList.jsx';
@@ -90,7 +91,7 @@ export default function Pembelian() {
     window.location.assign(formatHash(v));
     window.scrollTo({ top: 0 });
   };
-  const home = () => go({ name: 'tab', tab });
+  const home = () => openLastTab(tab);
 
   // Dipakai kaki halaman, yang muncul di semua tampilan modul ini.
   const debt = sum(pb.invoices, (i) => invTotals(i, pb.calc).balance);
@@ -147,7 +148,7 @@ export default function Pembelian() {
       rows: rd.receipt.map((p) => ({ id: p.id, number: p.number, vendor: vendorName(p.vendorId), value: rupiah(poTotal(p)), remain: `Sisa ${p.items.reduce((n, i) => n + remainingQty(p, i.id, pb.receipts), 0)} belum diterima` })),
       emptyTitle: 'Belum ada PO yang bisa diterima',
       emptyText: 'Penerimaan dicatat dari pesanan yang belum diterima penuh.',
-      emptyActions: [<Button key="b" size="xs" radius="md" variant="default" onClick={() => { close(); go({ name: 'tab', tab: 'orders' }); }}>Lihat PO</Button>, <Button key="c" size="xs" radius="md" onClick={() => { close(); go({ name: 'fppbj-new' }); }}>Buat permintaan</Button>],
+      emptyActions: [<Button key="b" size="xs" radius="md" variant="default" onClick={() => { close(); openAllDates('orders'); }}>Lihat PO</Button>, <Button key="c" size="xs" radius="md" onClick={() => { close(); go({ name: 'fppbj-new' }); }}>Buat permintaan</Button>],
       pick: ([id]) => setDialog({ type: 'receipt', poId: id }),
     },
     retention: {
@@ -354,16 +355,6 @@ export default function Pembelian() {
       )}
       {d?.type === 'return' && <ReturnModal opened onClose={close} invoice={pb.invoicesById[d.invoiceId]} pb={pb} />}
       {d?.type === 'credit' && <CreditModal opened onClose={close} invoice={pb.invoicesById[d.invoiceId]} pb={pb} />}
-      {d?.type === 'detail' && (
-        <DetailModal
-          opened
-          onClose={close}
-          kind={d.kind}
-          doc={pb[d.kind].find((x) => x.id === d.id)}
-          pb={pb}
-          onRefund={canCreate(pb.role, 'pv') ? () => setDialog({ type: 'refund', id: d.id }) : undefined}
-        />
-      )}
       {d?.type === 'refund' && pb.returns.some((x) => x.id === d.id) && <RefundModal opened onClose={close} ret={pb.returns.find((x) => x.id === d.id)} pb={pb} />}
       <ConfirmHost />
     </>
@@ -379,7 +370,7 @@ export default function Pembelian() {
   if (view.name === 'fppbj' && pb.fppbjById[view.id]) {
     return (
       <>
-        <FppbjDetail fppbj={pb.fppbjById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'fppbj' })} go={go} />
+        <FppbjDetail fppbj={pb.fppbjById[view.id]} pb={pb} onBack={() => openLastTab('fppbj')} go={go} />
         {dialogs}
       </>
     );
@@ -387,7 +378,7 @@ export default function Pembelian() {
   if (view.name === 'po' && pb.posById[view.id]) {
     return (
       <>
-        <PoDetail po={pb.posById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'orders' })} go={go} openDialog={setDialog} />
+        <PoDetail po={pb.posById[view.id]} pb={pb} onBack={() => openLastTab('orders')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
@@ -396,7 +387,16 @@ export default function Pembelian() {
   if (view.name === 'receipt' && pb.receiptsById[view.id]) {
     return (
       <>
-        <ReceiptDetail receipt={pb.receiptsById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'receipts' })} go={go} openDialog={setDialog} />
+        <ReceiptDetail receipt={pb.receiptsById[view.id]} pb={pb} onBack={() => openLastTab('receipts')} go={go} openDialog={setDialog} />
+        {dialogs}
+      </>
+    );
+  }
+
+  if (view.name === 'return' && pb.returns.some((r) => r.id === view.id)) {
+    return (
+      <>
+        <ReturnDetail ret={pb.returns.find((r) => r.id === view.id)} pb={pb} onBack={() => openLastTab('returns')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
@@ -409,7 +409,7 @@ export default function Pembelian() {
           pb={pb}
           initialInvoiceIds={view.invoiceIds}
           initialPoId={view.poId}
-          onBack={() => go({ name: 'tab', tab: 'payments' })}
+          onBack={() => openLastTab('payments')}
           onSaved={(id) => go({ name: 'pr', id })}
         />
       </>
@@ -423,7 +423,7 @@ export default function Pembelian() {
           initialReceiptIds={view.receiptIds}
           initialPoId={view.poId}
           initialDpPoId={view.dpPoId}
-          onBack={() => go({ name: 'tab', tab: 'bills' })}
+          onBack={() => openLastTab('bills')}
           onSaved={(id) => go({ name: 'invoice', id })}
         />
       </>
@@ -431,7 +431,7 @@ export default function Pembelian() {
   }
   if (view.name === 'expense-new') {
     const copy = view.copyFrom ? pb.invoicesById[view.copyFrom] : null;
-    return <ExpenseForm key={view.copyFrom ?? 'new'} pb={pb} copyFrom={copy} onBack={() => go(copy ? { name: 'expense', id: copy.id } : { name: 'tab', tab: 'expenses' })} onSaved={(id) => go({ name: 'expense', id })} />;
+    return <ExpenseForm key={view.copyFrom ?? 'new'} pb={pb} copyFrom={copy} onBack={() => (copy ? go({ name: 'expense', id: copy.id }) : openLastTab('expenses'))} onSaved={(id) => go({ name: 'expense', id })} />;
   }
   if (view.name === 'expense-edit' && pb.invoicesById[view.id]) {
     return <ExpenseForm key={view.id} pb={pb} editing={pb.invoicesById[view.id]} onBack={() => go({ name: 'expense', id: view.id })} onSaved={(id) => go({ name: 'expense', id })} />;
@@ -440,7 +440,7 @@ export default function Pembelian() {
   if ((view.name === 'expense' || view.name === 'invoice') && isExpense(pb.invoicesById[view.id])) {
     return (
       <>
-        <ExpenseDetail key={view.id} expense={pb.invoicesById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'expenses' })} go={go} openDialog={setDialog} />
+        <ExpenseDetail key={view.id} expense={pb.invoicesById[view.id]} pb={pb} onBack={() => openLastTab('expenses')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
@@ -448,17 +448,17 @@ export default function Pembelian() {
   if (view.name === 'invoice' && pb.invoicesById[view.id]) {
     return (
       <>
-        <InvoiceDetail invoice={pb.invoicesById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'bills' })} go={go} openDialog={setDialog} />
+        <InvoiceDetail invoice={pb.invoicesById[view.id]} pb={pb} onBack={() => openLastTab('bills')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
   }
 
   const journalDoc = view.name === 'journal'
-    ? ({ pv: pb.vouchersById, invoice: pb.invoicesById, receipt: pb.receiptsById }[view.kind ?? 'pv'] ?? {})[view.id]
+    ? ({ pv: pb.vouchersById, invoice: pb.invoicesById, receipt: pb.receiptsById, return: Object.fromEntries(pb.returns.map((r) => [r.id, r])) }[view.kind ?? 'pv'] ?? {})[view.id]
     : null;
   if (view.name === 'journal' && journalDoc) {
-    const kembali = isExpense(journalDoc) ? 'expense' : { pv: 'voucher', invoice: 'invoice', receipt: 'receipt' }[view.kind ?? 'pv'];
+    const kembali = isExpense(journalDoc) ? 'expense' : { pv: 'voucher', invoice: 'invoice', receipt: 'receipt', return: 'return' }[view.kind ?? 'pv'];
     return (
       <>
         <JournalDetail kind={view.kind ?? 'pv'} doc={journalDoc} pb={pb} onBack={() => go({ name: kembali, id: view.id })} go={go} />
@@ -469,7 +469,7 @@ export default function Pembelian() {
   if (view.name === 'voucher' && pb.vouchersById[view.id]) {
     return (
       <>
-        <VoucherDetail voucher={pb.vouchersById[view.id]} pb={pb} onBack={() => go({ name: 'tab', tab: 'payments' })} go={go} openDialog={setDialog} />
+        <VoucherDetail voucher={pb.vouchersById[view.id]} pb={pb} onBack={() => openLastTab('payments')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
@@ -478,7 +478,7 @@ export default function Pembelian() {
   if (view.name === 'pr' && pb.prs.some((p) => p.id === view.id)) {
     return (
       <>
-        <PrDetail pr={pb.prs.find((p) => p.id === view.id)} pb={pb} onBack={() => go({ name: 'tab', tab: 'payments' })} go={go} openDialog={setDialog} />
+        <PrDetail pr={pb.prs.find((p) => p.id === view.id)} pb={pb} onBack={() => openLastTab('payments')} go={go} openDialog={setDialog} />
         {dialogs}
       </>
     );
@@ -513,12 +513,7 @@ export default function Pembelian() {
           {tab === 'overview' ? (
             <Overview pb={pb} go={go} openDialog={setDialog} />
           ) : (
-            <>
-              <ListStats tab={tab} pb={pb} />
-              <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
-                <ListTab key={tab} tab={tab} pb={pb} go={go} openDialog={setDialog} />
-              </Card>
-            </>
+            <ListPage key={tab} tab={tab} pb={pb} go={go} openDialog={setDialog} />
           )}
         </>
       )}

@@ -16,7 +16,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', '
 const parts = (d) => d.split('-').map(Number);
 const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-const monthEnd = (d) => { const [y, m] = parts(d); return ymd(y, m, lastDay(y, m)); };
+export const monthEnd = (d) => { const [y, m] = parts(d); return ymd(y, m, lastDay(y, m)); };
 const isMonthStart = (d) => parts(d)[2] === 1;
 const isMonthEnd = (d) => d === monthEnd(d);
 // Geser n bulan; tanggal yang tidak ada di bulan tujuan (31 Feb) dipotong ke akhir bulan.
@@ -137,7 +137,7 @@ function yearColumns(from, to) {
 
 // Periode sebelumnya: preset bergeser sebesar satuannya; rentang bebas memakai rentang
 // sepanjang periode itu, tepat sebelum tanggal mulainya.
-function previousRange(range, preset) {
+export function previousRange(range, preset) {
   const unit = PRESETS.find((p) => p.value === preset)?.unit;
   if (unit) return shiftRange(range, -unit);
   const len = daysBetween(range[0], range[1]);
@@ -277,7 +277,8 @@ function ColumnField({ value, onChange, raw, setRaw, columns, options, mode, spa
   );
 }
 
-function RangeField({ wideDates, label, data, value, onChange, range, onRange, disabled: off, locked, note }) {
+// Satu isian periode: pilihan cepat + dari s.d.
+export function RangeField({ wideDates, label, data, value, onChange, range, onRange, disabled: off, locked, note, max = TODAY }) {
   const disabled = off || locked;
   const bad = invalid(range);
   return (
@@ -302,7 +303,7 @@ function RangeField({ wideDates, label, data, value, onChange, range, onRange, d
             style={{ flex: 1, minWidth: 0 }}
             aria-label={`${label}: dari tanggal`}
             value={range[0] ?? ''}
-            max={TODAY}
+            max={max ?? undefined}
             disabled={disabled}
             error={bad}
             onChange={(e) => onRange([e.currentTarget.value, range[1]])}
@@ -314,14 +315,14 @@ function RangeField({ wideDates, label, data, value, onChange, range, onRange, d
             style={{ flex: 1, minWidth: 0 }}
             aria-label={`${label}: sampai tanggal`}
             value={range[1] ?? ''}
-            max={TODAY}
+            max={max ?? undefined}
             disabled={disabled}
             error={bad}
             onChange={(e) => onRange([range[0], e.currentTarget.value])}
           />
         </Group>
       </Group>
-      {bad && <Text fz={12} c="red.8" mt={4}>Tanggal mulai setelah tanggal akhir. Laporan memakai urutan yang dibalik.</Text>}
+      {bad && <Text fz={12} c="red.8" mt={4}>Tanggal mulai setelah tanggal akhir. Urutannya dibalik otomatis.</Text>}
       {note && !bad && <Text fz={12} c="slate.6" mt={4}>{note}</Text>}
     </Box>
   );

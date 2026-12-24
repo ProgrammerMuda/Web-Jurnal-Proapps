@@ -1,7 +1,7 @@
 import PurchaseExport from './PurchaseExport.jsx';
 // Daftar dokumen per tab (permintaan, PO, Penerimaan, Faktur, Pembayaran, Retur) dengan pola tabel seperti halaman Kontak.
 import { approvalMessage, askConfirm } from './confirm.jsx';
-import { Badge, Box, Button, Group, Select, Stack, Table, Text, Tooltip } from '@mantine/core';
+import { Badge, Box, Button, Card, Group, Select, Stack, Table, Text, Tooltip } from '@mantine/core';
 import { useState } from 'react';
 import {
   ArrowCounterClockwise,
@@ -64,6 +64,9 @@ import {
 import { approvalState, canCreate, hidesPrices, isApproverTurn, prBlockedBySoD, receiptDoc, receiptKind, receiptName, signApproval } from './permissions.js';
 import { toast } from './usePb.js';
 import { useApproveReceipt } from './Dialogs.jsx';
+import { periodEmpty, SalesPeriodSelect, useSalesPeriod } from '../Penjualan/SalesPeriod.jsx';
+import ListStats from './ListStats.jsx';
+import { PURCHASE_ROUTE } from './period.js';
 
 const Money = ({ children, c }) => (
   <Text fz="sm" fw={700} c={c ?? 'slate.9'} ta="right" style={{ whiteSpace: 'nowrap' }}>{children}</Text>
@@ -83,11 +86,24 @@ function RouteBadge({ f }) {
   );
 }
 
-export default function ListTab({ tab, pb, go, openDialog }) {
+// Satu halaman daftar: kartu ringkas dan tabelnya memakai periode yang sama.
+export default function ListPage({ tab, pb, go, openDialog }) {
+  const [page, setPage] = useState(1);
+  const period = useSalesPeriod(tab, { withAll: true, route: PURCHASE_ROUTE, onPick: () => setPage(1) });
+  return (
+    <>
+      <ListStats tab={tab} pb={pb} period={period} />
+      <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
+        <ListTab tab={tab} pb={pb} go={go} openDialog={openDialog} period={period} page={page} setPage={setPage} />
+      </Card>
+    </>
+  );
+}
+
+function ListTab({ tab, pb, go, openDialog, period, page, setPage }) {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState(null);
   const [tagPick, setTagPick] = useState([]);
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
   const approveReceipt = useApproveReceipt(pb);
   // Setiap perubahan pencarian/filter mengembalikan ke halaman pertama.
@@ -97,23 +113,32 @@ export default function ListTab({ tab, pb, go, openDialog }) {
   };
   const vendor = (id) => pb.vendorsById[id]?.name ?? '—';
   const role = pb.role;
-  const shell = { query: q, onQuery: reset(setQ), page, setPage, pageSize, setPageSize };
+  // Pencarian mencakup semua tanggal, supaya dokumen lama tidak terlihat hilang.
+  const searching = !!q.trim();
+  const inList = (doc) => searching || period.has(doc);
+  const noneInPeriod = (noun) => periodEmpty(period, noun, !searching && !status && !tagPick.length);
+  const shell = {
+    query: q, onQuery: reset(setQ), page, setPage, pageSize, setPageSize,
+    flexSearch: true,
+    note: period.range && searching ? 'Hasil pencarian dari semua tanggal.' : null,
+  };
+  const periodFilter = <SalesPeriodSelect period={period} />;
   const statusFilter = (map) => (
-    <Select size="sm" radius="md" w={220} clearable placeholder="Semua status" data={statusOptions(map)} value={status} onChange={reset(setStatus)} />
+    <Select size="sm" radius="md" w={180} clearable placeholder="Semua status" data={statusOptions(map)} value={status} onChange={reset(setStatus)} />
   );
 
   if (tab === 'fppbj') {
-    const rows = pb.fppbj.filter((f) => match(q, f.number, f.purpose, requesterOf(f)) && (!status || fppbjStatus(f, pb.calc) === status));
+    const rows = pb.fppbj.filter((f) => inList(f) && match(q, f.number, f.purpose, requesterOf(f)) && (!status || fppbjStatus(f, pb.calc) === status));
     return (
       <ListShell
         {...shell}
         exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="permintaan"
         placeholder="Cari nomor, keperluan, atau peminta..."
-        filters={statusFilter(FPPBJ_STATUS)}
+        filters={<>{periodFilter}{statusFilter(FPPBJ_STATUS)}</>}
         head={[{ label: 'Permintaan & Tanggal' }, { label: 'Keperluan' }, { label: 'Jalur' }, { label: 'Status' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={900}
-        empty={pb.fppbj.length === 0 ? <EmptyState icon={ClipboardText} title="Belum ada permintaan" text="Pembelian dimulai dari permintaan dan Internal Office Memo yang disetujui atasan." actions={canCreate(role, 'fppbj') ? [<Button key="n" size="xs" radius="md" onClick={() => go({ name: 'fppbj-new' })}>Buat permintaan</Button>] : null} /> : undefined}
+        empty={pb.fppbj.length === 0 ? <EmptyState icon={ClipboardText} title="Belum ada permintaan" text="Pembelian dimulai dari permintaan dan Internal Office Memo yang disetujui atasan." actions={canCreate(role, 'fppbj') ? [<Button key="n" size="xs" radius="md" onClick={() => go({ name: 'fppbj-new' })}>Buat permintaan</Button>] : null} /> : noneInPeriod('permintaan')}
         rows={rows.map((f) => (
           <Table.Tr key={f.id}>
             <Table.Td>
@@ -160,7 +185,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     // "Menunggu ubah harga" bukan status PO, tapi ikut di filter supaya PO yang fakturnya
     // ditahan bisa dicari dari daftar.
     const statusOk = (p) => !status || (status === 'ubah_harga' ? priceChangePending(p) : poStatus(p, pb.calc) === status);
-    const rows = pb.pos.filter((p) => match(q, p.number, vendor(p.vendorId)) && statusOk(p));
+    const rows = pb.pos.filter((p) => inList(p) && match(q, p.number, vendor(p.vendorId)) && statusOk(p));
     return (
       <ListShell
         {...shell}
@@ -168,12 +193,15 @@ export default function ListTab({ tab, pb, go, openDialog }) {
         noun="pesanan"
         placeholder="Cari nomor atau vendor..."
         filters={
-          <Select size="sm" radius="md" w={220} clearable placeholder="Semua status" value={status} onChange={reset(setStatus)}
-            data={[...statusOptions(PO_STATUS), { value: 'ubah_harga', label: 'Menunggu ubah harga' }]} />
+          <>
+            {periodFilter}
+            <Select size="sm" radius="md" w={180} clearable placeholder="Semua status" value={status} onChange={reset(setStatus)}
+              data={[...statusOptions(PO_STATUS), { value: 'ubah_harga', label: 'Menunggu ubah harga' }]} />
+          </>
         }
         head={[{ label: 'Nomor & Tanggal' }, { label: 'Vendor' }, { label: 'Perkiraan Tiba' }, { label: 'Status' }, ...(noPrice ? [] : [{ label: 'Nilai', align: 'right' }, { label: 'Hutang ke Vendor', align: 'right' }]), { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={1000}
-        empty={pb.pos.length === 0 ? <EmptyState icon={ShoppingCart} title="Belum ada pesanan" text="PO (barang) dan SPK (jasa) dibuat dari permintaan yang pengadaannya sudah disetujui." /> : undefined}
+        empty={pb.pos.length === 0 ? <EmptyState icon={ShoppingCart} title="Belum ada pesanan" text="PO (barang) dan SPK (jasa) dibuat dari permintaan yang pengadaannya sudah disetujui." /> : noneInPeriod('pesanan')}
         rows={rows.map((p) => {
           const st = poStatus(p, pb.calc);
           const debt = sum(pb.invoices.filter((i) => i.poId === p.id), (i) => invTotals(i, pb.calc).balance);
@@ -211,17 +239,17 @@ export default function ListTab({ tab, pb, go, openDialog }) {
   }
 
   if (tab === 'receipts') {
-    const rows = pb.receipts.filter((r) => match(q, r.number, vendor(r.vendorId), r.doNumber, pb.posById[r.poId]?.number) && (!status || receiptStatus(r, pb.invoices) === status));
+    const rows = pb.receipts.filter((r) => inList(r) && match(q, r.number, vendor(r.vendorId), r.doNumber, pb.posById[r.poId]?.number) && (!status || receiptStatus(r, pb.invoices) === status));
     return (
       <ListShell
         {...shell}
         exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="penerimaan"
         placeholder="Cari nomor, vendor, atau surat jalan..."
-        filters={statusFilter(RECEIPT_STATUS)}
+        filters={<>{periodFilter}{statusFilter(RECEIPT_STATUS)}</>}
         head={[{ label: 'Penerimaan & Tanggal' }, { label: 'Vendor' }, { label: 'Surat Jalan / BAPP' }, { label: 'Jumlah Diterima', align: 'right' }, { label: 'Status' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={940}
-        empty={pb.receipts.length === 0 ? <EmptyState icon={Truck} title="Belum ada penerimaan" text="Penerimaan dicatat dari pesanan yang ada, saat barang sudah sampai atau pekerjaan sudah diserahterimakan." /> : undefined}
+        empty={pb.receipts.length === 0 ? <EmptyState icon={Truck} title="Belum ada penerimaan" text="Penerimaan dicatat dari pesanan yang ada, saat barang sudah sampai atau pekerjaan sudah diserahterimakan." /> : noneInPeriod('penerimaan')}
         rows={rows.map((r) => {
           const open = uninvoicedLines(r, pb.invoices).length > 0;
           return (
@@ -252,7 +280,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
     const all = purchaseInvoices(pb.invoices);
     const rows = all
       .map((i) => ({ i, t: invTotals(i, pb.calc) }))
-      .filter(({ i, t }) => match(q, i.number, i.vendorNo, vendor(i.vendorId), ...(i.tags ?? [])) && (!status || invStatus(i, t) === status) && matchTags(i, tagPick));
+      .filter(({ i, t }) => inList(i) && match(q, i.number, i.vendorNo, vendor(i.vendorId), ...(i.tags ?? [])) && (!status || invStatus(i, t) === status) && matchTags(i, tagPick));
     return (
       <ListShell
         {...shell}
@@ -261,15 +289,16 @@ export default function ListTab({ tab, pb, go, openDialog }) {
         placeholder="Cari nomor faktur, no. invoice vendor, vendor, atau tag..."
         filters={
           <>
+            {periodFilter}
             {/* Jatuh tempo sekarang salah satu status, jadi saringan terpisahnya dibuang:
                 dua kontrol untuk satu pertanyaan hanya bikin hasilnya saling meniadakan. */}
             {statusFilter(INV_STATUS)}
             <TagFilter options={tagsOf(all)} value={tagPick} onChange={reset(setTagPick)} />
           </>
         }
-        head={[{ label: 'Faktur & No. Vendor' }, { label: 'Vendor' }, { label: 'Jatuh Tempo' }, { label: 'Status' }, { label: 'Hutang', align: 'right' }, { label: 'Sisa Hutang', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
+        head={[{ label: 'Faktur & Tanggal' }, { label: 'Vendor' }, { label: 'Jatuh Tempo' }, { label: 'Status' }, { label: 'Hutang', align: 'right' }, { label: 'Sisa Hutang', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={1040}
-        empty={pb.invoices.length === 0 ? <EmptyState icon={Invoice} title="Belum ada faktur" text="Faktur dibuat dari penerimaan (FPB/BAPP) yang sudah dikonfirmasi, lalu dicocokkan 3 arah dengan PO." /> : undefined}
+        empty={pb.invoices.length === 0 ? <EmptyState icon={Invoice} title="Belum ada faktur" text="Faktur dibuat dari penerimaan (FPB/BAPP) yang sudah dikonfirmasi, lalu dicocokkan 3 arah dengan PO." /> : noneInPeriod('faktur')}
         rows={rows.map(({ i, t }) => {
           const late = t.balance > 0 && i.dueDate < TODAY;
           const po = pb.posById[i.poId];
@@ -278,7 +307,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
             <Table.Tr key={i.id}>
               <Table.Td>
                 <DocNumber onClick={() => go({ name: 'invoice', id: i.id })}>{i.number}</DocNumber>
-                <Sub>{i.vendorNo}</Sub>
+                <Sub>{[formatDate(i.date), i.vendorNo].filter(Boolean).join(' · ')}</Sub>
                 <TagBadges tags={i.tags} />
               </Table.Td>
               <Table.Td fz="sm" fw={600} c="slate.9">{vendor(i.vendorId)}</Table.Td>
@@ -305,17 +334,17 @@ export default function ListTab({ tab, pb, go, openDialog }) {
 
   if (tab === 'payments') {
     const vendorsOf = (p) => (p.vendorIds?.length ? p.vendorIds : [p.vendorId]);
-    const rows = pb.prs.filter((p) => match(q, p.number, ...vendorsOf(p).map(vendor), p.note, p.scheduledPayDate) && (!status || p.status === status));
+    const rows = pb.prs.filter((p) => inList(p) && match(q, p.number, ...vendorsOf(p).map(vendor), p.note, p.scheduledPayDate) && (!status || p.status === status));
     return (
       <ListShell
         {...shell}
         exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
         noun="Payment Request"
         placeholder="Cari nomor, penerima, atau catatan..."
-        filters={statusFilter(PR_STATUS)}
+        filters={<>{periodFilter}{statusFilter(PR_STATUS)}</>}
         head={[{ label: 'Payment Request & Tanggal' }, { label: 'Penerima' }, { label: 'Jenis' }, { label: 'Jadwal bayar' }, { label: 'Status' }, { label: 'Payment Voucher' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
         minWidth={1200}
-        empty={pb.prs.length === 0 ? <EmptyState icon={Wallet} title="Belum ada Payment Request" text="Payment Request DP dibuat dari PO, pelunasan dibuat dari faktur. Approver menyetujui, Finance membayar." /> : undefined}
+        empty={pb.prs.length === 0 ? <EmptyState icon={Wallet} title="Belum ada Payment Request" text="Payment Request DP dibuat dari PO, pelunasan dibuat dari faktur. Approver menyetujui, Finance membayar." /> : noneInPeriod('Payment Request')}
         rows={rows.map((p) => {
           const pvs = pb.vouchersOfPr(p.id);
           const pv = pvs[0];
@@ -384,19 +413,21 @@ export default function ListTab({ tab, pb, go, openDialog }) {
   }
 
   // retur
-  const rows = pb.returns.filter((r) => match(q, r.number, vendor(r.vendorId), r.reason, pb.invoicesById[r.invoiceId]?.number));
+  const rows = pb.returns.filter((r) => inList(r) && match(q, r.number, vendor(r.vendorId), r.reason, pb.invoicesById[r.invoiceId]?.number));
   return (
     <ListShell
       {...shell}
+      exportMenu={<PurchaseExport kind={tab} pb={pb} documents={rows} />}
+      filters={periodFilter}
       noun="retur"
       placeholder="Cari nomor, vendor, alasan, atau faktur..."
       head={[{ label: 'Retur & Tanggal' }, { label: 'Vendor' }, { label: 'Referensi Faktur' }, { label: 'Alasan' }, { label: 'Penyelesaian' }, { label: 'Status' }, { label: 'Nilai Retur', align: 'right' }, { label: 'Aksi', align: 'right', w: 70 }]}
       minWidth={1120}
-      empty={pb.returns.length === 0 ? <EmptyState icon={ArrowCounterClockwise} title="Belum ada retur pembelian" text="Barang ditolak saat diterima cukup dicatat di FPB. Retur dibuat dari faktur bila barang dikembalikan ke vendor setelah difaktur." /> : undefined}
+      empty={pb.returns.length === 0 ? <EmptyState icon={ArrowCounterClockwise} title="Belum ada retur pembelian" text="Barang ditolak saat diterima cukup dicatat di FPB. Retur dibuat dari faktur bila barang dikembalikan ke vendor setelah difaktur." /> : noneInPeriod('retur')}
       rows={rows.map((r) => (
         <Table.Tr key={r.id}>
           <Table.Td>
-            <DocNumber onClick={() => openDialog({ type: 'detail', kind: 'returns', id: r.id })}>{r.number}</DocNumber>
+            <DocNumber onClick={() => go({ name: 'return', id: r.id })}>{r.number}</DocNumber>
             <Sub>{formatDate(r.date)}</Sub>
           </Table.Td>
           <Table.Td fz="sm" fw={600} c="slate.9">{vendor(r.vendorId)}</Table.Td>
@@ -407,7 +438,7 @@ export default function ListTab({ tab, pb, go, openDialog }) {
           <Table.Td><Money>{rupiah(returnGross(r, pb.invoices))}</Money></Table.Td>
           <Table.Td ta="right">
             <RowMenu label={r.number} items={[
-              { label: 'Lihat Rincian', icon: Eye, onClick: () => openDialog({ type: 'detail', kind: 'returns', id: r.id }) },
+              { label: 'Lihat Rincian', icon: Eye, onClick: () => go({ name: 'return', id: r.id }) },
               returnState(r, pb) === 'menunggu_refund' && canCreate(role, 'pv') && { label: 'Catat refund diterima', icon: CurrencyCircleDollar, onClick: () => openDialog({ type: 'refund', id: r.id }) },
             ]} />
           </Table.Td>

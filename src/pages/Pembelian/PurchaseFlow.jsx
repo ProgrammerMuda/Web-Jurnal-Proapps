@@ -103,7 +103,7 @@ const Pill = ({ label, color }) => (
 );
 
 // Telusuri rantai dokumen mulai dari dokumen yang sedang dibuka.
-// current = { kind: 'fppbj' | 'po' | 'receipt' | 'invoice' | 'pr' | 'voucher', id }
+// current = { kind: 'fppbj' | 'po' | 'receipt' | 'invoice' | 'pr' | 'voucher' | 'return', id }
 export function resolveChain(current, pb) {
   const { kind, id } = current;
   let fppbj = null;
@@ -118,6 +118,7 @@ export function resolveChain(current, pb) {
     if (kind === 'po') poId = id;
     if (kind === 'receipt') poId = pb.receiptsById[id]?.poId;
     if (kind === 'invoice') poId = pb.invoicesById[id]?.poId;
+    if (kind === 'return') poId = pb.invoicesById[pb.returns.find((r) => r.id === id)?.invoiceId]?.poId;
     if (kind === 'pr' || kind === 'voucher') {
       const pr = kind === 'pr' ? pb.prsById[id] : pb.prsById[(pb.vouchersById[id]?.prIds ?? [])[0]];
       poId = pr?.poId ?? pb.invoicesById[(pr?.invoiceIds ?? [])[0]]?.poId;

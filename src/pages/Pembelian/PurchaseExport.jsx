@@ -2,7 +2,7 @@ import { Button, Menu } from '@mantine/core';
 import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls } from '@/components/Icon.jsx';
 import { exportPurchase } from './purchaseExport.js';
 
-// meta: data tambahan yang hanya dimiliki halaman detail (saldo rekening Payment Request).
+// meta juga memuat tab dan satuan baris untuk daftar Hutang Usaha.
 export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf }) {
   const exportAs = (format) => exportPurchase({ kind, pb, documents, doc, meta, format });
   return (
@@ -20,7 +20,7 @@ export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf }
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>{doc ? doc.number : `Ekspor ${documents.length} dokumen sesuai filter`}</Menu.Label>
+        <Menu.Label>{doc ? doc.number : `Ekspor ${documents.length} ${meta?.unit ?? 'dokumen'} sesuai filter`}</Menu.Label>
         {(onPdf || documents) && (
           <Menu.Item leftSection={<FilePdf size={18} />} onClick={onPdf ?? (() => exportAs('pdf'))}>
             Dokumen PDF (.pdf)

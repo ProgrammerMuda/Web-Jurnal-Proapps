@@ -36,6 +36,7 @@ import {
   QUOTE_VALID_DAYS,
 } from './quotes.js';
 import { formatHash, parseHash } from './routes.js';
+import { openLastTab } from './SalesPeriod.jsx';
 import { formatAddress } from '@/pages/Kontak/utils.js';
 import { paymentTerms, TODAY } from './data.js';
 import {
@@ -217,7 +218,7 @@ function SalePage({ view }) {
       }
       editing={editing}
       initialCustomerId={view.customerId}
-      onCancel={() => goHash(editing ? { name: 'invoice', id: editing.id } : { name: 'tab', tab: 'invoices' })}
+      onCancel={() => (editing ? goHash({ name: 'invoice', id: editing.id }) : openLastTab('invoices'))}
       onSave={save}
     />
   );
@@ -261,7 +262,7 @@ function QuotePage({ view }) {
       editing={editing}
       initialCustomerId={view.customerId}
       onCancel={() =>
-        goHash(editing ? { name: 'quote', id: editing.id } : { name: 'tab', tab: 'quotes' })
+        (editing ? goHash({ name: 'quote', id: editing.id }) : openLastTab('quotes'))
       }
       onSave={save}
     />
@@ -333,7 +334,7 @@ function OrderPage({ view }) {
       editing={editing}
       initialCustomerId={view.customerId}
       onCancel={() =>
-        goHash(editing ? { name: 'order', id: editing.id } : { name: 'tab', tab: 'orders' })
+        (editing ? goHash({ name: 'order', id: editing.id }) : openLastTab('orders'))
       }
       onSave={save}
     />
@@ -380,7 +381,7 @@ function ReturnPage({ view }) {
       sale={sale}
       numberTaken={(n, id) => numberTaken(salesReturns, n, id)}
       onCancel={() =>
-        goHash(editing ? { name: 'return', id: editing.id } : { name: 'tab', tab: 'returns' })
+        (editing ? goHash({ name: 'return', id: editing.id }) : openLastTab('returns'))
       }
       onSave={save}
     />

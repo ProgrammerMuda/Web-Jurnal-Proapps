@@ -164,7 +164,7 @@ function pembelianEntries(rawPb, ctx) {
       date: ret.date,
       title: 'Retur pembelian',
       ref: ret.number,
-      href: pembelianHash({ name: 'invoice', id: ret.invoiceId }),
+      href: pembelianHash({ name: 'return', id: ret.id }),
       lines,
     }));
     const refund = refundJournal(ret, pb);
@@ -175,7 +175,7 @@ function pembelianEntries(rawPb, ctx) {
         date: ret.refund.date,
         title: 'Refund retur pembelian',
         ref: ret.number,
-        href: pembelianHash({ name: 'invoice', id: ret.invoiceId }),
+        href: pembelianHash({ name: 'return', id: ret.id }),
         lines: refund,
       }));
     }

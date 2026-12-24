@@ -2,11 +2,12 @@ import { BUCKETS } from '@/lib/aging.js';
 // Hutang Usaha: sisa tagihan per faktur, penerima, dan retensi pembelian.
 import { useMemo, useState } from 'react';
 import { Anchor, Badge, Box, Button, Card, Group, Progress, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
-import { ChartBar, CheckCircle, Clock, DownloadSimple, Eye, Invoice, Money, Package, Storefront, LockSimple, Warning } from '@/components/Icon.jsx';
+import { ChartBar, CheckCircle, Clock, Eye, Invoice, Money, Package, Storefront, LockSimple, Warning } from '@/components/Icon.jsx';
 import StatCards from '@/components/StatCards.jsx';
 import { Quiet } from '@/components/overview.jsx';
 import rowClasses from '@/components/overview.module.css';
-import { downloadCsv } from '@/pages/Kontak/utils.js';
+import PurchaseExport from './PurchaseExport.jsx';
+import { paymentState, releaseInfo } from './payableList.js';
 import { DocNumber, ListShell, PageIntro, RowMenu, TabBar } from './components.jsx';
 import { TODAY } from './data.js';
 import { canCreate } from './permissions.js';
@@ -40,9 +41,7 @@ function AgeBadge({ late }) {
 
 // Sudah sejauh mana sisa hutang faktur ini diajukan bayar (Payment Request).
 function PayState({ t }) {
-  if (t.free <= 0) return <Text fz="xs" c="slate.8">Sudah diajukan</Text>;
-  if (t.free < t.balance) return <Text fz="xs" c="orange.8">Sebagian diajukan</Text>;
-  return <Text fz="xs" c="orange.8">Belum diajukan</Text>;
+  return <Text fz="xs" c={t.free <= 0 ? 'slate.8' : 'orange.8'}>{paymentState(t)}</Text>;
 }
 
 function CardHead({ title, text, right }) {
@@ -179,12 +178,6 @@ export default function LaporanHutang({ pb, go }) {
     setPage(1);
   };
 
-  const exportCsv = () =>
-    downloadCsv(`hutang-usaha-${TODAY}.csv`, [
-      ['No. Faktur', 'No. tagihan', 'Penerima', 'Tanggal', 'Jatuh tempo', 'Hari terlambat', 'Kelompok umur', 'Total', 'Dibayar', 'Sisa'],
-      ...filteredRows.map((r) => [r.inv.number, r.inv.vendorNo, vname(r.vendorId), r.inv.date, r.inv.dueDate, Math.max(r.late, 0), BUCKETS.find((b) => b.key === r.bucket).label, r.t.total, r.t.paid, r.t.balance]),
-    ]);
-
   const stats = [
     {
       label: 'Total Hutang',
@@ -300,9 +293,7 @@ export default function LaporanHutang({ pb, go }) {
     { label: 'Sisa retensi', align: 'right' }, { label: 'Pelepasan' }, { label: 'Aksi', w: 60 },
   ];
   const retentionRows = filteredRetensi.map(({ po, rt }) => {
-    const bisa = rt.maintenanceEnd && rt.maintenanceEnd <= TODAY;
-    const sudahDilepas = rt.balance <= 0;
-    const tanggalDilepas = rt.releases.map((i) => i.date).filter(Boolean).sort().at(-1);
+    const release = releaseInfo(rt);
     return (
       <Table.Tr key={po.id}>
         <Table.Td>
@@ -314,11 +305,11 @@ export default function LaporanHutang({ pb, go }) {
         <Table.Td ta="right"><Amount value={rt.released} /></Table.Td>
         <Table.Td ta="right"><Amount value={rt.balance} strong /></Table.Td>
         <Table.Td>
-          <Badge size="sm" radius="sm" variant="light" color={sudahDilepas ? 'gray' : !rt.billedAll ? 'gray' : bisa ? 'green' : 'orange'} tt="none" fw={600}>
-            {sudahDilepas ? 'Sudah dilepas' : !rt.billedAll ? 'Termin belum lengkap' : bisa ? 'Bisa dilepas' : 'Masa pemeliharaan'}
+          <Badge size="sm" radius="sm" variant="light" color={release.color} tt="none" fw={600}>
+            {release.status}
           </Badge>
           <Text fz="xs" c="slate.7" mt={4}>
-            {sudahDilepas && tanggalDilepas ? `Dilepas ${formatDate(tanggalDilepas)}` : rt.maintenanceEnd ? `Jadwal ${formatDate(rt.maintenanceEnd)}` : 'Tanggal belum ditentukan'}
+            {release.date}
           </Text>
         </Table.Td>
         <Table.Td ta="center"><RowMenu label={po.number} items={[{ label: 'Lihat pesanan', icon: Eye, onClick: () => go({ name: 'po', id: po.id }) }]} /></Table.Td>
@@ -332,9 +323,9 @@ export default function LaporanHutang({ pb, go }) {
     { value: 'retention', label: `Retensi (${retensi.length})`, icon: LockSimple },
   ];
   const view = {
-    vendors: { head: vendorHead, rows: vendorRows, noun: 'penerima', minWidth: 1100 },
-    invoices: { head: invoiceHead, rows: invoiceRows, noun: 'faktur', minWidth: 1280 },
-    retention: { head: retentionHead, rows: retentionRows, noun: 'pesanan', minWidth: 1080 },
+    vendors: { documents: byVendor, head: vendorHead, rows: vendorRows, noun: 'penerima', minWidth: 1100 },
+    invoices: { documents: filteredRows, head: invoiceHead, rows: invoiceRows, noun: 'faktur', minWidth: 1280 },
+    retention: { documents: filteredRetensi, head: retentionHead, rows: retentionRows, noun: 'pesanan', minWidth: 1080 },
   }[tab];
 
   return (
@@ -343,11 +334,6 @@ export default function LaporanHutang({ pb, go }) {
         icon={ChartBar}
         title="Hutang Usaha"
         description={`Sisa hutang ke penerima per ${formatDate(TODAY)}, dihitung dari faktur pembelian dan biaya yang belum lunas. Tinjau umur hutang dan ajukan pembayaran dari sini.`}
-        actions={
-          <Button variant="default" radius="md" leftSection={<DownloadSimple size={16} />} onClick={exportCsv} disabled={!rows.length}>
-            Ekspor
-          </Button>
-        }
       />
 
       <StatCards items={stats} />
@@ -368,6 +354,8 @@ export default function LaporanHutang({ pb, go }) {
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <TabBar tabs={tabs} value={tab} onChange={(v) => { setTab(v); setPage(1); }} />
         <ListShell
+          flexSearch
+          exportMenu={<PurchaseExport kind="payables" pb={pb} documents={view.documents} meta={{ tab, unit: view.noun }} />}
           query={query}
           onQuery={(v) => { setQuery(v); setPage(1); }}
           placeholder={tab === 'retention' ? 'Cari nomor pesanan atau vendor...' : 'Cari nomor faktur, tagihan, atau penerima...'}

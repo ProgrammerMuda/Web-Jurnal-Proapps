@@ -8,8 +8,9 @@
 //                     invoicePdf / prPdf / voucherPdf
 //   purchaseSheet.js  merender model itu ke lembar Excel dan ke baris CSV
 //
-// meta hanya dipakai Payment Request: saldo rekening dan pemindahan dananya dihitung dari buku
+// meta untuk Payment Request: saldo rekening dan pemindahan dananya dihitung dari buku
 // besar di halaman detailnya, sama dengan yang dicetak di PDF.
+import { payableListModel } from './payableList.js';
 import { saveBlob } from '@/lib/pdf.js';
 import { purchaseListPdf } from './purchaseListPdf.js';
 import { downloadXlsx } from '@/lib/xlsx.js';
@@ -18,7 +19,10 @@ import { docModel, listModel } from './purchaseDocs.js';
 import { toCsv, toXlsx } from './purchaseSheet.js';
 
 export function exportPurchase({ kind, pb, documents, doc, meta, format }) {
-  const model = doc ? docModel(kind, doc, pb, meta) : documents?.length ? listModel(kind, documents, pb) : null;
+  if (!doc && !documents?.length) return;
+  const model = doc ? docModel(kind, doc, pb, meta)
+    : kind === 'payables' ? payableListModel(meta.tab, documents, pb)
+    : listModel(kind, documents, pb);
   if (!model) return;
   const filename = `${model.filename}.${format}`;
   if (format === 'pdf') saveBlob(purchaseListPdf(model), filename);

@@ -7,6 +7,8 @@ import StatCards from '@/components/StatCards.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill } from './components.jsx';
 import PurchaseExport from './PurchaseExport.jsx';
 import { TODAY } from './data.js';
+import { periodEmpty, SalesPeriodSelect, useSalesPeriod } from '../Penjualan/SalesPeriod.jsx';
+import { PURCHASE_ROUTE } from './period.js';
 import { EXPENSE_STATUS, expenseGross, expenseLineName, expensesOf, expenseStatus } from './expenses.js';
 import { canCreate } from './permissions.js';
 import { expenseTasks } from './expenseTasks.js';
@@ -41,6 +43,8 @@ export default function ExpenseList({ pb, go }) {
   const [tagPick, setTagPick] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
+  const period = useSalesPeriod('expenses', { withAll: true, route: PURCHASE_ROUTE, onPick: () => setPage(1) });
+  const di = period.range ? ` · ${period.label}` : '';
   // Ganti peran: kembali ke halaman pertama. Disetel saat render, bukan lewat effect.
   const [pageRole, setPageRole] = useState(role);
   if (pageRole !== role) {
@@ -55,11 +59,12 @@ export default function ExpenseList({ pb, go }) {
   });
   const actionableIds = new Set(tasks.flatMap((task) => task.expenseIds));
 
-  const month = TODAY.slice(0, 7);
-  const by = (key) => rows.filter((r) => FILTERS[key].match(r.status));
+  // Kartu dan tabel mengikuti periode; tombol "Perlu tindakan" tetap memuat semua tanggal.
+  const inPeriod = rows.filter((r) => period.has(r.exp));
+  const by = (key) => inPeriod.filter((r) => FILTERS[key].match(r.status));
   const verif = by('verifikasi');
   const unpaid = by('unpaid');
-  const thisMonth = rows.filter((r) => r.exp.stage === 'dibukukan' && !r.exp.cancelled && r.exp.date.startsWith(month));
+  const booked = inPeriod.filter((r) => r.exp.stage === 'dibukukan' && !r.exp.cancelled);
 
   const pick = (key) => {
     setFilter(filter === key ? 'all' : key);
@@ -69,7 +74,7 @@ export default function ExpenseList({ pb, go }) {
     {
       label: 'Menunggu Verifikasi',
       value: String(verif.length),
-      hint: verif.length ? `${rupiahShort(sum(verif, (r) => r.gross))} · Building Manager` : 'Tidak ada antrean',
+      hint: verif.length ? `${rupiahShort(sum(verif, (r) => r.gross))} · Building Manager${di}` : `Tidak ada antrean${di}`,
       icon: Clock,
       onClick: () => pick('verifikasi'),
       active: filter === 'verifikasi',
@@ -77,21 +82,22 @@ export default function ExpenseList({ pb, go }) {
     {
       label: 'Belum Dibayar',
       value: rupiahShort(sum(unpaid, (r) => r.t.balance)),
-      hint: unpaid.length ? `${unpaid.length} biaya · masuk Hutang Usaha` : 'Semua sudah lunas',
+      hint: unpaid.length ? `${unpaid.length} biaya · masuk Hutang Usaha${di}` : `Tidak ada yang belum lunas${di}`,
       icon: Wallet,
       onClick: () => pick('unpaid'),
       active: filter === 'unpaid',
     },
     {
-      label: 'Biaya Bulan Ini',
-      value: rupiahShort(sum(thisMonth, (r) => r.t.dpp)),
-      hint: `${thisMonth.length} biaya dibukukan · sebelum pajak`,
+      label: 'Biaya Dibukukan',
+      value: rupiahShort(sum(booked, (r) => r.t.dpp)),
+      hint: `${booked.length} biaya · sebelum pajak${di}`,
       icon: Receipt,
     },
   ];
 
   const q = query.trim().toLowerCase();
-  const shown = rows
+  // Pencarian mencakup semua tanggal, supaya biaya lama tidak terlihat hilang.
+  const shown = (q ? rows : inPeriod)
     .filter((r) => FILTERS[filter].match(r.status))
     .filter((r) => matchTags(r.exp, tagPick))
     .filter((r) => !q || [r.exp.number, r.exp.vendorNo, vname(r.exp.vendorId), ...r.exp.lines.flatMap((l) => [expenseLineName(l), l.desc]), ...(r.exp.tags ?? [])].some((v) => v?.toLowerCase().includes(q)));
@@ -176,15 +182,18 @@ export default function ExpenseList({ pb, go }) {
       <StatCards items={stats} />
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <ListShell
+          flexSearch
+          note={period.range && q ? 'Hasil pencarian dari semua tanggal.' : null}
           query={query}
           onQuery={(v) => { setQuery(v); setPage(1); }}
           placeholder="Cari nomor, penerima, nama biaya, keterangan, atau tag..."
           filters={
             <>
+              <SalesPeriodSelect period={period} />
               <Select
                 size="sm"
                 radius="md"
-                w={210}
+                w={190}
                 allowDeselect={false}
                 aria-label="Saring status"
                 data={Object.entries(FILTERS).map(([value, f]) => ({ value, label: f.label }))}
@@ -205,7 +214,7 @@ export default function ExpenseList({ pb, go }) {
           setPageSize={setPageSize}
           empty={rows.length === 0 ? (
             <EmptyState icon={Receipt} title="Belum ada biaya" text="Ajukan tagihan operasional seperti listrik, air, atau internet. Isi akun dan pajaknya, lalu lampirkan bukti untuk diverifikasi Building Manager." />
-          ) : undefined}
+          ) : periodEmpty(period, 'biaya', !q && filter === 'all' && !tagPick.length)}
         />
       </Card>
     </>

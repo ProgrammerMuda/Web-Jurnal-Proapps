@@ -377,7 +377,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
                 <DataTable bare head={[{ label: 'Nomor' }, { label: 'Alasan' }, { label: 'Penyelesaian' }, { label: 'Status' }, { label: 'Nilai', align: 'right' }]} minWidth={520}>
                   {returns.map((r) => (
                     <Table.Tr key={r.id}>
-                      <Table.Td><DocNumber onClick={() => openDialog({ type: 'detail', kind: 'returns', id: r.id })}>{r.number}</DocNumber></Table.Td>
+                      <Table.Td><DocNumber onClick={() => go({ name: 'return', id: r.id })}>{r.number}</DocNumber></Table.Td>
                       <Table.Td fz="sm">{r.reason}</Table.Td>
                       <Table.Td fz="sm">{SETTLEMENT_LABEL[r.settlement]}</Table.Td>
                       <Table.Td><StatusPill map={RETURN_STATUS} status={returnState(r, pb)} size="xs" /></Table.Td>

@@ -507,6 +507,33 @@ export const returnBilled = (r, inv) =>
       ?? inv?.lines.find((x) => x.itemId === l.itemId);
     return Math.round(dpp) + Math.round(dpp * lineRate(il)) + Math.round(r.freightRefunded ? l.qty * (l.freight ?? 0) : 0);
   });
+// Rincian per baris untuk halaman rincian, PDF, dan Excel; totalnya selalu sama dengan returnBilled.
+const returnInvLine = (l, inv) => inv?.lines.find((x) => x.itemId === l.itemId && (!l.receiptId || x.receiptId === l.receiptId))
+  ?? inv?.lines.find((x) => x.itemId === l.itemId);
+export const returnLines = (r, pb) => {
+  const inv = pb.invoicesById?.[r.invoiceId];
+  return r.lines.map((l) => {
+    const il = returnInvLine(l, inv);
+    const item = pb.posById?.[il?.poId ?? inv?.poId]?.items.find((i) => i.id === l.itemId);
+    const rate = lineRate(il);
+    return {
+      desc: item?.desc ?? il?.desc ?? 'Barang',
+      unit: item?.unit ?? il?.unit ?? '',
+      receipt: pb.receiptsById?.[l.receiptId ?? il?.receiptId],
+      qty: l.qty,
+      price: l.price,
+      rate,
+      taxText: ppnLabel([{ ppnRate: rate }]),
+      dpp: Math.round(l.qty * l.price),
+    };
+  });
+};
+export const returnTotals = (r, inv) => {
+  const dpp = sum(r.lines, (l) => Math.round(l.qty * l.price));
+  const ppn = sum(r.lines, (l) => Math.round(l.qty * l.price * lineRate(returnInvLine(l, inv))));
+  const total = returnBilled(r, inv);
+  return { dpp, ppn, freight: total - dpp - ppn, total };
+};
 export const returnGross = (r, invoices) => returnBilled(r, invoices.find((x) => x.id === r.invoiceId));
 // Saldo kredit vendor = kredit dari retur - yang sudah dipakai di faktur mana pun (kecuali yang dibatalkan).
 export function vendorCredit(vendorId, { returns, invoices }) {
