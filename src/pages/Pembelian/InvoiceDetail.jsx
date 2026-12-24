@@ -13,7 +13,6 @@ import { useData } from '@/lib/store.jsx';
 import { purchaseAssetsForInvoice } from '@/pages/Aset/purchaseAssets.js';
 import { personLabel, TODAY } from './data.js';
 import { ReasonModal } from './Dialogs.jsx';
-import { downloadInvoice } from './invoicePdf.js';
 import { PrActions } from './PoDetail.jsx';
 import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { isAutoSettlement } from './autoSettle.js';
@@ -63,7 +62,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
   // Saldo kredit vendor yang masih bisa dialokasikan ke faktur ini.
   const credit = cancelled ? 0 : vendorCredit(inv.vendorId, pb) + (inv.credit ?? 0);
   const cancelInvoice = (note) => {
-    pb.update('invoices', inv.id, (d) => ({ ...d, cancelled: true, cancelledAt: TODAY, cancelNote: note, cancelledBy: personLabel(role) }));
+    pb.update('invoices', inv.id, (d) => ({ ...d, originalTotal: t.total, cancelled: true, cancelledAt: TODAY, cancelNote: note, cancelledBy: personLabel(role) }));
     if (registeredAssets.length) setAset((state) => ({
       ...state,
       assets: state.assets.filter((a) => a.purchaseInvoiceId !== inv.id || a.activatedAt),
@@ -159,10 +158,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
           {/* Aksi utama satu tombol; sisanya masuk menu titik tiga. */}
           <Group gap="xs">
             {/* Dokumen yang sudah terbuat selalu bisa diunduh, oleh peran mana pun. */}
-            <PurchaseExport kind="bills" pb={pb} doc={inv} onPdf={() => {
-                downloadInvoice(inv, { vendor, po, posById: pb.posById, receiptsById: pb.receiptsById, prs, totals: t });
-                toast('Faktur diunduh sebagai PDF.');
-              }} />
+            <PurchaseExport kind="bills" pb={pb} doc={inv} onPdfSaved={() => toast('Faktur diunduh sebagai PDF.')} />
             {!cancelled && canCreate(role, 'invoice') ? (
               <>
                 {/* Tombol ini membuat Payment Request, bukan mengeluarkan uang — kasnya baru

@@ -300,16 +300,16 @@ export function toXlsx(model) {
     // kalau tidak angkanya menempel ke teks di sebelahnya.
     const gap = cols.map((c, i) => alignOf(c) === 'right' && cols[i + 1] && alignOf(cols[i + 1]) !== 'right');
     if (title) one(26, 0, n, { v: title }, { size: 11, bold: true, color: K.ink, valign: 'bottom' });
-    const salesList = model.section === 'Penjualan' && fill;
+    const listHeader = !!model.widths && fill;
     const rh = row(fill ? 28 : 24);
     cols.forEach((c, i) => {
       put(rh, at[i], spans[i], { v: c.label }, {
         size: 8,
         bold: true,
-        color: salesList ? K.white : K.label,
+        color: listHeader ? K.white : K.label,
         align: alignOf(c),
         wrap: true,
-        ...(fill ? { fill: salesList ? '1B4399' : K.panel, indent: 1 } : { border: { bottom: 'thin' }, borderColor: K.rule, valign: 'bottom', ...(gap[i] && { indent: 1 }) }),
+        ...(fill ? { fill: listHeader ? '1B4399' : K.panel, indent: 1 } : { border: { bottom: 'thin' }, borderColor: K.rule, valign: 'bottom', ...(gap[i] && { indent: 1 }) }),
       });
     });
     const numbered = cols[0]?.label === 'NO';

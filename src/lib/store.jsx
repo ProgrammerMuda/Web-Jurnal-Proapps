@@ -254,6 +254,36 @@ function fixDirectStockSeed(raw) {
   };
 }
 
+// Dokumen contoh yang tersimpan sebelum jejak persetujuannya dicatat dilengkapi dari seed.
+// Hanya yang sudah disetujui dan belum punya tanda tangan; dokumen buatan pengguna tidak disentuh.
+function fillSeedApprovals(raw) {
+  const fill = (docs, seeds, patch) => {
+    const seed = Object.fromEntries(seeds.map((d) => [d.id, d]));
+    return (docs ?? seeds).map((d) => (seed[d.id] ? patch(d, seed[d.id]) : d));
+  };
+  const logOf = (d, s) => (!d.log?.length && s.log ? { log: s.log } : {});
+  const creatorOf = (d, s) => ({ ...d, createdBy: d.createdBy ?? s.createdBy, createdAt: d.createdAt ?? s.createdAt });
+  const open = ['diajukan', 'ditolak', 'dibatalkan'];
+  return {
+    pos: fill(raw.pos, posSeed, (d, s) => (s.approvals ? { ...d, ...logOf(d, s), approvals: d.approvals ?? s.approvals } : d)),
+    receipts: fill(raw.receipts, receiptsSeed, (d, s) =>
+      s.approvals && (d.status ?? 'dikonfirmasi') === 'dikonfirmasi' ? { ...d, ...logOf(d, s), approvals: d.approvals ?? s.approvals } : d),
+    invoices: fill(raw.invoices, invoicesSeed, creatorOf),
+    returns: fill(raw.returns, returnsSeed, creatorOf),
+    fppbj: fill(raw.fppbj, fppbjSeed, (d, s) => {
+      const next = d.status === 'draf' ? d : { ...d, ...logOf(d, s) };
+      const same = s.procurement?.log && d.procurement?.status === s.procurement.status;
+      if (!same) return next;
+      const approvals = d.procurement.approvals ?? s.procurement.approvals;
+      return { ...next, procurement: { ...d.procurement, ...logOf(d.procurement, s.procurement), ...(approvals && { approvals }) } };
+    }),
+    prs: fill(raw.prs, prsSeed, (d, s) =>
+      s.approvals && !d.approvals && !open.includes(d.status) ? { ...d, ...logOf(d, s), date: s.date, approvals: s.approvals } : d),
+    vouchers: fill(raw.vouchers, vouchersSeed, (d, s) =>
+      s.approvals && !d.approvals && !open.includes(d.status) ? { ...d, approvals: s.approvals } : d),
+  };
+}
+
 function loadPb() {
   try {
     const stored = JSON.parse(localStorage.getItem(PB_KEY));
@@ -261,7 +291,8 @@ function loadPb() {
     if (stored?.fppbj && stored?.pos) {
       const merged = { ...stored, ...mergeSeedAdditions(stored), ...mergeLateTerms(stored) };
       const raw = { ...merged, ...fixDirectStockSeed(merged) };
-      return { ...pbSeed, ...raw, ...mergeSeedOrigins(raw), vendors: mergeVendors(raw.vendors), paymentTerms: raw.paymentTerms ?? paymentTermsSeed };
+      const origins = mergeSeedOrigins(raw);
+      return { ...pbSeed, ...raw, ...origins, ...fillSeedApprovals({ ...raw, ...origins }), vendors: mergeVendors(raw.vendors), paymentTerms: raw.paymentTerms ?? paymentTermsSeed };
     }
   } catch {
     /* abaikan: pakai data contoh */

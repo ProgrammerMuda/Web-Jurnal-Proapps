@@ -22,7 +22,6 @@ import {
   lineGross,
 } from './expenses.js';
 import JournalCard from './JournalCard.jsx';
-import { downloadExpense } from './expensePdf.js';
 import PurchaseExport from './PurchaseExport.jsx';
 import { lastRejectedPr, PaymentRejectedCallout } from './PaymentRejected.jsx';
 import { invoiceJournal } from './journal.js';
@@ -292,7 +291,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               kind="expense"
               doc={exp}
               meta={{ vendor, shown, gross, status, pphLabel, taxLabel, taxFiles, proofFiles }}
-              onPdf={() => { downloadExpense(exp, { vendor, t: { ...shown, total: shown.net } }); toast('Biaya diunduh sebagai PDF.'); }}
+              onPdfSaved={() => toast('Biaya diunduh sebagai PDF.')}
             />
             {waiting && <Group gap={6}><Text fz="xs" c="slate.7">Menunggu</Text><RoleChip role={waiting} /></Group>}
             {primary}

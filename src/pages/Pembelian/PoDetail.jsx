@@ -18,7 +18,7 @@ import { personLabel, TODAY } from './data.js';
 import { freightShare } from './landedCost.js';
 import { freightCapitalized } from '@/pages/Pengaturan/settings.js';
 import { useData } from '@/lib/store.jsx';
-import { picName, warehouseById, warehouseOptions } from '@/pages/Gudang/data.js';
+import { warehouseById, warehouseOptions } from '@/pages/Gudang/data.js';
 import { roleLabel, approvalState, isApproverTurn, signApproval, canApprove, canCreate, hidesPrices, prBlockedBySoD, receiptDoc, receiptKind, logEntry } from './permissions.js';
 import {
   formatDate,
@@ -80,7 +80,6 @@ import {
   returnState,
   SETTLEMENT_LABEL,
 } from './utils.js';
-import { downloadPo } from './poPdf.js';
 import { toast } from './usePb.js';
 
 const th = { th: { fontSize: 'var(--mantine-font-size-xs)', fontWeight: 600, color: 'var(--mantine-color-slate-7)', whiteSpace: 'nowrap' } };
@@ -365,7 +364,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
           </Group>
           <Group gap="xs">
             {/* Dokumen yang sudah terbuat selalu bisa diunduh, oleh peran mana pun. */}
-            <PurchaseExport kind="orders" pb={pb} doc={po} onPdf={() => { downloadPo(po, { vendor, fppbj, warehouse: gudang && { ...gudang, picName: picName(gudang.picUserId) } }); toast(`${label} diunduh sebagai PDF.`); }} />
+            <PurchaseExport kind="orders" pb={pb} doc={po} onPdfSaved={() => toast(`${label} diunduh sebagai PDF.`)} />
             {!inactive && (canCreate(role, 'po') ? (
               <Button
                 radius="md"

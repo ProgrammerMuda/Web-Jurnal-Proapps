@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { useData } from '@/lib/store.jsx';
 import { pvStatus } from './utils.js';
 import { settleFullAdvance } from './autoSettle.js';
+import { nowStamp } from './permissions.js';
 
 // Akses state Pembelian + aksi sederhana (tambah / ubah dokumen).
 export function usePb() {
@@ -52,7 +53,11 @@ export function usePb() {
       vouchersOfPr: (prId) => pb.vouchers.filter((v) => v.prIds?.includes(prId)),
       // Setiap perubahan dokumen ikut menutup otomatis pesanan yang dibayar penuh di muka
       // begitu barangnya diterima (lihat autoSettle.js).
-      add: (kind, doc) => setPb((s) => settleFullAdvance({ ...s, [kind]: [doc, ...s[kind]] })),
+      // Jam pencatatannya disimpan untuk stempel tanda tangan elektronik di PDF.
+      add: (kind, doc) => {
+        const saved = { ...doc, createdAt: nowStamp() };
+        setPb((s) => settleFullAdvance({ ...s, [kind]: [saved, ...s[kind]] }));
+      },
       update: (kind, id, fn) =>
         setPb((s) => settleFullAdvance({ ...s, [kind]: s[kind].map((d) => (d.id === id ? fn(d) : d)) })),
       settle: () => setPb(settleFullAdvance),

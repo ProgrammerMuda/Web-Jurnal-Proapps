@@ -1570,7 +1570,7 @@ export const reordersOf = (po, pos) => pos.filter((p) => p.reorderOf === po.id &
 export function buildReorder(po, lines, pos, { reason = '', by } = {}) {
   // Jejak pengiriman, penutupan, dan approval milik PO lama tidak ikut terbawa.
   const DROP = ['id', 'number', 'date', 'sent', 'sentAt', 'sentBy', 'sentCc', 'sentNote', 'resentAt', 'resentBy',
-    'closedAs', 'closeNote', 'closedBy', 'dpWaiver', 'reorder', 'reorderOf', 'note', 'expectedAt'];
+    'closedAs', 'closeNote', 'closedBy', 'dpWaiver', 'reorder', 'reorderOf', 'note', 'expectedAt', 'approvals', 'log'];
   const keep = Object.fromEntries(Object.entries(po).filter(([k]) => !DROP.includes(k)));
   const lead = Math.max(0, Math.round((Date.parse(po.expectedAt) - Date.parse(po.date)) / 864e5)) || 0;
   const picked = po.items.filter((it) => (lines[it.id]?.qty ?? 0) > 0);

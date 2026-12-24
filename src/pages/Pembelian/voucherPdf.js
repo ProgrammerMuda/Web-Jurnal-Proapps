@@ -2,7 +2,7 @@ import { buildPdf, framedRect, image, line, rect, roundRect, saveBlob, text, tex
 import { COMPANY, companyInitials } from '@/lib/company.js';
 import { approvalStamp, C, qrBlock, rp, stampColumn, stampPayload } from './docPdf.js';
 import { personTitle } from './data.js';
-import { formatDate, pvPaid } from './utils.js';
+import { exportDate, formatDate, pvPaid } from './utils.js';
 import { paymentPdfRows } from './paymentPdfRows.js';
 
 const PAGE = { w: 841.89, h: 595.28 };
@@ -90,7 +90,7 @@ function tableHead(y) {
 
 function footer(number, page, count) {
   return line(M, RIGHT, 40, C.border)
-    + text('Jurnal Accounting', M, 27, { size: 7.5, color: C.muted })
+    + text(`Dicetak ${formatDate(exportDate())} dari Jurnal Accounting`, M, 27, { size: 7.5, color: C.muted })
     + text(`${number} - Halaman ${page} dari ${count}`, RIGHT, 27, { size: 7.5, align: 'right', color: C.muted });
 }
 

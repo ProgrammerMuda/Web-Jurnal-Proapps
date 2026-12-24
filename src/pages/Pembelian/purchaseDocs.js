@@ -7,25 +7,24 @@
 import { COMPANY } from '@/lib/company.js';
 import { terbilang } from '@/lib/terbilang.js';
 import { picName, warehouseById } from '@/pages/Gudang/data.js';
-import { approvalStamp, logStamp, stampColumn } from './docPdf.js';
+import { approvalStamp, creatorStamp, logStamp, stampColumn } from './docPdf.js';
 import { personLabel, personName, personTitle, roleOf, TODAY } from './data.js';
 import { amountTaxes, taxLabel } from './itemTaxes.js';
 import { EXPENSE_ACCOUNTS, EXPENSE_STATUS, expenseLineName, lineGross } from './expenses.js';
-import { expenseSignatures } from './expensePdf.js';
+
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { expenseDocument, paymentPdfRows } from './paymentPdfRows.js';
 import { approvalState, hidesPrices, receiptName } from './permissions.js';
 import {
   advancePct,
-  approverFor,
   bankLine,
   effectivePoTerm,
   formatDate,
   fppbjStatus,
   FPPBJ_STATUS,
-  invDpp,
+  isDpInvoice,
   invLineDesc,
-  invPpn,
+  isRetentionRelease,
   invStatus,
   INV_STATUS,
   invTotals,
@@ -96,14 +95,14 @@ const sigColumn = (c) => ({
   electronic: 'stamp' in c,
   stamp: c.stamp ? { verb: c.stamp.verb, when: when(c.stamp.at) } : null,
 });
-const signatures = (columns, title) => ({ type: 'signatures', title, columns: columns.map(sigColumn) });
+const signatures = (columns, title) => ({ type: 'signatures', title, pdfColumns: columns, columns: columns.map(sigColumn) });
 
 const personLines = (text) => String(text || '').split(/\s+·\s+/);
 const note = (text) => ({ type: 'note', tone: 'info', text });
 const hint = (text) => ({ type: 'note', tone: 'hint', text });
 
 // ============================================================================================
-// Permintaan (FPPBJ) — fppbjPdf.js
+// Permintaan (FPPBJ)
 // ============================================================================================
 function fppbjDoc(f) {
   const berkas = iomFiles(f.iom);
@@ -167,7 +166,7 @@ function fppbjDoc(f) {
 }
 
 // ============================================================================================
-// Pesanan (PO / SPK) — poPdf.js
+// Pesanan (PO / SPK)
 // ============================================================================================
 const ketentuanFor = (isJasa, docLabel) => [
   `Cantumkan nomor ${docLabel} pada surat jalan dan faktur.`,
@@ -197,11 +196,15 @@ function poDoc(po, pb) {
   // nilai, sisanya keterangan. Dokumen lama memakai titik tengah; dua-duanya diterima.
   const [terminUtama, ...terminLain] = termin.label.split(/\s+[\u2014\u2013\u00b7]\s+/);
   const terminSisa = terminLain.join(' \u00b7 ');
-  const proc = fppbj?.procurement;
-  const setuju = ['cfo', 'bm'].map((r) => approvalStamp(proc, r));
-  const kolomSetuju = setuju.some(Boolean)
-    ? ['cfo', 'bm'].map((r, i) => stampColumn('DISETUJUI OLEH', setuju[i], { name: '', role: personTitle(r) }))
-    : [{ label: 'DISETUJUI OLEH', name: '', role: approverFor(poTotal(po)) }];
+  // Pesan ulang punya pengajuan dan persetujuan sendiri; selain itu ikut pengadaannya. SPK
+  // contoh tanpa permintaan asal menyimpan persetujuannya di pesanan itu sendiri.
+  const dasar = po.reorder ?? fppbj?.procurement ?? po;
+  const ditolak = dasar?.status === 'ditolak';
+  const kolomTtd = [
+    stampColumn('DIBUAT OLEH', logStamp(dasar?.log, 'ajukan', 'Diajukan'), { name: personName('accounting'), role: personTitle('accounting') }),
+    ...['cfo', 'bm'].map((r) =>
+      stampColumn('DISETUJUI OLEH', ditolak ? null : approvalStamp(dasar, r), { name: '', role: personTitle(r) })),
+  ];
 
   const panelKanan = isJasa
     ? {
@@ -282,13 +285,13 @@ function poDoc(po, pb) {
       },
       ...(po.ppnIncluded && prices ? [hint('Harga penawaran sudah termasuk pajak.')] : []),
       ...(po.note ? [note(po.note)] : []),
-      signatures([{ label: 'DIBUAT OLEH', name: personName('accounting'), role: personTitle('accounting') }, ...kolomSetuju]),
+      signatures(kolomTtd),
     ],
   };
 }
 
 // ============================================================================================
-// Penerimaan (FPB / BAPP) — receiptPdf.js
+// Penerimaan (FPB / BAPP)
 // ============================================================================================
 function receiptDoc(r, pb) {
   const isJasa = receiptName(r) === 'BAPP';
@@ -384,7 +387,11 @@ function receiptDoc(r, pb) {
       ...(!isJasa && ditolak > 0 ? [hint('Qty ditolak tidak dihitung sebagai diterima; sisa pesanan tetap terbuka.')] : []),
       ...(r.note ? [note(r.note)] : []),
       signatures([
-        { label: isJasa ? 'DIPERIKSA OLEH' : 'DITERIMA OLEH', name: pemeriksa[0] ?? '', role: pemeriksa[1] ?? '' },
+        stampColumn(
+          isJasa ? 'DIPERIKSA OLEH' : 'DITERIMA OLEH',
+          logStamp(r.log, 'ajukan', isJasa ? 'Diperiksa' : 'Diterima') ?? creatorStamp(r, isJasa ? 'Diperiksa' : 'Diterima'),
+          { name: pemeriksa[0] ?? '', role: pemeriksa[1] ?? '' },
+        ),
         ...kolomSetuju,
       ]),
     ],
@@ -392,7 +399,7 @@ function receiptDoc(r, pb) {
 }
 
 // ============================================================================================
-// Tagihan vendor (faktur pembelian) — invoicePdf.js
+// Tagihan vendor (faktur pembelian)
 // ============================================================================================
 const hariLewat = (iso) => Math.floor((Date.parse(TODAY) - Date.parse(iso)) / 864e5);
 
@@ -401,19 +408,30 @@ function invoiceDoc(inv, pb) {
   const vendor = pb.vendorsById[inv.vendorId];
   const t = invTotals(inv, pb.calc);
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(inv.id) || (p.kind !== 'dp' && p.poId === inv.poId && !p.invoiceIds));
+  // Chief Finance memeriksa faktur saat menyetujui Payment Request-nya; persetujuan pertama yang dicetak.
+  const diperiksa = pb.prs
+    .filter((p) => p.status !== 'ditolak' && p.invoiceIds?.includes(inv.id))
+    .map((p) => approvalStamp(p, 'cfo', 'Disetujui bayar'))
+    .filter(Boolean)
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)))[0] ?? null;
   const lewat = t.balance > 0 && inv.dueDate < TODAY ? hariLewat(inv.dueDate) : 0;
   const itemOf = (l) => (pb.posById[l.poId ?? inv.poId] ?? po)?.items.find((i) => i.id === l.itemId);
   const noPenerimaan = [...new Set(inv.lines.map((l) => pb.receiptsById[l.receiptId]?.number).filter(Boolean))];
 
   // Faktur yang dibatalkan bernilai nol di buku besar, tapi lembar cetaknya memuat nilai asal.
+  const dp = isDpInvoice(inv);
+  const release = isRetentionRelease(inv);
+  const original = { ...inv, cancelled: false };
   const right = inv.cancelled
-    ? [['Nilai sebelum dibatalkan', invDpp(inv) + invPpn(inv) + (inv.shipping ?? []).reduce((n, s) => n + (Number(s.amount) || 0), 0)]]
+    ? [['Nilai sebelum dibatalkan', inv.originalTotal ?? invTotals(original, {
+        ...pb.calc, invoices: (pb.calc.invoices ?? []).map((i) => i.id === inv.id ? original : i),
+      }).total]]
     : [
-        [t.dpDpp > 0 ? 'Nilai tagihan' : 'DPP', t.dpp],
+        [release ? 'Retensi dilepas' : dp ? 'DPP uang muka' : t.dpDpp > 0 ? 'Nilai sebelum DP' : 'DPP', t.dpp],
         ...(t.dpDpp > 0 ? [['Potongan uang muka', -t.dpDpp], ['DPP', t.dpp - t.dpDpp]] : []),
         ...(t.taxRows
           ? t.taxRows.map((tax) => [taxLabel(tax), (tax.effect === 'deduct' ? -1 : 1) * tax.amount])
-          : [[ppnLabel(inv.lines), t.ppn]]),
+          : release ? [] : [[ppnLabel(inv.lines), t.ppn]]),
         ...(t.retensi > 0 ? [['Retensi ditahan', -t.retensi]] : []),
         ...(!t.taxRows && t.pph > 0 ? [[`Potongan PPh ${inv.pphPct}%`, -t.pph]] : []),
         ...(t.dp - (t.dpDpp ?? 0) > 0 ? [['Potongan uang muka', -(t.dp - (t.dpDpp ?? 0))]] : []),
@@ -432,7 +450,7 @@ function invoiceDoc(inv, pb) {
     : [{ text: 'Belum ada Payment Request atas faktur ini.', size: 8.5, color: '94A3B8' }];
 
   return {
-    title: 'FAKTUR PEMBELIAN',
+    title: release ? 'PELEPASAN RETENSI' : dp ? 'FAKTUR UANG MUKA' : 'FAKTUR PEMBELIAN',
     sheet: 'Faktur Pembelian',
     number: inv.number,
     subtitle: NPWP_LINE,
@@ -459,18 +477,22 @@ function invoiceDoc(inv, pb) {
           },
           {
             label: 'DASAR TAGIHAN',
-            title: `${inv.lines.length} baris difaktur`,
+            title: release ? 'Pelepasan retensi' : dp ? 'Uang muka' : `${inv.lines.length} baris difaktur`,
             rows: [
-              ['Dari penerimaan', noPenerimaan.join(', ') || 'Tanpa penerimaan'],
+              ...(release || dp ? [['Pesanan', po?.number]] : [['Dari penerimaan', noPenerimaan.join(', ') || 'Tanpa penerimaan']]),
               ['Termin bayar', po ? termParts(effectivePoTerm(po)).label : ''],
               ['Berkas', (inv.files ?? []).join(', ')],
             ],
           },
         ],
       },
-      {
+      release ? {
         type: 'table',
-        cols: [NO, col('BARANG ATAU JASA', 11), col('QTY', 2, { fmt: 'qty' }), col('SATUAN', 2), col('HARGA SATUAN', 4, { fmt: 'rp' }), col('JUMLAH', 4, { fmt: 'rp', bold: true })],
+        cols: [NO, col('KETERANGAN', 12), col('TANGGAL PELEPASAN', 6), col('NILAI RETENSI', 5, { fmt: 'rp', bold: true })],
+        rows: [[1, ['Pelepasan retensi', po?.number].filter(Boolean).join(' '), formatDate(inv.date), inv.amount ?? 0]],
+      } : {
+        type: 'table',
+        cols: [NO, col(dp ? 'RINCIAN UANG MUKA' : 'BARANG ATAU JASA', 11), col('QTY', 2, { fmt: 'qty' }), col('SATUAN', 2), col('HARGA SATUAN', 4, { fmt: 'rp' }), col('JUMLAH', 4, { fmt: 'rp', bold: true })],
         rows: inv.lines.map((l, i) => {
           const it = itemOf(l);
           // Asal barisnya: nomor FPB/BAPP kalau lewat penerimaan, keterangan baris kalau manual.
@@ -491,8 +513,11 @@ function invoiceDoc(inv, pb) {
         ? [{ type: 'note', tone: 'stop', title: 'FAKTUR DIBATALKAN', text: [inv.cancelNote, inv.cancelledBy].filter(Boolean).join(' — ') || 'Tanpa alasan tercatat.' }]
         : []),
       signatures([
-        { label: 'DICATAT OLEH', name: personName('accounting'), role: personTitle('accounting') },
-        { label: 'DIPERIKSA OLEH', name: '', role: personTitle('cfo') },
+        stampColumn('DICATAT OLEH', creatorStamp(inv), { name: personName('accounting'), role: personTitle('accounting') }),
+        // Faktur yang batal atau lunas tanpa Payment Request tidak pernah diperiksa Chief Finance.
+        ...(diperiksa || (!inv.cancelled && t.balance > 0)
+          ? [stampColumn('DIPERIKSA OLEH', diperiksa, { name: '', role: personTitle('cfo') })]
+          : []),
       ]),
     ],
   };
@@ -550,7 +575,7 @@ function returnDoc(ret, pb) {
         band: ['Total retur', t.total],
       },
       signatures([
-        { label: 'DICATAT OLEH', name: pencatat[0], role: pencatat[1] ?? '' },
+        stampColumn('DICATAT OLEH', creatorStamp(ret), { name: pencatat[0], role: pencatat[1] ?? '' }),
         { label: 'DITERIMA VENDOR', name: '', role: vendor?.name ?? '' },
       ]),
     ],
@@ -756,12 +781,24 @@ function voucherDoc(v, pb) {
 // ============================================================================================
 // Satu dokumen
 // ============================================================================================
+function expenseSignatures(exp) {
+  // Pengajuan terakhir (bukan pengajuan pembatalan) dan verifikasi Building Manager.
+  const log = [...(exp.log ?? [])].reverse();
+  const ajukan = log.find((e) => e.action === 'ajukan' && e.note !== 'Pembatalan diajukan' && !e.reason);
+  const verif = exp.stage === 'dibukukan' ? log.find((e) => e.action === 'verifikasi') : null;
+  const [pengaju, jabatan] = String(exp.createdBy ?? '').split(' · ');
+  return [
+    stampColumn('DIAJUKAN OLEH', ajukan && { verb: 'Diajukan', by: ajukan.by, at: ajukan.at }, { name: pengaju ?? '', role: jabatan ?? '' }),
+    stampColumn('DIVERIFIKASI OLEH', verif && { verb: 'Diverifikasi', by: verif.by, at: verif.at }, { name: '', role: personTitle('bm') }),
+  ];
+}
+
 function expenseDoc(exp, { vendor, shown, gross, status, pphLabel, taxLabel: lineTax, taxFiles, proofFiles }) {
   // Gunakan nilai di detail juga untuk pengajuan yang belum dibukukan.
   const taxes = (effect) => shown.taxRows?.filter((t) => t.effect === effect)
     .map((t) => [taxLabel(t), effect === 'deduct' ? -t.amount : t.amount]);
   return {
-    title: 'PENGAJUAN BIAYA', sheet: 'Biaya', number: exp.number, filename: fileName(exp.number),
+    title: 'PENGAJUAN BIAYA', subtitle: 'Biaya operasional', sheet: 'Biaya', number: exp.number, filename: fileName(exp.number),
     blocks: [
       {
         type: 'strip',

@@ -6,6 +6,7 @@
 // nomor jurnal diambil dari buku besar (LaporanKeuangan/ledger.js) lewat `entryIds`.
 import { Badge, Box, Card, Grid, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core';
 import { useMemo } from 'react';
+import JournalExport from './JournalExport.jsx';
 import { Calculator, ClipboardText, FileText, Info, Paperclip } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { accountsByCode, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
@@ -78,7 +79,7 @@ export default function JournalView({
   });
   const debit = rows.reduce((n, l) => n + (l.debit || 0), 0);
   const credit = rows.reduce((n, l) => n + (l.credit || 0), 0);
-  const selisih = Math.round(debit - credit);
+  const selisih = (Math.round(debit * 100) - Math.round(credit * 100)) / 100;
   // Tautan akun membuka detail akun pada bulan jurnal ini, sampai tanggal jurnalnya.
   const day = (date ?? '').slice(0, 10);
   const range = day ? [`${day.slice(0, 7)}-01`, day] : null;
@@ -89,9 +90,9 @@ export default function JournalView({
       <BackLink label={backLabel} onClick={onBack} />
 
       <Card withBorder radius="lg" padding="lg" bg="white">
-        <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
+        <Group gap="md" style={{ minWidth: 0 }}>
           <ThemeIcon size={52} radius="md" color="primary.9"><Calculator size={26} /></ThemeIcon>
-          <Box style={{ minWidth: 0 }}>
+          <Box style={{ minWidth: 0, flex: '1 1 240px', overflowWrap: 'anywhere' }}>
             <Group gap="xs" wrap="wrap">
               <Title order={2} fz={{ base: 20, md: 24 }} c="slate.9">{journalTitle(no)}</Title>
               {typeLabel && <Badge size="sm" radius="sm" variant="light" color="primary" fw={700} tt="none">{typeLabel}</Badge>}
@@ -99,6 +100,8 @@ export default function JournalView({
             </Group>
             <Text fz="sm" c="slate.6">{[day && formatDate(day), subtitle].filter(Boolean).join(' · ')}</Text>
           </Box>
+          <JournalExport no={no} day={day} subtitle={subtitle} typeLabel={typeLabel} rows={rows}
+            note={note} notes={shownNotes} badges={badges} />
         </Group>
       </Card>
 

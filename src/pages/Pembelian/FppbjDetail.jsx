@@ -26,7 +26,6 @@ import ProcurementPanel from './ProcurementPanel.jsx';
 import PurchaseFlow from './PurchaseFlow.jsx';
 import AttachmentList from './Attachments.jsx';
 import { ReasonModal } from './Dialogs.jsx';
-import { downloadFppbj } from './fppbjPdf.js';
 import { personLabel, TODAY } from './data.js';
 import { warehouseText } from '@/pages/Gudang/data.js';
 import { canCreate, canVerify, logEntry, roleLabel, verifierRole, withLog } from './permissions.js';
@@ -147,7 +146,7 @@ export default function FppbjDetail({ fppbj: f, pb, onBack, go }) {
           <Group gap="xs">
             {/* Dokumen yang sudah ada selalu bisa diunduh, oleh peran mana pun —
                 aturan yang sama dengan PO dan FPB/BAPP. */}
-            <PurchaseExport kind="fppbj" pb={pb} doc={f} onPdf={() => { downloadFppbj(f, { pos }); toast(`${f.number} diunduh sebagai PDF.`); }} />
+            <PurchaseExport kind="fppbj" pb={pb} doc={f} onPdfSaved={() => toast(`${f.number} diunduh sebagai PDF.`)} />
             {['draft', 'dikembalikan'].includes(f.status) && canCreate(role, 'fppbj') && (
               <Button radius="md" variant="default" onClick={() => go({ name: 'fppbj-edit', id: f.id })}>Ubah permintaan</Button>
             )}

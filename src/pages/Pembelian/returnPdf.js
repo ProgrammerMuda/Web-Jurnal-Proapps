@@ -2,7 +2,7 @@
 // dipakai bersama dokumen pembelian lain, lihat docPdf.js.
 import { COMPANY } from '@/lib/company.js';
 import { buildPdf, line, roundRect, saveBlob, text, wrap } from '@/lib/pdf.js';
-import { C, docHeader, M, metaStrip, pageFooter, panels, RIGHT, rp, signatures, tableHead } from './docPdf.js';
+import { C, creatorStamp, docHeader, M, metaStrip, pageFooter, panels, RIGHT, rp, signatures, stampColumn, tableHead } from './docPdf.js';
 import { formatDate, poDocLabel, returnLines, returnTotals, SETTLEMENT_LABEL, vendorEmail } from './utils.js';
 
 const COL = { no: M, desc: M + 26, qty: 300, price: 385, tax: 400, total: RIGHT };
@@ -84,7 +84,7 @@ export function returnPdfBlob(ret, pb) {
 
   const [name, role] = (ret.createdBy ?? '').split(' · ');
   c += signatures([
-    { label: 'DICATAT OLEH', name, role },
+    stampColumn('DICATAT OLEH', creatorStamp(ret), { name, role }),
     { label: 'DITERIMA VENDOR', name: '', role: vendor?.name ?? '' },
   ], { doc: ret.number });
   pages.push(c);

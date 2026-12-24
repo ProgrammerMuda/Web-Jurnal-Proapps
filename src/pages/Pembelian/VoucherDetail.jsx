@@ -13,7 +13,7 @@ import { SOURCE_ACCOUNTS, voucherJournal } from './journal.js';
 import JournalCard from './JournalCard.jsx';
 import { approvalState, canCreate, isApproverTurn, logEntry, nowStamp, samePerson, signApproval } from './permissions.js';
 import { personLabel, TODAY } from './data.js';
-import ApprovalLog, { chainSteps } from './ApprovalLog.jsx';
+import ApprovalLog, { chainSteps, legacyLog } from './ApprovalLog.jsx';
 import { approvalMessage, askConfirm } from './confirm.jsx';
 import { toast } from './usePb.js';
 import { downloadVoucher } from './voucherPdf.js';
@@ -179,7 +179,7 @@ export default function VoucherDetail({ voucher: v, pb, onBack, go, openDialog }
               <ApprovalLog
                 title="Persetujuan Payment Voucher"
                 steps={chainSteps(v, 'pv', { rejected: st === 'ditolak', active: st === 'diajukan' })}
-                log={v.log ?? []}
+                log={legacyLog(v)}
               />
             )}
 

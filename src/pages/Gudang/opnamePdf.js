@@ -18,6 +18,7 @@ import {
   RIGHT,
   rp,
   signatures,
+  stampColumn,
   tableHead,
   W,
 } from '@/pages/Pembelian/docPdf.js';
@@ -29,6 +30,12 @@ import { accountLabel } from './journal.js';
 import { picName } from './data.js';
 import { accountOfLine, diffQty, diffValue, isCounted, opnameSummary, reasonLabel } from './opname.js';
 
+// Riwayat opname memakai waktu UTC; stempel dicetak dalam jam setempat (YYYY-MM-DDTHH:MM).
+const localStamp = (iso) => {
+  const d = new Date(iso);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+};
 const num = (n) => Number(n ?? 0).toLocaleString('id-ID');
 // Nilai yang bisa minus ditulis seperti di layar: tanda di depan "Rp", bukan di
 // dalamnya. rp() bawaan dokumen pembelian hanya dipakai untuk nilai positif.
@@ -202,14 +209,18 @@ export function opnamePdfBlob(opname, { warehouse, products = [], units = [], ac
   //
   // Nama penyetuju hanya dicetak kalau persetujuannya memang sudah dibubuhkan;
   // dokumen yang belum diposting tidak boleh terbaca seolah sudah.
+  const stampOf = (action, verb) => {
+    const e = eventOf(action);
+    return e?.by ? { verb, by: e.by, at: localStamp(e.at) } : null;
+  };
   const diajukan = eventOf('submitted')?.by ?? opname.createdBy ?? '';
   const disetujui = posted ? (eventOf('approved')?.by ?? '') : '';
   c += signatures(
     [
-      { label: 'DIAJUKAN OLEH', name: diajukan, role: personTitle('accounting') },
-      { label: 'DISETUJUI OLEH', name: disetujui, role: personTitle('bm') },
+      stampColumn('DIAJUKAN OLEH', stampOf('submitted', 'Diajukan'), { name: diajukan, role: personTitle('accounting') }),
+      stampColumn('DISETUJUI OLEH', posted ? stampOf('approved', 'Disetujui') : null, { name: disetujui, role: personTitle('bm') }),
     ],
-    { y: Math.max(172, Math.min(196, y - 22)) },
+    { doc: opname.number, y: Math.max(172, Math.min(196, y - 22)) },
   );
   c += pageFooter(opname.number);
   return buildPdf(c, { title: `Berita Acara Stok Opname ${opname.number}` });

@@ -5,10 +5,10 @@
 // geometrinya masih disalin per dokumen, satu cacat jarak baris ikut tersalin ke tiga
 // berkas sekaligus — itu yang ingin dicegah file ini.
 import { COMPANY, companyInitials } from '@/lib/company.js';
-import { framedRect, image, line, PAGE, rect, registerImage, roundRect, signaturePath, text, wrap } from '@/lib/pdf.js';
+import { framedRect, image, line, PAGE, rect, registerImage, roundRect, signaturePath, text, textWidth, wrap } from '@/lib/pdf.js';
 import { qrMatrix } from '@/lib/qr.js';
-import { formatDate } from './utils.js';
-import { TODAY } from './data.js';
+import { exportDate, formatDate } from './utils.js';
+
 
 if (COMPANY.logo) registerImage('Logo', COMPANY.logo);
 
@@ -38,7 +38,10 @@ export const C = {
 
 // Rupiah tanpa angka di belakang koma. Nilai dokumen pembelian selalu rupiah bulat,
 // jadi ",00" hanya menambah panjang kolom tanpa menambah informasi.
-export const rp = (n) => `Rp ${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
+export const rp = (n) => {
+  const bulat = Math.round(Number(n) || 0);
+  return `${bulat < 0 ? '-' : ''}Rp ${Math.abs(bulat).toLocaleString('id-ID')}`;
+};
 
 // --- kepala surat ---------------------------------------------------------------------
 // Identitas perusahaan di atas, lalu nama dokumen dan nomornya turun di bawahnya, rata kiri.
@@ -88,11 +91,15 @@ export function metaStrip(cells, y) {
   const w = W / cells.length;
   // Isi dibungkus mengikuti lebar selnya. Tanpa ini, nilai panjang seperti nama termin
   // meluber ke sel sebelahnya dan menimpa isinya.
-  const isi = cells.map((cell) => ({
-    ...cell,
-    nilai: wrap(cell.value, w - 28, 10),
-    sub: cell.sub ? wrap(cell.sub, w - 28, 7.5) : [],
-  }));
+  const isi = cells.map((cell) => {
+    // 28.5, bukan 28: pembulatan tidak boleh membuat huruf terakhir turun baris.
+    const size = Math.min(10, Math.max(8, (w - 28.5) / textWidth(cell.value, 1.07)));
+    return {
+      ...cell, size,
+      nilai: wrap(cell.value, w - 28, size * 1.07),
+      sub: cell.sub ? wrap(cell.sub, w - 28, 7.5) : [],
+    };
+  });
   const barisNilai = Math.max(...isi.map((x) => x.nilai.length));
   const barisSub = Math.max(...isi.map((x) => x.sub.length));
   const tinggi = 35 + (barisNilai - 1) * 13 + (barisSub ? barisSub * 11 : 0) + 10;
@@ -104,7 +111,7 @@ export function metaStrip(cells, y) {
     c += text(cell.label, x + 14, y - 19, { size: 7, bold: true, color: C.label });
     cell.nilai.forEach((baris, n) => {
       c += text(baris, x + 14, y - 35 - n * 13, {
-        size: 10,
+        size: cell.size,
         bold: true,
         color: cell.muted ? C.muted : C.ink,
       });
@@ -120,7 +127,7 @@ export function metaStrip(cells, y) {
 // --- panel berisi label/nilai ----------------------------------------------------------
 // Tinggi dihitung dulu tanpa menggambar, supaya dua panel bersebelahan bisa disamakan.
 const panelLines = ({ title, rows }, w) => ({
-  judul: wrap(title ?? '-', w - 32, 12.5),
+  judul: wrap(title ?? '-', w - 32, 13.5),
   baris: (rows ?? []).filter(([, v]) => v).map(([k, v]) => [k, wrap(v, w - 32 - 68, 8.5)]),
 });
 
@@ -139,7 +146,7 @@ export function panelBox(x, y, w, h, isi) {
   });
   let ry = y - 40 - judul.length * 15 - 2;
   baris.forEach(([k, isiBaris]) => {
-    c += text(k, x + 16, ry, { size: 8.5, color: C.label });
+    c += text(k, x + 16, ry, { size: Math.min(8.5, 64 / textWidth(k, 1)), color: C.label });
     isiBaris.forEach((row, n) => {
       c += text(row, x + 16 + 68, ry - n * 12, { size: 8.5, color: C.ink });
     });
@@ -221,6 +228,10 @@ export const approvalStamp = (doc, role, verb = 'Disetujui') => {
   const a = doc?.approvals?.[role];
   return a && a.by && a.by !== '—' ? { verb, by: a.by, at: a.at } : null;
 };
+// Stempel pencatat dokumen. Dokumen lama tidak menyimpan jamnya, jadi yang dicetak tanggal
+// dokumennya dan isi QR menyebut "jam tidak tercatat".
+export const creatorStamp = (doc, verb = 'Dicatat') =>
+  doc?.createdBy ? { verb, by: doc.createdBy, at: doc.createdAt ?? doc.date } : null;
 // Kolom tanda tangan dari stempel; nama & jabatan diambil dari stempelnya bila ada.
 export const stampColumn = (label, stamp, fallback = {}) => {
   const [nama, jabatan] = String(stamp?.by ?? '').split(' · ');
@@ -229,7 +240,8 @@ export const stampColumn = (label, stamp, fallback = {}) => {
 
 // --- tanda tangan & kaki halaman ---------------------------------------------------------
 // Dipaku di bawah halaman supaya posisinya sama di tiap dokumen. Kolom ber-stamp mendapat QR
-// tanda tangan elektronik; kolom tanpa stamp tetap baris kosong untuk ditandatangani tangan.
+// tanda tangan elektronik, atau "Belum ditandatangani" selama tindakannya belum ada. Garis
+// kosong hanya untuk pihak luar yang tidak memakai aplikasi (kolom tanpa kunci `stamp`).
 export function signatures(kolom, { y = 196, doc = '' } = {}) {
   const gap = 20;
   const w = (W - gap * (kolom.length - 1)) / kolom.length;
@@ -248,16 +260,18 @@ export function signatures(kolom, { y = 196, doc = '' } = {}) {
     } else if (k.sign) {
       // Tanda tangan digital (bila ada) duduk tepat di atas garis.
       c += signaturePath(k.sign, x, y - 52, w - 10, 40);
+    } else if ('stamp' in k) {
+      c += text('Belum ditandatangani', x, y - 30, { size: 8, italic: true, color: C.muted });
     }
     c += line(x, x + w - 10, y - 54, 0.65);
     c += text(k.name || '', x, y - 68, { size: 9.5, bold: true, color: C.ink });
     c += text(k.role || '', x, y - 80, { size: 8, color: C.label });
-    c += text(k.stamp ? `Tgl: ${waktu(k.stamp.at)}` : 'Tgl: ____________', x, y - 92, { size: 8, color: C.label });
+    if (k.stamp || !('stamp' in k)) c += text(k.stamp ? `Tgl: ${waktu(k.stamp.at)}` : 'Tgl: ____________', x, y - 92, { size: 8, color: C.label });
   });
   return c;
 }
 
-export function pageFooter(number, page = 1, total = 1, printedAt = TODAY) {
+export function pageFooter(number, page = 1, total = 1, printedAt = exportDate()) {
   let c = line(M, RIGHT, 70, C.border);
   c += text(`Dicetak ${formatDate(printedAt)} dari Jurnal Accounting`, M, 56, { size: 8, color: C.muted });
   c += text(`${number} - Halaman ${page} dari ${total}`, RIGHT, 56, { size: 8, align: 'right', color: C.muted });

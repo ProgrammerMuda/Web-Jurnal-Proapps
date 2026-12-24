@@ -9,6 +9,7 @@
 import { Badge, Box, Button, Card, Group, Stack, Table, Text, TextInput, ThemeIcon, Title } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import { BackLink } from '@/components/common.jsx';
+import JournalExport from '@/components/JournalExport.jsx';
 import { ArrowsLeftRight, LockSimple, LockSimpleOpen, MagnifyingGlass, Newspaper, Notebook, Receipt, Shuffle } from '@/components/Icon.jsx';
 import { EmptyState } from '@/pages/Pembelian/components.jsx';
 import { useData } from '@/lib/store.jsx';
@@ -211,6 +212,7 @@ export default function AccountDetail({ code, initialRange }) {
                 value={query}
                 onChange={(e) => setQuery(e.currentTarget.value)}
               />
+              <JournalExport acc={acc} range={range} rows={rows} book={book} query={query} />
             </Group>
           </Group>
           <Box p="lg">

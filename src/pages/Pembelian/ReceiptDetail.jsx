@@ -13,7 +13,6 @@ import JournalCard from './JournalCard.jsx';
 import ApprovalLog, { chainSteps, legacyLog } from './ApprovalLog.jsx';
 import { priceAdjustJournals, receiptJournal } from './journal.js';
 import AttachmentList from './Attachments.jsx';
-import { downloadReceipt } from './receiptPdf.js';
 import { toast } from './usePb.js';
 import { dpBlockReason, dpState, DP_STATE, formatDate, INV_STATUS, invStatus, invTotals, invoicedQty, RECEIPT_STATUS, receiptConfirmed, receiptQuantity, receiptStatus, rupiah, uninvoicedLines } from './utils.js';
 import { StatusPill } from './components.jsx';
@@ -87,7 +86,7 @@ export default function ReceiptDetail({ receipt: r, pb, onBack, go, openDialog }
           </Group>
           <Group gap="xs">
             {/* Dokumen yang sudah tercatat selalu bisa diunduh, oleh peran mana pun. */}
-            <PurchaseExport kind="receipts" pb={pb} doc={r} onPdf={() => { downloadReceipt(r, { vendor, po }); toast(`${docName} diunduh sebagai PDF.`); }} />
+            <PurchaseExport kind="receipts" pb={pb} doc={r} onPdfSaved={() => toast(`${docName} diunduh sebagai PDF.`)} />
             {pending && (isApproverTurn(pb.role, r, kind) ? (
               <>
                 <Button radius="md" variant="default" c="red.8" leftSection={<X size={16} />} onClick={() => openDialog({ type: 'receipt-reject', receiptId: r.id })}>Tolak</Button>

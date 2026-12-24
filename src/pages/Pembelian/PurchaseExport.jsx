@@ -3,7 +3,7 @@ import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls } from '@/componen
 import { exportPurchase } from './purchaseExport.js';
 
 // meta juga memuat tab dan satuan baris untuk daftar Hutang Usaha.
-export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf }) {
+export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf, onPdfSaved }) {
   const exportAs = (format) => exportPurchase({ kind, pb, documents, doc, meta, format });
   return (
     <Menu position="bottom-end" width={240} shadow="md" radius="md">
@@ -21,8 +21,8 @@ export default function PurchaseExport({ kind, pb, documents, doc, meta, onPdf }
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{doc ? doc.number : `Ekspor ${documents.length} ${meta?.unit ?? 'dokumen'} sesuai filter`}</Menu.Label>
-        {(onPdf || documents) && (
-          <Menu.Item leftSection={<FilePdf size={18} />} onClick={onPdf ?? (() => exportAs('pdf'))}>
+        {(onPdf || documents || doc) && (
+          <Menu.Item leftSection={<FilePdf size={18} />} onClick={onPdf ?? (() => { exportAs('pdf'); onPdfSaved?.(); })}>
             Dokumen PDF (.pdf)
           </Menu.Item>
         )}

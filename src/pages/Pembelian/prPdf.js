@@ -2,7 +2,7 @@ import { buildPdf, framedRect, image, line, rect, roundRect, saveBlob, text, tex
 import { COMPANY, companyInitials } from '@/lib/company.js';
 import { approvalStamp, C, logStamp, qrBlock, rp, stampColumn, stampPayload } from './docPdf.js';
 import { personName, personTitle } from './data.js';
-import { formatDate } from './utils.js';
+import { exportDate, formatDate } from './utils.js';
 import { expenseDocument, paymentPdfRows } from './paymentPdfRows.js';
 
 // Enam kolom dibaca di kertas A4 mendatar agar nomor rekening dan uraian tidak berdesakan.
@@ -88,7 +88,7 @@ function tableHead(y) {
 
 function pageFoot(number, page, count) {
   let c = line(M, RIGHT, 40, C.border);
-  c += text('Jurnal Accounting', M, 27, { size: 7.5, color: C.muted });
+  c += text(`Dicetak ${formatDate(exportDate())} dari Jurnal Accounting`, M, 27, { size: 7.5, color: C.muted });
   c += text(`${number} - Halaman ${page} dari ${count}`, RIGHT, 27, { size: 7.5, align: 'right', color: C.muted });
   return c;
 }
@@ -112,13 +112,14 @@ function approvalSection(pr, y) {
       c += text(column.stamp.verb, x + 50, signY - 19, { size: 7.5, bold: true, color: C.okInk });
       c += text('secara elektronik', x + 50, signY - 29, { size: 7.5, color: C.label });
       c += text(formatDate(column.stamp.at?.slice(0, 10)), x + 50, signY - 42, { size: 8, color: C.ink });
+    } else {
+      c += text('Belum ditandatangani', x, signY - 31, { size: 8, italic: true, color: C.muted });
     }
     c += line(x, x + width - 10, signY - 55, C.rule);
     c += text(column.name || '', x, signY - 69, { size: 9.5, bold: true, color: C.ink });
     c += text(column.role || '', x, signY - 82, { size: 8, color: C.label });
     const at = column.stamp?.at;
-    const date = at ? `${formatDate(at.slice(0, 10))}${at.length > 10 ? `, ${at.slice(11, 16)} WIB` : ''}` : '____________';
-    c += text(`Tgl: ${date}`, x, signY - 94, { size: 8, color: C.label });
+    if (at) c += text(`Tgl: ${formatDate(at.slice(0, 10))}${at.length > 10 ? `, ${at.slice(11, 16)} WIB` : ''}`, x, signY - 94, { size: 8, color: C.label });
   });
   return c;
 }

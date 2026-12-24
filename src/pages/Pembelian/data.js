@@ -33,6 +33,7 @@ const legacyRole = {
   approver: 'bm', approver_pengadaan: 'bm', building_manager: 'bm',
   // finance_manager dulu dipetakan ke Building Manager; sekarang ada perannya sendiri.
   finance_manager: 'cfo', chief_finance: 'cfo', kasir: 'finance', pic_jasa: 'gudang',
+  requester: 'peminta',
 };
 export const normalizeRole = (v) => (roles.some((r) => r.value === v) ? v : legacyRole[v] ?? 'accounting');
 export const roleOf = (v) => roles.find((r) => r.value === normalizeRole(v));
@@ -1540,7 +1541,29 @@ const qaRetensiReceipts = [retensiQaReceipt, retensiQaReceiptFinal, retensiQaRec
 const qaRetensiInvoices = [retensiQaInvoice, retensiQaInvoiceFinal, retensiQaInvoiceDue, retensiQaInvoiceReleased, retensiQaRelease];
 posSeed.push(...qaRetensiPos);
 receiptsSeed.push(...qaRetensiReceipts);
+const seedApprovals = (date, cfo, bm) => ({
+  cfo: { by: personLabel('cfo'), role: 'cfo', at: `${date}T${cfo}` },
+  bm: { by: personLabel('bm'), role: 'bm', at: `${date}T${bm}` },
+});
+const approvalLogOf = (approvals) => ['cfo', 'bm'].map((r) => expLog('setuju', r, approvals[r].by, approvals[r].at, { step: r }));
+// Penerimaan contoh yang sudah sah membawa tanda tangan kedua penyetujunya, supaya halaman
+// dan QR di PDF menyebut nama serta waktu yang sama. Tanpa ini statusnya "sudah" tanpa bukti.
+for (const r of receiptsSeed) {
+  if ((r.status ?? 'dikonfirmasi') !== 'dikonfirmasi') continue;
+  r.approvals ??= seedApprovals(r.date, '14:10', '16:25');
+  r.log ??= [expLog('ajukan', 'gudang', r.createdBy, `${r.date}T11:00`, { note: 'Dicatat' }), ...approvalLogOf(r.approvals)];
+}
 invoicesSeed.push(...qaRetensiInvoices);
+for (const p of qaRetensiPos) {
+  p.approvals = seedApprovals(p.date, '13:30', '15:45');
+  p.log = [expLog('ajukan', 'accounting', personLabel('accounting'), `${p.date}T09:40`), ...approvalLogOf(p.approvals)];
+}
+// Faktur dan retur contoh dicatat Accounting, sesudah penerimaannya disetujui.
+for (const d of [...invoicesSeed, ...returnsSeed]) {
+  if (d.type === 'biaya') continue;
+  d.createdBy ??= personLabel('accounting');
+  d.createdAt ??= `${d.date}T17:00`;
+}
 
 // Tiga PR contoh untuk memeriksa rincian Biaya + Faktur di PR dan PV. Tagihan PLN
 // dibagi menjadi tiga alokasi; totalnya tetap Rp18.650.000, sehingga tidak ada
@@ -1563,6 +1586,44 @@ const qaMixedPrs = [
   log: [expLog('ajukan', 'accounting', 'Maya Sari · Staff Accounting', `2026-11-04T10:${String(index + 10).padStart(2, '0')}`)],
 }));
 prsSeed.push(...qaMixedPrs);
+
+// Permintaan, Payment Request, dan Payment Voucher contoh yang sudah disetujui juga membawa
+// jejaknya. Urutannya dijaga: diajukan, diverifikasi, disetujui, baru dokumen berikutnya terbit.
+const besok = (iso) => new Date(Date.parse(iso) + 864e5).toISOString().slice(0, 10);
+for (const f of fppbjSeed) {
+  if (f.status === 'draf') continue;
+  const verified = f.verifiedAt?.slice(0, 10) ?? besok(f.date);
+  const sudahVerifikasi = ['diverifikasi', 'dalam_pengadaan', 'selesai'].includes(f.status);
+  f.log ??= [
+    expLog('ajukan', 'peminta', f.requester, `${f.date}T08:30`),
+    ...(sudahVerifikasi
+      ? [expLog('verifikasi', 'accounting', f.verifiedBy ?? personLabel('accounting'), `${verified}T09:20`, { step: 'accounting' })]
+      : []),
+  ];
+  const proc = f.procurement;
+  if (!['diajukan', 'disetujui'].includes(proc?.status)) continue;
+  // Persetujuan terakhir langsung menerbitkan PO, jadi tanggalnya sama dengan tanggal PO.
+  const approved = posSeed.find((p) => p.fppbjId === f.id)?.date ?? besok(verified);
+  if (proc.status === 'disetujui') proc.approvals ??= seedApprovals(approved, '13:30', '15:45');
+  proc.log ??= [
+    expLog('ajukan', 'accounting', personLabel('accounting'), `${approved}T09:40`),
+    ...(proc.approvals ? approvalLogOf(proc.approvals) : []),
+  ];
+}
+for (const v of vouchersSeed) {
+  v.approvals ??= seedApprovals(v.date, '10:20', '10:50');
+  // PR tidak boleh lebih muda dari PV yang terbit karenanya.
+  for (const p of prsSeed) if (v.prIds.includes(p.id) && p.date > v.date) p.date = v.date;
+}
+for (const p of prsSeed) {
+  if (!['disetujui', 'dibayar'].includes(p.status)) continue;
+  p.approvals ??= seedApprovals(p.date, '09:10', '09:40');
+  p.log ??= [
+    expLog('ajukan', 'accounting', p.createdBy ?? personLabel('accounting'), `${p.date}T08:30`),
+    ...approvalLogOf(p.approvals),
+  ];
+}
+
 export const seedAdditions = {
   fppbj: [...fppbjSeed.filter((f) => gudangDocs.some((d) => d.po.fppbjId === f.id)), promotedPompaFppbj],
   pos: [...gudangDocs.map((d) => d.po), promotedPompaPo, ...qaRetensiPos],
