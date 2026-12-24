@@ -12,7 +12,7 @@ export const textWidth = (s, size) => [...String(s)].reduce((n, c) => n + charWi
 const ascii = (s) =>
   String(s ?? '')
     .replace(/[·•]/g, '-')
-    .replace(/[—–]/g, '-')
+    .replace(/[—–−]/g, '-')
     .replace(/[^\x20-\x7E]/g, '');
 const esc = (s) => ascii(s).replace(/[\\()]/g, (c) => `\\${c}`);
 
@@ -103,16 +103,27 @@ export function signaturePath(sign, x, y, w, h, color = '#0f172a') {
 }
 
 // Bungkus teks panjang jadi beberapa baris agar tidak melewati lebar kolom.
-export function wrap(str, width, size) {
+export function wrap(str, width, size, measure = textWidth) {
   const words = ascii(str).split(/\s+/).filter(Boolean);
   const rows = [];
   let cur = '';
   for (const word of words) {
     const next = cur ? `${cur} ${word}` : word;
-    if (textWidth(next, size) > width && cur) {
+    if (measure(next, size) > width && cur) {
       rows.push(cur);
       cur = word;
     } else cur = next;
+    if (measure(cur, size) > width) {
+      let part = '';
+      for (const char of cur) {
+        if (part && measure(part + char, size) > width) {
+          rows.push(part);
+          part = '';
+        }
+        part += char;
+      }
+      cur = part;
+    }
   }
   if (cur) rows.push(cur);
   return rows;

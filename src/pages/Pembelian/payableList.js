@@ -76,5 +76,5 @@ export function payableListModel(tab, docs, pb) {
   const strip = model.blocks[0].cells;
   strip[0] = { label: 'JUMLAH ' + unit.toUpperCase(), value: `${docs.length} ${unit}` };
   strip[1] = { label: 'POSISI HUTANG', value: 'Per ' + formatDate(TODAY) };
-  return { ...model, moneyWidth: tab === 'invoices' ? 74 : 82 };
+  return { ...model, ...(tab === 'invoices' ? { numberWidth: 104, moneyWidth: 70 } : { moneyWidth: 82 }) };
 }

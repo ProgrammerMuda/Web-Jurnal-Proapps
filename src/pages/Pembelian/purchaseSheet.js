@@ -49,6 +49,7 @@ const K = {
 
 const FMT = {
   rp: '"Rp "#,##0;-"Rp "#,##0',
+  rpDec: '"Rp "#,##0.00;-"Rp "#,##0.00',
   int: '#,##0',
   dec: '#,##0.00',
   date: 'd mmm yyyy',
@@ -273,7 +274,9 @@ export function toXlsx(model) {
     const style = { size: 10, bold, color, align: o.align ?? alignOf(col, fmt), wrap: true, valign: 'top', ...(pad && { indent: 1 }) };
     if (typeof o.v === 'number') {
       const value = round2(o.v);
-      const numFmt = fmt === 'rp' ? FMT.rp : Number.isInteger(value) ? FMT.int : FMT.dec;
+      // Harga hasil bagi (mis. harga neto setelah diskon) ditampilkan dengan desimalnya, sama dengan PDF.
+      const whole = Number.isInteger(value);
+      const numFmt = fmt === 'rp' ? (whole ? FMT.rp : FMT.rpDec) : whole ? FMT.int : FMT.dec;
       return { cell: { v: value }, style: { ...style, numFmt }, parts: [[1, 10]] };
     }
     if (fmt === 'date' && o.v) return { cell: { v: serial(o.v) }, style: { ...style, numFmt: FMT.date, align: o.align ?? 'left' }, parts: [[1, 10]] };
@@ -297,15 +300,16 @@ export function toXlsx(model) {
     // kalau tidak angkanya menempel ke teks di sebelahnya.
     const gap = cols.map((c, i) => alignOf(c) === 'right' && cols[i + 1] && alignOf(cols[i + 1]) !== 'right');
     if (title) one(26, 0, n, { v: title }, { size: 11, bold: true, color: K.ink, valign: 'bottom' });
+    const salesList = model.section === 'Penjualan' && fill;
     const rh = row(fill ? 28 : 24);
     cols.forEach((c, i) => {
       put(rh, at[i], spans[i], { v: c.label }, {
         size: 8,
         bold: true,
-        color: K.label,
+        color: salesList ? K.white : K.label,
         align: alignOf(c),
         wrap: true,
-        ...(fill ? { fill: K.panel, indent: 1 } : { border: { bottom: 'thin' }, borderColor: K.rule, valign: 'bottom', ...(gap[i] && { indent: 1 }) }),
+        ...(fill ? { fill: salesList ? '1B4399' : K.panel, indent: 1 } : { border: { bottom: 'thin' }, borderColor: K.rule, valign: 'bottom', ...(gap[i] && { indent: 1 }) }),
       });
     });
     const numbered = cols[0]?.label === 'NO';
@@ -327,7 +331,18 @@ export function toXlsx(model) {
   };
 
   // --- ringkasan biaya + terbilang ----------------------------------------------------------
-  const totals = ({ left = [], right = [], band }) => {
+  const totals = ({ left = [], right = [], band, title }) => {
+    if (title && !band && !left.length) {
+      const base = { fill: K.panel, indent: 1 };
+      one(26, 0, n, { v: title }, { ...base, bold: true, size: 8, color: K.label });
+      for (const [label, value] of right) {
+        const r = row(19);
+        put(r, 0, n - 6, { v: label }, { ...base, size: 9, color: K.label });
+        put(r, n - 6, 6, { v: value }, { ...base, size: 9.5, color: K.ink, align: 'right', numFmt: FMT.rp });
+      }
+      row(14);
+      return;
+    }
     const LS = 12; // lebar kolom kiri
     const GAP = 1;
     const RS = n - LS - GAP;
@@ -603,6 +618,7 @@ export function toCsv(model) {
         break;
       }
       case 'totals': {
+        if (b.title) add(b.title);
         const pad = Array(Math.max(0, width - 2)).fill('');
         b.right.forEach(([label, value]) => add(...pad, label, value));
         if (b.band) add(...pad, ...b.band);

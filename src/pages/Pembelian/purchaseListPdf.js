@@ -23,6 +23,9 @@ function splitCell(value, available, size) {
   });
 }
 
+// Nomor dari vendor diberi kolom sendiri supaya tidak terpotong di tengah nomor.
+const VENDOR_NO = { 'NO. INVOICE VENDOR': 96, 'NO. TAGIHAN': 84 };
+
 export function purchaseListPdf(model) {
   const [strip, table] = model.blocks;
   const period = [strip.cells[1].value, model.number, table.foot.length && 'Dalam rupiah']
@@ -30,8 +33,8 @@ export function purchaseListPdf(model) {
     .join(' · ');
   // Sisakan ruang untuk tanggal, nomor referensi dan nominal sebelum membagi kolom teks.
   const fixed = table.cols.map(({ fmt }, i) => {
-    if (i === 0) return 118;
-    if (table.cols[i].label === 'NO. INVOICE VENDOR') return 96;
+    if (i === 0) return model.numberWidth ?? 118;
+    if (VENDOR_NO[table.cols[i].label]) return VENDOR_NO[table.cols[i].label];
     if (fmt === 'date') return 63;
     if (fmt === 'rp') return model.moneyWidth ?? 86;
     return 0;
@@ -55,9 +58,13 @@ export function purchaseListPdf(model) {
           ? money.format(value)
           : String(value ?? '').trim() || (type === 'total' ? '' : '-');
       const maxWidth = available * (type === 'row' && i !== 0 ? 0.96 : 0.91);
+      // Nominal harus utuh, termasuk dua desimal di baris total yang dicetak tebal.
+      if (fmt === 'rp' && typeof value === 'number') {
+        return { size: Math.min(8.5, maxWidth / textWidth(display, 1)), lines: [display] };
+      }
       const fit = maxWidth / textWidth(display, 1);
       const size = type === 'header' ? 7.5 : fmt === 'rp' ? Math.min(8.5, fit)
-        : table.cols[i].label === 'NO. INVOICE VENDOR' || (i === 0 && model.section === 'Penjualan')
+        : VENDOR_NO[table.cols[i].label] || (i === 0 && model.section === 'Penjualan')
           ? Math.max(7, Math.min(8.5, fit)) : 8.5;
       const lines = display.split('\n').flatMap((part) => splitCell(part, maxWidth, size));
       return { size, lines };

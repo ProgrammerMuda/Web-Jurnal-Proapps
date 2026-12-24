@@ -257,9 +257,9 @@ export function signatures(kolom, { y = 196, doc = '' } = {}) {
   return c;
 }
 
-export function pageFooter(number, page = 1, total = 1) {
+export function pageFooter(number, page = 1, total = 1, printedAt = TODAY) {
   let c = line(M, RIGHT, 70, C.border);
-  c += text(`Dicetak ${formatDate(TODAY)} dari Jurnal Accounting`, M, 56, { size: 8, color: C.muted });
+  c += text(`Dicetak ${formatDate(printedAt)} dari Jurnal Accounting`, M, 56, { size: 8, color: C.muted });
   c += text(`${number} - Halaman ${page} dari ${total}`, RIGHT, 56, { size: 8, align: 'right', color: C.muted });
   return c;
 }
