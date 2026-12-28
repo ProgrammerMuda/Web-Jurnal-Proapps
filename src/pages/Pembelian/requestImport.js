@@ -1,6 +1,7 @@
 // Impor Excel untuk Permintaan Pembelian, dengan aturan yang sama seperti FppbjForm. Satu baris =
 // satu barang atau jasa; baris dengan keperluan dan kedua tanggal yang sama = satu permintaan,
 // karena nomor FPPBJ baru dibuat sistem saat disimpan. Hasilnya selalu draf.
+import { exampleDate } from '@/lib/today.js';
 import { checkCells, importTemplate, keyOf } from '@/lib/importSheet.js';
 import { defaultWarehouseId, warehouseOptions } from '@/pages/Gudang/data.js';
 import { personLabel, productCatalog, TODAY, units } from './data.js';
@@ -36,8 +37,8 @@ export function requestImport({ pb, warehouses }) {
 
   const fields = [
     { key: 'purpose', label: 'Keperluan', group: INFO, width: 34, required: true, max: 150, rule: 'Isi di setiap baris. Baris dengan Keperluan, Tanggal Permintaan, dan Dibutuhkan Pada yang sama digabung menjadi satu permintaan.', example: 'Pengadaan ATK bulanan' },
-    { key: 'date', label: 'Tanggal Permintaan', hint: 'DD/MM/YYYY', group: INFO, width: 24, required: true, date: true, rule: 'Isi di setiap baris. Tidak boleh setelah hari ini.', example: '04/11/2026' },
-    { key: 'neededBy', label: 'Dibutuhkan Pada', hint: 'DD/MM/YYYY', group: INFO, width: 24, required: true, date: true, rule: 'Isi di setiap baris. Tidak boleh sebelum tanggal permintaan.', example: '18/11/2026' },
+    { key: 'date', label: 'Tanggal Permintaan', hint: 'DD/MM/YYYY', group: INFO, width: 24, required: true, date: true, rule: 'Isi di setiap baris. Tidak boleh setelah hari ini.', example: exampleDate() },
+    { key: 'neededBy', label: 'Dibutuhkan Pada', hint: 'DD/MM/YYYY', group: INFO, width: 24, required: true, date: true, rule: 'Isi di setiap baris. Tidak boleh sebelum tanggal permintaan.', example: exampleDate(14) },
     { key: 'warehouse', label: 'Lokasi Kirim', group: INFO, width: 34, byCode: true, options: gudang.map((g) => g.label), ref: { sheet: 'Referensi Gudang', label: 'Lokasi Kirim' }, unknown: 'tidak ada di lembar Referensi Gudang', rule: `Gudang tujuan barang. Kosong berarti gudang utama. Kode gudangnya saja juga diterima. ${once}`, example: gudang[0]?.label },
     { key: 'note', label: 'Catatan', group: INFO, width: 36, max: 1000, lines: true, rule: once, example: 'Mohon diprioritaskan karena stok hampir habis' },
 
@@ -47,8 +48,9 @@ export function requestImport({ pb, warehouses }) {
     { key: 'unit', label: 'Satuan', group: ITEM, width: 18, options: [...units], ref: { sheet: 'Referensi Satuan', label: 'Satuan' }, unknown: 'tidak ada di lembar Referensi Satuan', rule: 'Kosong berarti memakai satuan bawaan barang atau jasanya.', example: catalog[0]?.unit },
 
     { key: 'iomNo', label: 'Nomor Memo', group: MEMO, width: 24, max: 50, rule: `Internal Office Memo, bila ada. ${once}`, example: 'IOM/OPS/11/021' },
-    { key: 'iomDate', label: 'Tanggal Memo', hint: 'DD/MM/YYYY', group: MEMO, width: 24, date: true, rule: `Tidak boleh setelah tanggal permintaan. ${once}`, example: '02/11/2026' },
+    { key: 'iomDate', label: 'Tanggal Memo', hint: 'DD/MM/YYYY', group: MEMO, width: 24, date: true, rule: `Tidak boleh setelah tanggal permintaan. ${once}`, example: exampleDate(-2) },
   ];
+  const dates = `${exampleDate()} | ${exampleDate(14)}`;
   const shared = fields.filter((f) => !PER_ROW.includes(f.key));
   const sharedOf = (rows) => Object.fromEntries(shared.map(({ key }) => [key, rows.find((r) => r.values[key])?.values[key] ?? '']));
 
@@ -108,9 +110,9 @@ export function requestImport({ pb, warehouses }) {
           ['Barang yang belum terdaftar', 'Tambahkan dulu di menu Produk & Jasa dan tandai sebagai produk yang dibeli, lalu unduh ulang template.'],
         ],
         examples: [
-          [`Pengadaan ATK bulanan | ${catalog[0]?.name ?? 'Barang A'}`, '04/11/2026 | 18/11/2026 | Qty 10', 'Barang pertama'],
-          [`Pengadaan ATK bulanan | ${catalog[1]?.name ?? 'Barang B'}`, '04/11/2026 | 18/11/2026 | Qty 5', 'Keperluan dan tanggalnya sama, jadi masuk permintaan yang sama'],
-          [`Perlengkapan rapat | ${catalog[4]?.name ?? 'Barang C'}`, '04/11/2026 | 18/11/2026 | Qty 4', 'Keperluannya beda, jadi permintaan baru'],
+          [`Pengadaan ATK bulanan | ${catalog[0]?.name ?? 'Barang A'}`, `${dates} | Qty 10`, 'Barang pertama'],
+          [`Pengadaan ATK bulanan | ${catalog[1]?.name ?? 'Barang B'}`, `${dates} | Qty 5`, 'Keperluan dan tanggalnya sama, jadi masuk permintaan yang sama'],
+          [`Perlengkapan rapat | ${catalog[4]?.name ?? 'Barang C'}`, `${dates} | Qty 4`, 'Keperluannya beda, jadi permintaan baru'],
         ],
       }),
     count: (items) => groupsOf(items).length,

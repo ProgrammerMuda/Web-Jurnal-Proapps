@@ -31,7 +31,7 @@ const difference = (value) => {
 const filename = (year, cmp, ext) =>
   `anggaran-${year}-${String(cmp.range[0] + 1).padStart(2, '0')}-${String(cmp.range[1] + 1).padStart(2, '0')}.${ext}`;
 const periodText = (budget, year, period) => `${budget.name || `Anggaran ${year}`} | ${period} | Revisi ${budget.revision}`;
-const footnote = `Selisih positif berarti hasil lebih baik dari anggaran. Realisasi dari jurnal sampai ${formatDate(TODAY)}.`;
+const footnote = () => `Selisih positif berarti hasil lebih baik dari anggaran. Realisasi dari jurnal sampai ${formatDate(TODAY)}.`;
 
 export function budgetExportRows(cmp) {
   const rows = [];
@@ -76,7 +76,7 @@ export function exportBudgetCsv({ budget, cmp, year, period }) {
     HEADERS,
     ...body,
     [],
-    [footnote],
+    [footnote()],
   ]);
 }
 
@@ -127,7 +127,7 @@ export function exportBudgetXlsx({ budget, cmp, year, period }) {
   };
   budgetExportRows(cmp).forEach(addRow);
   rows.push({ height: 9, cells: [] });
-  rows.push({ height: 27, cells: [{ v: `${footnote} Diekspor ${formatDate(TODAY)}.`, s: { italic: true, color: MUTED, size: 9, wrap: true } }] });
+  rows.push({ height: 27, cells: [{ v: `${footnote()} Diekspor ${formatDate(TODAY)}.`, s: { italic: true, color: MUTED, size: 9, wrap: true } }] });
   merges.push(`A${rows.length}:F${rows.length}`);
 
   downloadXlsx(filename(year, cmp, 'xlsx'), {
@@ -215,7 +215,7 @@ export function exportBudgetPdf({ budget, cmp, year, period }) {
   pages.push(content);
   const finished = pages.map((body, index) => body
     + line(margin, page.w - margin, 44, `#${TINT}`)
-    + text(footnote, margin, 29, { size: 7.2, color: `#${MUTED}` })
+    + text(footnote(), margin, 29, { size: 7.2, color: `#${MUTED}` })
     + text(`Halaman ${index + 1} dari ${pages.length}`, page.w - margin, 17,
       { size: 7.2, color: `#${MUTED}`, align: 'right' }));
   saveBlob(buildPdf(finished, { title: `Perencanaan Anggaran ${year}`, page }), filename(year, cmp, 'pdf'));

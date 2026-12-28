@@ -1,3 +1,4 @@
+import { exampleDate } from '@/lib/today.js';
 import { checkCells, importTemplate } from '@/lib/importSheet.js';
 import { nextJournalNumber } from '@/pages/KasBank/journals.js';
 import { formatDate, nowIso, rupiah } from '@/pages/Penjualan/utils.js';
@@ -10,7 +11,7 @@ function journalFields() {
   const shared = 'Cukup diisi di baris pertama jurnal, atau ulangi isian yang sama.';
   return [
     { key: 'group', label: 'Kode Jurnal', max: 50, group: 'JURNAL', width: 18, required: true, rule: 'Maksimal 50 karakter. Hanya untuk mengelompokkan baris di file ini, bukan nomor jurnal. Ulangi kode yang sama untuk satu jurnal, pakai kode berbeda untuk jurnal berbeda. Huruf besar dan kecil dibedakan.', example: 'J1' },
-    { key: 'date', label: 'Tanggal Transaksi', date: true, group: 'JURNAL', width: 20, required: true, rule: 'DD/MM/YYYY, YYYY-MM-DD, atau tanggal Excel. Isi di setiap baris dan samakan untuk satu jurnal. Tanggal di periode terkunci ditolak.', example: '04/11/2026' },
+    { key: 'date', label: 'Tanggal Transaksi', date: true, group: 'JURNAL', width: 20, required: true, rule: 'DD/MM/YYYY, YYYY-MM-DD, atau tanggal Excel. Isi di setiap baris dan samakan untuk satu jurnal. Tanggal di periode terkunci ditolak.', example: exampleDate() },
     { key: 'reference', label: 'Nomor Referensi', max: 100, group: 'JURNAL', width: 22, rule: `Nomor bukti Anda sendiri, maksimal 100 karakter. ${shared}`, example: 'BKK-2026-001' },
     { key: 'tags', label: 'Tag', group: 'JURNAL', width: 22, rule: `Pisahkan dengan koma bila lebih dari satu. ${shared}`, example: 'Lantai 3, Renovasi lobby' },
     {
@@ -40,9 +41,9 @@ const template = (fields) =>
       ['Saldo awal', 'Saldo awal akun tidak diimpor di sini. Gunakan menu Saldo Awal.'],
     ],
     examples: [
-      ['J1 | 04/11/2026', '1-10003 · Bank Mandiri | Debit 1500000', 'Baris debit jurnal J1'],
-      ['J1 | 04/11/2026', '4-10001 · Pendapatan IPL | Kredit 1500000', 'Baris kredit jurnal J1'],
-      ['J2 | 04/11/2026', 'Kode baru berarti jurnal baru', 'Jurnal berikutnya'],
+      [`J1 | ${exampleDate()}`, '1-10003 · Bank Mandiri | Debit 1500000', 'Baris debit jurnal J1'],
+      [`J1 | ${exampleDate()}`, '4-10001 · Pendapatan IPL | Kredit 1500000', 'Baris kredit jurnal J1'],
+      [`J2 | ${exampleDate()}`, 'Kode baru berarti jurnal baru', 'Jurnal berikutnya'],
     ],
   });
 

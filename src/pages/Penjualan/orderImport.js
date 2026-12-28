@@ -1,4 +1,5 @@
 // Impor Excel untuk Pesanan Penjualan. Kolom dan aturan yang sama dengan faktur ada di saleImport.js.
+import { exampleDate } from '@/lib/today.js';
 import { defaultWarehouseId, warehouseOptions } from '@/pages/Gudang/data.js';
 import { formatAddress } from '@/pages/Kontak/utils.js';
 import { keyOf } from '@/lib/importSheet.js';
@@ -23,7 +24,7 @@ export function orderImport({ orders, contacts, warehouses, companySettings }) {
     dateLabel: 'Tanggal Pesanan',
     dateRule: 'Tanggal di periode yang sudah ditutup ditolak.',
     general: (once) => [
-      { key: 'due', label: 'Target Selesai', hint: 'DD/MM/YYYY', width: 24, required: true, date: true, rule: `Tidak boleh sebelum Tanggal Pesanan. ${once}`, example: '18/11/2026' },
+      { key: 'due', label: 'Target Selesai', hint: 'DD/MM/YYYY', width: 24, required: true, date: true, rule: `Tidak boleh sebelum Tanggal Pesanan. ${once}`, example: exampleDate(14) },
       termField('Kosong berarti memakai termin pelanggan.', once),
       { key: 'warehouse', label: 'Gudang Asal', width: 32, byCode: true, options: stores.map((w) => w.label), ref: { sheet: 'Referensi Gudang', label: 'Gudang Asal' }, unknown: 'tidak ada di lembar Referensi Gudang', rule: `Gudang tempat barang dikeluarkan. Kosong berarti gudang utama. ${once}`, example: stores[0]?.label },
       refField(once),

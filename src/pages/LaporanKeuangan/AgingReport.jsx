@@ -58,7 +58,9 @@ function InvoiceRow({ row, flat }) {
 }
 function Report({ kind, onBack, onNavigate, data }) {
   const ar = kind === 'piutang';
-  const [date, setDate] = useState(TODAY);
+  // null = ikut hari ini
+  const [picked, setDate] = useState(null);
+  const date = picked ?? TODAY;
   const [mode, setMode] = useState('party');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(new Set());

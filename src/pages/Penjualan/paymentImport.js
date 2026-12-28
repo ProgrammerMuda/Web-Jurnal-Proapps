@@ -1,6 +1,7 @@
 // Impor Excel untuk Pembayaran Masuk. Satu baris = satu pembayaran pada satu faktur, dengan aturan
 // yang sama seperti form Catat Pembayaran (PaymentModal). Pemakaian kredit pelanggan tidak bisa
 // diimpor karena harus memilih returnya.
+import { exampleDate } from '@/lib/today.js';
 import { checkCells, importTemplate, keyOf } from '@/lib/importSheet.js';
 import { paymentMethodsOf } from '@/pages/Pengaturan/transactionMaster.js';
 import { toCustomer } from '@/pages/Kontak/utils.js';
@@ -27,7 +28,7 @@ export function paymentImport({ sales, contactsById, companySettings }) {
   const fields = [
     { key: 'number', label: 'Nomor Faktur', group: FAKTUR, width: 32, required: true, options: open.map((s) => s.number), ref: { sheet: 'Referensi Faktur', label: 'Nomor Faktur', extra: [{ label: 'Pelanggan', values: open.map(nameOf) }, { label: 'Tanggal Faktur', values: open.map((s) => formatDate(s.date)) }, { label: 'Sisa Tagihan', values: open.map((s) => computeTotals(s).balance) }] }, rule: 'Pilih dari lembar Referensi Faktur, yang isinya faktur belum lunas beserta sisa tagihannya. Untuk cicilan, tulis nomor yang sama di baris lain.', example: open[0]?.number ?? 'INV-2026-001' },
 
-    { key: 'date', label: 'Tanggal Pembayaran', hint: 'DD/MM/YYYY', group: BAYAR, width: 24, required: true, date: true, rule: 'Tidak boleh sebelum tanggal faktur atau di periode yang sudah ditutup.', example: '04/11/2026' },
+    { key: 'date', label: 'Tanggal Pembayaran', hint: 'DD/MM/YYYY', group: BAYAR, width: 24, required: true, date: true, rule: 'Tidak boleh sebelum tanggal faktur atau di periode yang sudah ditutup.', example: exampleDate() },
     { key: 'amount', label: 'Jumlah Pembayaran', group: BAYAR, width: 24, required: true, money: true, rule: 'Angka tanpa Rp dan pemisah ribuan, paling besar sebesar sisa tagihan. Bila pelanggan memotong PPh, tulis jumlah sebelum dipotong.', example: '1500000' },
     { key: 'method', label: 'Cara Pembayaran', group: BAYAR, width: 26, required: true, options: methods.map((m) => m.name), ref: { sheet: 'Referensi Pembayaran', label: 'Cara Pembayaran', extra: { label: 'Akun Bawaan', values: methods.map((m) => defaultAccount(m.name)?.label ?? '') } }, unknown: 'belum ada di menu Metode Pembayaran', rule: 'Pilih dari daftar, yang isinya menu Metode Pembayaran.', example: methods[0]?.name },
     { key: 'account', label: 'Setor ke Akun', group: BAYAR, width: 38, byCode: true, options: accounts.map((a) => a.label), ref: { sheet: 'Referensi Akun', label: 'Setor ke Akun' }, unknown: 'tidak ada di lembar Referensi Akun', rule: 'Rekening bank atau kas penerima. Boleh kosong bila cara pembayarannya punya akun bawaan. Nomor akunnya saja juga diterima.', example: accounts[0]?.label },
@@ -64,9 +65,9 @@ export function paymentImport({ sales, contactsById, companySettings }) {
           ['Kredit pelanggan dan bukti transfer', 'Pembayaran memakai kredit retur, atau yang perlu lampiran bukti, dicatat lewat Catat Pembayaran di faktur.'],
         ],
         examples: [
-          ['INV-001 | 04/11/2026', 'Jumlah 1500000', 'Lunas bila sama dengan sisa tagihan'],
-          ['INV-002 | 04/11/2026', 'Jumlah 500000', 'Kurang dari sisa tagihan, jadi dibayar sebagian'],
-          ['INV-002 | 10/11/2026', 'Jumlah 250000', 'Cicilan berikutnya untuk faktur yang sama'],
+          [`INV-001 | ${exampleDate(-6)}`, 'Jumlah 1500000', 'Lunas bila sama dengan sisa tagihan'],
+          [`INV-002 | ${exampleDate(-6)}`, 'Jumlah 500000', 'Kurang dari sisa tagihan, jadi dibayar sebagian'],
+          [`INV-002 | ${exampleDate()}`, 'Jumlah 250000', 'Cicilan berikutnya untuk faktur yang sama'],
         ],
       }),
     check(rows) {

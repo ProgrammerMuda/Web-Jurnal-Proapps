@@ -18,7 +18,6 @@ export const quickActions = [
 ];
 
 export const financialPosition = {
-  asOf: '4 Nov 2026',
   assets: 'Rp 6.694.280.188,00',
   liabilities: 'Rp 370.327.620,00',
   equity: 'Rp 6.323.952.568,00',

@@ -8,7 +8,7 @@
 import { Box, Card, Group, Select, SimpleGrid, Text } from '@mantine/core';
 import { useState } from 'react';
 import DateField from '@/components/DateField.jsx';
-import { TODAY } from '@/pages/Penjualan/data.js';
+import { everyDay, TODAY } from '@/lib/today.js';
 import { addDays, formatDate } from '@/pages/Penjualan/utils.js';
 
 // --- Tanggal ------------------------------------------------------------------------------------
@@ -55,18 +55,21 @@ export function hashRange() {
 
 export const rangeText = ([from, to]) => `${formatDate(from)} s.d. ${formatDate(to)}`;
 
-const [ty, tm] = parts(TODAY);
-const qStart = ymd(ty, Math.floor((tm - 1) / 3) * 3 + 1, 1);
-const lastMonthStart = shiftMonths(ymd(ty, tm, 1), -1);
 // `unit` = berapa bulan rentang ini digeser untuk "periode sebelumnya".
-export const PRESETS = [
-  { value: 'month', label: 'Bulan ini', range: [ymd(ty, tm, 1), TODAY], unit: 1 },
-  { value: 'lastMonth', label: 'Bulan lalu', range: [lastMonthStart, monthEnd(lastMonthStart)], unit: 1 },
-  { value: 'quarter', label: 'Kuartal ini', range: [qStart, TODAY], unit: 3 },
-  { value: 'year', label: 'Tahun ini', range: [`${ty}-01-01`, TODAY], unit: 12 },
-  { value: 'lastYear', label: 'Tahun lalu', range: [`${ty - 1}-01-01`, `${ty - 1}-12-31`], unit: 12 },
-  { value: 'custom', label: 'Tanggal lain' },
-];
+export let PRESETS;
+everyDay(() => {
+  const [ty, tm] = parts(TODAY);
+  const qStart = ymd(ty, Math.floor((tm - 1) / 3) * 3 + 1, 1);
+  const lastMonthStart = shiftMonths(ymd(ty, tm, 1), -1);
+  PRESETS = [
+    { value: 'month', label: 'Bulan ini', range: [ymd(ty, tm, 1), TODAY], unit: 1 },
+    { value: 'lastMonth', label: 'Bulan lalu', range: [lastMonthStart, monthEnd(lastMonthStart)], unit: 1 },
+    { value: 'quarter', label: 'Kuartal ini', range: [qStart, TODAY], unit: 3 },
+    { value: 'year', label: 'Tahun ini', range: [`${ty}-01-01`, TODAY], unit: 12 },
+    { value: 'lastYear', label: 'Tahun lalu', range: [`${ty - 1}-01-01`, `${ty - 1}-12-31`], unit: 12 },
+    { value: 'custom', label: 'Tanggal lain' },
+  ];
+});
 // Pilihan pembanding: bawaan di atas, lalu dua kelompok menurut hasilnya. "Bandingkan dua
 // periode" menambah kolom pembanding, perubahan, dan %; "Rincian per kolom" memecah laporan jadi
 // kolom bulan atau tahun plus Total.
@@ -100,9 +103,12 @@ const ymIndex = (m) => { const [y, mo] = m.split('-').map(Number); return y * 12
 const ymOf = (i) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
 const monthLabel = (m) => { const [y, mo] = m.split('-').map(Number); return `${MONTHS[mo - 1]} ${y}`; };
 // Pilihan bulan: dua tahun ke belakang sampai bulan ini, terbaru di atas.
-const MONTH_OPTIONS = Array.from({ length: (tm - 1) + 25 }, (_, i) => {
-  const m = ymOf(ymIndex(ym(TODAY)) - i);
-  return { value: m, label: monthLabel(m) };
+let MONTH_OPTIONS;
+everyDay(() => {
+  MONTH_OPTIONS = Array.from({ length: Number(TODAY.slice(5, 7)) + 24 }, (_, i) => {
+    const m = ymOf(ymIndex(ym(TODAY)) - i);
+    return { value: m, label: monthLabel(m) };
+  });
 });
 // Kolom per bulan dari `from` sampai `to` (YYYY-MM). Bulan berjalan berhenti di hari ini.
 // Lebih dari 12 bulan: dipakai 12 bulan terakhir dari rentang itu.
@@ -121,7 +127,10 @@ function monthColumns(from, to) {
 // --- Per tahun -----------------------------------------------------------------------------------
 export const MAX_YEARS = 5;
 // Pilihan tahun: sepuluh tahun ke belakang sampai tahun ini, terbaru di atas.
-const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => String(ty - i));
+let YEAR_OPTIONS;
+everyDay(() => {
+  YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => String(Number(TODAY.slice(0, 4)) - i));
+});
 // Kolom per tahun dari `from` sampai `to`. Tahun berjalan berhenti di hari ini.
 function yearColumns(from, to) {
   let a = Number(from);
@@ -161,7 +170,7 @@ export function usePeriodFilter(initial) {
   const [cmpMode, setCmpMode] = useState('none');
   // Per bulan: bawaannya enam bulan sampai bulan ini. Per tahun: tiga tahun sampai tahun ini.
   const [monthRaw, setMonthRaw] = useState(() => [ymOf(ymIndex(ym(TODAY)) - 5), ym(TODAY)]);
-  const [yearRaw, setYearRaw] = useState(() => [String(ty - 2), String(ty)]);
+  const [yearRaw, setYearRaw] = useState(() => [YEAR_OPTIONS[2], YEAR_OPTIONS[0]]);
   const colMode = COLUMN_MODES[cmpMode] ?? null;
   const monthly = !!colMode;
   const months = cmpMode === 'monthly' ? monthColumns(monthRaw[0], monthRaw[1])

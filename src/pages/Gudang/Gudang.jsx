@@ -3,6 +3,7 @@
 // Gudang bukan tempat transaksi. Saldo dan riwayat stok datang dari stock.js (sumber
 // yang sama dengan Mutasi Stok) dan hanya ditampilkan dengan filter gudangnya.
 // Tidak ada tombol yang mengubah stok langsung dari sini.
+import { nowLocal, useToday } from '@/lib/today.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Badge,
@@ -103,9 +104,6 @@ import {
 import { formatHash, parseHash } from './routes.js';
 
 const number = new Intl.NumberFormat('id-ID');
-// Prototype memakai tanggal aplikasi (TODAY), bukan tanggal komputer, supaya
-// riwayat perubahan tidak melompat ke tanggal lain daripada dokumen di sekitarnya.
-const nowIso = () => `${TODAY}T${new Date().toISOString().slice(11)}`;
 const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 // "2026-11-20" → "Nov 2026", untuk pesan periode terkunci.
 const monthLabel = (iso) => formatDate(`${iso.slice(0, 7)}-01`).replace(/^\d+ /, '');
@@ -387,6 +385,7 @@ export default function Gudang() {
 
   const showValue = canViewInventoryValue(pbRole);
   const ctx = { moves: stockMoves, opnames: stockOpnames, pb, orders };
+  const today = useToday();
   // Satu bundel data untuk semua komponen persediaan, supaya tidak ada yang
   // menghitung stok dari sumber lain.
   const data = useMemo(
@@ -399,9 +398,10 @@ export default function Gudang() {
       categories: productCategories,
       units: productUnits,
       warehouses,
-      today: TODAY,
+      today,
     }),
     [
+      today,
       stockMoves,
       stockMinimums,
       stockTransfers,
@@ -422,6 +422,19 @@ export default function Gudang() {
     from: `${TODAY.slice(0, 7)}-01`,
     to: TODAY,
   }));
+  // Hari berganti: tanggal yang tadinya "hari ini" ikut maju, yang dipilih sendiri dibiarkan.
+  const [scopeDay, setScopeDay] = useState(today);
+  if (scopeDay !== today) {
+    const monthStart = (d) => `${d.slice(0, 7)}-01`;
+    const move = (d) => (d === scopeDay ? today : d);
+    setScopeDay(today);
+    setScope((s2) => ({
+      ...s2,
+      asOf: move(s2.asOf),
+      from: s2.to === scopeDay && s2.from === monthStart(scopeDay) ? monthStart(today) : s2.from,
+      to: move(s2.to),
+    }));
+  }
   const patchScope = (patch) => setScope((s2) => ({ ...s2, ...patch }));
 
   const summary = (w) => {
@@ -438,7 +451,7 @@ export default function Gudang() {
   const log = (warehouseId, changes) => {
     if (!changes.length) return;
     setWarehouseLogs((list) => [
-      { id: uid('wlog'), warehouseId, userName: picName(pbRole) ?? 'Pengguna', at: nowIso(), changes },
+      { id: uid('wlog'), warehouseId, userName: picName(pbRole) ?? 'Pengguna', at: nowLocal(), changes },
       ...list,
     ]);
   };
@@ -452,7 +465,7 @@ export default function Gudang() {
       const changes = diffWarehouse(before, form);
       setWarehouses((list) =>
         list.map((w) => {
-          if (w.id === form.id) return { ...w, ...form, updatedAt: nowIso() };
+          if (w.id === form.id) return { ...w, ...form, updatedAt: nowLocal() };
           // R2: selalu tepat satu gudang utama.
           return form.isDefault ? { ...w, isDefault: false } : w;
         }),
@@ -465,8 +478,8 @@ export default function Gudang() {
         ...form,
         id,
         createdBy: picName(pbRole) ?? 'Pengguna',
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
+        createdAt: nowLocal(),
+        updatedAt: nowLocal(),
       };
       setWarehouses((list) => [
         ...(form.isDefault ? list.map((w) => ({ ...w, isDefault: false })) : list),
@@ -483,7 +496,7 @@ export default function Gudang() {
 
   const saveImport = (records) => {
     const by = picName(pbRole) ?? 'Pengguna';
-    const at = nowIso();
+    const at = nowLocal();
     const docs = records.map((w, i) => ({ ...w, id: `${uid('wh')}-${i}`, createdBy: by, createdAt: at, updatedAt: at }));
     const main = docs.some((w) => w.isDefault);
     setWarehouses((list) => [...(main ? list.map((w) => ({ ...w, isDefault: false })) : list), ...docs]);
@@ -516,7 +529,7 @@ export default function Gudang() {
 
   const setStatus = (w, status) => {
     setWarehouses((list) =>
-      list.map((x) => (x.id === w.id ? { ...x, status, updatedAt: nowIso() } : x)),
+      list.map((x) => (x.id === w.id ? { ...x, status, updatedAt: nowLocal() } : x)),
     );
     log(w.id, [{ field: 'status', from: w.status, to: status }]);
   };
@@ -613,7 +626,7 @@ export default function Gudang() {
       ...form,
       status: 'menunggu',
       createdBy: by,
-      createdAt: nowIso(),
+      createdAt: nowLocal(),
     };
     postStock({ transfer });
     toast(`${no} diajukan`, {
@@ -689,7 +702,7 @@ export default function Gudang() {
         id: transfer.id,
         status: 'disetujui',
         approvedBy: by,
-        approvedAt: nowIso(),
+        approvedAt: nowLocal(),
       },
     });
     const tujuan = warehouses.find((w) => w.id === transfer.toWarehouseId)?.name ?? 'gudang tujuan';
@@ -704,7 +717,7 @@ export default function Gudang() {
         id: transfer.id,
         status: 'ditolak',
         rejectedBy: picName(pbRole) ?? 'Pengguna',
-        rejectedAt: nowIso(),
+        rejectedAt: nowLocal(),
         rejectReason: reason,
       },
     });
@@ -775,7 +788,7 @@ export default function Gudang() {
           scope: form.scope,
         })
       : [];
-    const now = nowIso();
+    const now = nowLocal();
     const doc = {
       id,
       number,
@@ -810,8 +823,8 @@ export default function Gudang() {
     const by = picName(pbRole) ?? 'Pengguna';
     patchOpname(
       opname,
-      { status: 'counting', lines, startedAt: nowIso() },
-      opnameEvent('started', by, null, nowIso()),
+      { status: 'counting', lines, startedAt: nowLocal() },
+      opnameEvent('started', by, null, nowLocal()),
     );
     setStartFor(null);
     const gudang = warehouses.find((w) => w.id === opname.warehouseId)?.name ?? 'gudang';
@@ -845,7 +858,7 @@ export default function Gudang() {
     patchOpname(
       opname,
       { status: 'pending_approval' },
-      opnameEvent('submitted', picName(pbRole) ?? 'Pengguna', null, nowIso()),
+      opnameEvent('submitted', picName(pbRole) ?? 'Pengguna', null, nowLocal()),
     );
     setSubmitFor(null);
     toast('Opname dikirim ke Building Manager', {
@@ -864,8 +877,8 @@ export default function Gudang() {
         // Akun dikunci di dokumen DAN di mutasinya, supaya keduanya tetap cocok
         // walau pemetaannya diubah nanti.
         accountMap: opnameAccounts,
-        postedAt: nowIso(),
-        history: [...(opname.history ?? []), opnameEvent('approved', by, null, nowIso())],
+        postedAt: nowLocal(),
+        history: [...(opname.history ?? []), opnameEvent('approved', by, null, nowLocal())],
       },
     });
     setApproveFor(null);
@@ -876,7 +889,7 @@ export default function Gudang() {
 
   const rejectOpname = (opname, reason) => {
     const by = picName(pbRole) ?? 'Pengguna';
-    patchOpname(opname, { status: 'counting' }, opnameEvent('rejected', by, reason, nowIso()));
+    patchOpname(opname, { status: 'counting' }, opnameEvent('rejected', by, reason, nowLocal()));
     setRejectOpnameFor(null);
     toast(`Opname ${opname.number} ditolak`, { body: 'Dokumen dikembalikan ke petugas.' });
   };
@@ -886,8 +899,8 @@ export default function Gudang() {
     if (opname.status !== 'posted') {
       patchOpname(
         opname,
-        { status: 'cancelled', cancelledAt: nowIso() },
-        opnameEvent('cancelled', by, reason, nowIso()),
+        { status: 'cancelled', cancelledAt: nowLocal() },
+        opnameEvent('cancelled', by, reason, nowLocal()),
       );
       setCancelOpnameFor(null);
       toast(`Opname ${opname.number} dibatalkan`, { body: 'Belum ada mutasi yang perlu dibalik.' });
@@ -901,10 +914,10 @@ export default function Gudang() {
       updateOpname: {
         id: opname.id,
         status: 'cancelled',
-        cancelledAt: nowIso(),
+        cancelledAt: nowLocal(),
         cancelReason: reason || null,
         // Alasannya ikut ke Riwayat, bukan hanya ke toast yang langsung hilang.
-        history: [...(opname.history ?? []), opnameEvent('cancelled', by, reason, nowIso())],
+        history: [...(opname.history ?? []), opnameEvent('cancelled', by, reason, nowLocal())],
       },
     });
     setCancelOpnameFor(null);

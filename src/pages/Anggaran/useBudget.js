@@ -3,10 +3,13 @@
 import { useMemo } from 'react';
 import { useData } from '@/lib/store.jsx';
 import { buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
-import { TODAY } from '@/pages/Penjualan/data.js';
+import { everyDay, TODAY } from '@/lib/today.js';
 import { actualsByMonth } from './budget.js';
 
-export const THIS_YEAR = Number(TODAY.slice(0, 4));
+export let THIS_YEAR;
+everyDay(() => {
+  THIS_YEAR = Number(TODAY.slice(0, 4));
+});
 
 // Bulan berjalan untuk tahun anggaran: tahun lalu = Desember, tahun depan = -1 (belum mulai).
 export const currentMonthOf = (year) => (year < THIS_YEAR ? 11 : year > THIS_YEAR ? -1 : Number(TODAY.slice(5, 7)) - 1);

@@ -5,6 +5,7 @@
 // tercatat di jurnal Saldo Awal, jadi faktur ini hanya rinciannya: tidak membuat jurnal dan tidak
 // dihitung sebagai penjualan. Pelunasannya tetap dijurnal.
 //   opening: { paid, date } paid = yang sudah dibayar sebelum pindah, date = tanggal konversi
+import { exampleDate } from '@/lib/today.js';
 import { formatAddress } from '@/pages/Kontak/utils.js';
 import { isPublished, openingOf, valuesOf } from '@/pages/SaldoAwal/opening.js';
 import { keyOf } from '@/lib/importSheet.js';
@@ -58,7 +59,7 @@ export function invoiceImport({ sales, contacts, journals, companySettings }) {
     dateRule: `Tanggal di periode yang sudah ditutup ditolak${conversion ? `, kecuali faktur lama bertanggal sampai ${formatDate(conversion)}` : ''}.`,
     general: (once) => [
       termField('Kosong berarti memakai termin pelanggan.', once),
-      { key: 'due', label: 'Tanggal Jatuh Tempo', hint: 'DD/MM/YYYY', width: 24, date: true, rule: `Kosong berarti dihitung dari syarat pembayaran. ${once}`, example: '04/12/2026' },
+      { key: 'due', label: 'Tanggal Jatuh Tempo', hint: 'DD/MM/YYYY', width: 24, date: true, rule: `Kosong berarti dihitung dari syarat pembayaran. ${once}`, example: exampleDate(30) },
       { key: 'unit', label: 'Unit / Tower', width: 22, max: 100, rule: `Unit yang ditagih. ${once}`, example: 'Tower A / Unit 12-03' },
       refField(once),
       { key: 'address', label: 'Alamat Penagihan', width: 36, max: 500, rule: `Kosong berarti memakai alamat penagihan di Kontak. ${once}`, example: 'Jl. TB Simatupang No. 21' },

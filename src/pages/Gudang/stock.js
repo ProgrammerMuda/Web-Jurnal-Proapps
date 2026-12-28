@@ -8,6 +8,7 @@
 // Mutasi tidak pernah diinput manual: tiap baris lahir dari dokumen (saldo awal,
 // penerimaan, pengeluaran, pindah barang, faktur/retur, opname). Mutasi juga tidak
 // bisa diubah atau dihapus — pembatalan dokumen menghasilkan mutasi pembalik.
+import { nowLocal } from '@/lib/today.js';
 
 export const MOVE_TYPE = {
   opening: { label: 'Saldo awal', color: 'slate', dir: 'in', doc: 'SA' },
@@ -490,7 +491,7 @@ export const buildMove = ({
   return {
     id: moveId(),
     date,
-    postedAt: new Date().toISOString(),
+    postedAt: nowLocal(),
     type,
     productId,
     warehouseId,

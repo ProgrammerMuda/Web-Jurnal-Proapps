@@ -871,7 +871,7 @@ export default function PoDetail({ po, pb, onBack, go, openDialog }) {
                     return (
                       <Table.Tr key={i.id}>
                         <Table.Td><DocNumber onClick={() => go({ name: 'invoice', id: i.id })}>{i.number}</DocNumber><Text fz={11} c="slate.6">{i.vendorNo}</Text></Table.Td>
-                        <Table.Td fz="sm" c={t.balance > 0 && i.dueDate < '2026-11-04' ? 'red.7' : undefined}>{formatDate(i.dueDate)}</Table.Td>
+                        <Table.Td fz="sm" c={t.balance > 0 && i.dueDate < TODAY ? 'red.7' : undefined}>{formatDate(i.dueDate)}</Table.Td>
                         <Table.Td><StatusPill map={INV_STATUS} status={invStatus(i, t)} size="xs" /></Table.Td>
                         <Table.Td ta="right" fz="sm" fw={700}>{rupiah(t.balance)}</Table.Td>
                         <Table.Td ta="right">

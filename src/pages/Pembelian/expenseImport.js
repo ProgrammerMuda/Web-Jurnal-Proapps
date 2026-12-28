@@ -1,6 +1,7 @@
 // Impor Excel untuk Biaya, dengan aturan yang sama seperti ExpenseForm. Satu baris = satu rincian
 // biaya; baris dengan penerima, no. tagihan, dan tanggal tagihan yang sama = satu biaya. Bukti
 // tagihan tidak bisa dibawa Excel, jadi hasilnya draf sampai buktinya dilampirkan dan diajukan.
+import { exampleDate } from '@/lib/today.js';
 import { checkCells, importTemplate, keyOf } from '@/lib/importSheet.js';
 import { MAX_AMOUNT } from '@/pages/DaftarAkun/journalRules.js';
 import { personLabel, TODAY } from './data.js';
@@ -62,11 +63,11 @@ export function expenseImport({ pb, companySettings }) {
   const fields = [
     { key: 'recipient', label: 'Penerima', group: TAGIHAN, width: 34, required: true, options: [...recipients.keys()], ref: { sheet: 'Referensi Penerima', label: 'Penerima' }, unknown: 'tidak ada di lembar Referensi Penerima', rule: 'Pilih dari lembar Referensi Penerima, yang isinya kontak aktif dan vendor.', example: recipients.keys().next().value },
     { key: 'vendorNo', label: 'No. Tagihan', group: TAGIHAN, width: 24, max: 50, rule: 'Nomor invoice atau nomor rekening pelanggan. Baris dengan Penerima, No. Tagihan, dan Tanggal Tagihan yang sama digabung menjadi satu biaya. Bila kosong, setiap baris menjadi biaya sendiri.', example: 'INV-0931' },
-    { key: 'date', label: 'Tanggal Tagihan', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, required: true, date: true, rule: 'Tidak boleh setelah hari ini.', example: '01/11/2026' },
+    { key: 'date', label: 'Tanggal Tagihan', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, required: true, date: true, rule: 'Tidak boleh setelah hari ini.', example: exampleDate(-3) },
     { key: 'status', label: 'Status Pembayaran', group: TAGIHAN, width: 22, options: [UNPAID, PAID], rule: `Kosong berarti ${UNPAID}. Pilih ${PAID} bila sudah dibayar perusahaan, misalnya autodebet. ${once}`, example: UNPAID },
-    { key: 'dueDate', label: 'Jatuh Tempo', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, date: true, rule: `Untuk yang ${UNPAID.toLowerCase()}. Kosong berarti 14 hari setelah tanggal tagihan. ${once}`, example: '15/11/2026' },
+    { key: 'dueDate', label: 'Jatuh Tempo', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, date: true, rule: `Untuk yang ${UNPAID.toLowerCase()}. Kosong berarti 14 hari setelah tanggal tagihan. ${once}`, example: exampleDate(11) },
     { key: 'source', label: 'Dibayar Dari', group: TAGIHAN, width: 36, options: SOURCE_ACCOUNTS.map((s) => s.label), ref: { sheet: 'Referensi Rekening', label: 'Dibayar Dari' }, unknown: 'tidak ada di lembar Referensi Rekening', rule: `Wajib bila ${PAID.toLowerCase()}. ${once}`, example: SOURCE_ACCOUNTS[0].label },
-    { key: 'paidDate', label: 'Tanggal Dibayar', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, date: true, rule: `Wajib bila ${PAID.toLowerCase()}. Tidak boleh setelah hari ini. ${once}`, example: '03/11/2026' },
+    { key: 'paidDate', label: 'Tanggal Dibayar', hint: 'DD/MM/YYYY', group: TAGIHAN, width: 24, date: true, rule: `Wajib bila ${PAID.toLowerCase()}. Tidak boleh setelah hari ini. ${once}`, example: exampleDate(-1) },
 
     { key: 'name', label: 'Nama Biaya', group: RINCIAN, width: 28, required: true, max: 100, rule: 'Satu baris untuk satu rincian biaya.', example: 'Listrik gedung' },
     { key: 'desc', label: 'Keterangan', group: RINCIAN, width: 34, required: true, max: 255, rule: 'Periode, lokasi, atau penjelasan singkat.', example: 'Tagihan periode Oktober 2026' },
@@ -178,9 +179,9 @@ export function expenseImport({ pb, companySettings }) {
           ['Penerima yang belum terdaftar', 'Tambahkan dulu di menu Kontak, lalu unduh ulang template.'],
         ],
         examples: [
-          ['PLN | 5321-0098 | 01/11/2026', 'Listrik Tower A | 1500000', 'Rincian pertama'],
-          ['PLN | 5321-0098 | 01/11/2026', 'Listrik Tower B | 1200000', 'Penerima, nomor, dan tanggalnya sama, jadi masuk biaya yang sama'],
-          ['PDAM | 77-1201 | 02/11/2026', 'Air PAM | 800000', 'Tagihan lain, jadi biaya baru'],
+          [`PLN | 5321-0098 | ${exampleDate(-3)}`, 'Listrik Tower A | 1500000', 'Rincian pertama'],
+          [`PLN | 5321-0098 | ${exampleDate(-3)}`, 'Listrik Tower B | 1200000', 'Penerima, nomor, dan tanggalnya sama, jadi masuk biaya yang sama'],
+          [`PDAM | 77-1201 | ${exampleDate(-2)}`, 'Air PAM | 800000', 'Tagihan lain, jadi biaya baru'],
         ],
       }),
     count: (items) => groupsOf(items).length,

@@ -3,10 +3,7 @@
 import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { salesView as products } from '@/pages/Produk/catalog.js';
 
-// Tanggal "hari ini" prototype mengikuti tanggal di header aplikasi.
-export const TODAY = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ruang') === 'tim'
-  ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date())
-  : '2026-11-04';
+export { TODAY } from '@/lib/today.js';
 
 // Daftar produk yang dijual. Isinya BUKAN lagi daftar tetap: ini "tampilan jual" dari
 // master Produk & Jasa (src/pages/Produk/catalog.js) yang ditulis ulang di tempat setiap

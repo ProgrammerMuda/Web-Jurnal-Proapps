@@ -1,3 +1,5 @@
+import { TODAY } from '@/lib/today.js';
+import { formatDate } from '@/pages/Penjualan/utils.js';
 import {
   ActionIcon,
   Badge,
@@ -471,7 +473,7 @@ function FinancialPositionCard() {
   return (
     <SectionCard
       title="Posisi keuangan"
-      description={`Posisi keseimbangan neraca per ${p.asOf}`}
+      description={`Posisi keseimbangan neraca per ${formatDate(TODAY)}`}
       action={<SoftButton>Buka Neraca</SoftButton>}
       h="100%"
     >

@@ -41,7 +41,7 @@ export function nextNumber(prefix, list) {
   const max = list
     .filter((d) => d.number.startsWith(`${prefix}/`))
     .reduce((m, d) => Math.max(m, parseInt(d.number.split('/').pop(), 10) || 0), 0);
-  return `${prefix}/2026/11/${String(max + 1).padStart(4, '0')}`;
+  return `${prefix}/${TODAY.slice(0, 4)}/${TODAY.slice(5, 7)}/${String(max + 1).padStart(4, '0')}`;
 }
 
 // Panjang satu periode dalam bulan.

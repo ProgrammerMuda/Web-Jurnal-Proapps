@@ -1,3 +1,4 @@
+import { useToday } from '@/lib/today.js';
 import {
   ActionIcon,
   AppShell,
@@ -42,7 +43,11 @@ function RoleSwitch() {
   );
 }
 
+// "Rab, 4 Nov 2026"
+const headerDate = new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
 export default function AppLayout({ title, section, activeKey, onNavigate, children }) {
+  const today = useToday();
   const [entity, setEntity] = useLocalStorage({
     key: 'proapps.reportEntity',
     defaultValue: 'commercial',
@@ -118,7 +123,7 @@ export default function AppLayout({ title, section, activeKey, onNavigate, child
             <Group gap={6} wrap="nowrap" visibleFrom="sm">
               <CalendarBlank size={16} color="var(--mantine-color-slate-6)" />
               <Text fz="xs" fw={500} c="slate.7">
-                Rab, 4 Nov 2026
+                {headerDate.format(new Date(`${today}T00:00:00Z`))}
               </Text>
             </Group>
 

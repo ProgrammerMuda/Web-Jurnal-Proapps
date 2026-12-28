@@ -5,6 +5,7 @@
 // terpisah. Dokumen opname TIDAK menyimpan angka stok sendiri: saldo buku dan
 // harga dibekukan sekali saat hitungan dimulai (O3), dan setelah itu semua
 // perubahan stok tetap lahir dari mutasi — sama seperti dokumen persediaan lain.
+import { nowLocal, TODAY } from '@/lib/today.js';
 import { customNumber } from '@/lib/documentNumber.js';
 import { buildMove, canIssue, getAverageCost, getBalance, listMoves, reverseMove } from './stock.js';
 
@@ -431,7 +432,7 @@ export function reverseBlockers(opname, moves, products, date) {
  * tanggal lain daripada dokumen di sekitarnya.
  */
 export const opnameEvent = (action, by, note, at) => ({
-  at: at ?? new Date().toISOString(),
+  at: at ?? nowLocal(),
   by,
   action,
   ...(note ? { note } : null),
@@ -518,7 +519,7 @@ export function nextOpnameNumber(list) {
     (m, o) => Math.max(m, parseInt(String(o.number).split('/').pop(), 10) || 0),
     0,
   );
-  return `SO/2026/11/${String(max + 1).padStart(4, '0')}`;
+  return `SO/${TODAY.slice(0, 4)}/${TODAY.slice(5, 7)}/${String(max + 1).padStart(4, '0')}`;
 }
 
 /** Mutasi yang lahir dari satu dokumen opname. */

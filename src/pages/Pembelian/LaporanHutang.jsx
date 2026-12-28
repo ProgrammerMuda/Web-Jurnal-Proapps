@@ -1,3 +1,4 @@
+import { useToday } from '@/lib/today.js';
 import { BUCKETS } from '@/lib/aging.js';
 // Hutang Usaha: sisa tagihan per faktur, penerima, dan retensi pembelian.
 import { useMemo, useState } from 'react';
@@ -104,7 +105,9 @@ function AgingCard({ buckets, total, active, onPick }) {
 }
 
 export default function LaporanHutang({ pb, go }) {
-  const ageBuckets = useMemo(() => aging(pb), [pb]);
+  const today = useToday();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ageBuckets = useMemo(() => aging(pb), [pb, today]);
   const role = pb.role;
   const canPr = canCreate(role, 'pr');
   const vname = (id) => pb.vendorsById[id]?.name ?? '—';
@@ -115,10 +118,10 @@ export default function LaporanHutang({ pb, go }) {
       .map((inv) => ({ inv, t: invTotals(inv, pb.calc) }))
       .filter((r) => r.t.balance > 0)
       .map((r) => {
-        const late = daysLate(r.inv.dueDate);
+        const late = daysLate(r.inv.dueDate, today);
         return { ...r, id: r.inv.id, vendorId: r.inv.vendorId, late, bucket: BUCKETS.find((b) => b.test(late)).key };
       }),
-    [pb.invoices, pb.calc],
+    [pb.invoices, pb.calc, today],
   );
   const summary = useMemo(() => {
     const late = rows.filter((r) => r.late > 0);

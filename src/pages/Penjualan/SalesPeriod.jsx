@@ -7,14 +7,18 @@ import DateField from '@/components/DateField.jsx';
 import { CalendarBlank } from '@/components/Icon.jsx';
 import { Callout } from '@/pages/Pembelian/components.jsx';
 import { hashRange, monthEnd, PRESETS as REPORT_PRESETS, RangeField, shortLabel } from '@/pages/LaporanKeuangan/PeriodFilter.jsx';
-import { TODAY } from './data.js';
+import { everyDay, TODAY } from '@/lib/today.js';
 import { formatHash, parseHash } from './routes.js';
 
 // Akhir bulan ini, kuartal ini, dan tahun ini; preset lain sudah berakhir di masa lalu.
-const QUARTER_END = `${TODAY.slice(0, 4)}-${String(Math.ceil(Number(TODAY.slice(5, 7)) / 3) * 3).padStart(2, '0')}-01`;
-const ENDS = { month: monthEnd(TODAY), quarter: monthEnd(QUARTER_END), year: `${TODAY.slice(0, 4)}-12-31` };
-const PRESETS = REPORT_PRESETS.map((p) => (ENDS[p.value] ? { ...p, range: [p.range[0], ENDS[p.value]] } : p));
-const MONTH = PRESETS[0].range;
+let PRESETS;
+let MONTH;
+everyDay(() => {
+  const quarterEnd = `${TODAY.slice(0, 4)}-${String(Math.ceil(Number(TODAY.slice(5, 7)) / 3) * 3).padStart(2, '0')}-01`;
+  const ends = { month: monthEnd(TODAY), quarter: monthEnd(quarterEnd), year: `${TODAY.slice(0, 4)}-12-31` };
+  PRESETS = REPORT_PRESETS.map((p) => (ends[p.value] ? { ...p, range: [p.range[0], ends[p.value]] } : p));
+  MONTH = PRESETS[0].range;
+});
 const ALL = { value: 'all', label: 'Semua tanggal' };
 const moduleOf = (hash) => hash.split(/[/?]/)[0];
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];

@@ -1,3 +1,4 @@
+import { useToday } from '@/lib/today.js';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -78,6 +79,8 @@ export default function App() {
     return pages[key] ? key : 'ringkasan';
   };
   const [nav, setNav] = useState(() => ({ page: pageFromHash(), params: null, seq: 0 }));
+  // Halaman yang terbuka digambar ulang saat hari berganti; isian yang sedang diketik tetap ada.
+  useToday();
   const [hash, setHash] = useState(() => window.location.hash);
 
   // Tombol back/forward browser: ikuti segmen pertama hash.

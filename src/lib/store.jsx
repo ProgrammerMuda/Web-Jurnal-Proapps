@@ -1,5 +1,6 @@
 // Store data prototype bersama (belum ada backend). Disimpan di memori selama app terbuka,
 // sehingga perubahan di satu halaman (mis. kontak baru) langsung terlihat di halaman lain.
+import { useToday } from './today.js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { seedContacts, seedGroups } from '@/pages/Kontak/data.js';
 import { seedSales } from '@/pages/Penjualan/data.js';
@@ -324,6 +325,13 @@ export function DataProvider({ children }) {
   const [aset, setAset] = useState(loadAset);
   const [budgets, setBudgets] = useState(loadBudgets);
   const [journals, setJournals] = useState(loadJournals);
+  // Hari berganti: buku besar dihitung ulang (penyusutan otomatis dan saldo per hari ini).
+  const today = useToday();
+  const [ledgerDay, setLedgerDay] = useState(today);
+  if (ledgerDay !== today) {
+    setLedgerDay(today);
+    setJournals((list) => [...list]);
+  }
   useEffect(() => {
     try {
       localStorage.setItem(JURNAL_KEY, JSON.stringify(journals.filter((j) => !exampleEntries.has(j))));

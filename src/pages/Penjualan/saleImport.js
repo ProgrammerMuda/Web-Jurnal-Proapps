@@ -1,6 +1,7 @@
 // Aturan impor Excel yang sama untuk Faktur, Penawaran, dan Pesanan Penjualan. Kolomnya mengikuti
 // tiga langkah SaleForm. Satu baris = satu produk; baris bernomor sama = satu dokumen.
 // Kolom dan aturan khusus tiap dokumen ada di invoiceImport.js, quoteImport.js, dan orderImport.js.
+import { exampleDate } from '@/lib/today.js';
 import { MAX_AMOUNT } from '@/pages/DaftarAkun/journalRules.js';
 import { canBeInvoiced } from '@/pages/Kontak/utils.js';
 import { initialTaxes, taxLabel as parameterLabel } from '@/pages/Pembelian/itemTaxes.js';
@@ -37,7 +38,7 @@ const groupsOf = (items) => {
  *   detail(s, customer): isian dokumen selain yang sama di semua jenis
  */
 export function saleImport({
-  word, code, title, file, noun, sheet, idPrefix, taken, contacts, companySettings, dateLabel, dateRule, exampleDate = '04/11/2026',
+  word, code, title, file, noun, sheet, idPrefix, taken, contacts, companySettings, dateLabel, dateRule, dateExample = exampleDate(),
   general, extras, own = () => [], status, statusRule, notes = [], verify, verifyTotal, detail, badge = () => null,
 }) {
   const Word = word[0].toUpperCase() + word.slice(1);
@@ -60,7 +61,7 @@ export function saleImport({
   const fields = [
     { key: 'number', label: `Nomor ${Word}`, group: UMUM, width: 24, required: true, max: 50, rule: `Ulangi nomor yang sama di setiap baris produk dalam satu ${word}. Nomor yang sudah dipakai ditolak.`, example: `${code}-2026-001` },
     { key: 'customer', label: 'Pelanggan', group: UMUM, width: 32, required: true, options: [...customerOf.keys()], ref: { sheet: 'Referensi Pelanggan', label: 'Pelanggan', extra: { label: 'Email', values: customers.map((c) => c.email ?? '') } }, unknown: 'tidak ada di lembar Referensi Pelanggan', rule: `Pilih dari lembar Referensi Pelanggan. ${once}`, example: customerOf.keys().next().value },
-    { key: 'date', label: dateLabel, hint: 'DD/MM/YYYY', group: UMUM, width: 22, required: true, date: true, rule: `${dateRule} ${once}`, example: exampleDate },
+    { key: 'date', label: dateLabel, hint: 'DD/MM/YYYY', group: UMUM, width: 22, required: true, date: true, rule: `${dateRule} ${once}`, example: dateExample },
     ...general(once).map(inGroup(UMUM)),
 
     { key: 'product', label: 'Produk / Jasa', group: RINCIAN, width: 34, required: true, options: catalog.map((p) => p.name), ref: { sheet: 'Referensi Produk', label: 'Produk / Jasa', extra: [{ label: 'Harga Bawaan', values: catalog.map((p) => p.price ?? '') }, { label: 'Pajak Bawaan', values: catalog.map((p) => taxLabel(defaultTax(p) ?? []) ?? NO_TAX) }] }, unknown: 'tidak ada di lembar Referensi Produk', rule: 'Pilih dari lembar Referensi Produk. Satu baris untuk satu produk atau jasa.', example: catalog[0]?.name },

@@ -11,7 +11,8 @@
 // persetujuan dan jurnal. Dokumennya boleh dibuat dari aplikasi atau berupa BA klien yang
 // sudah ditandatangani lalu diunggah.
 import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
-import { CLOSED_BEFORE, TODAY } from '@/pages/Penjualan/data.js';
+import { everyDay, TODAY } from '@/lib/today.js';
+import { CLOSED_BEFORE } from '@/pages/Penjualan/data.js';
 
 export { TODAY, CLOSED_BEFORE };
 
@@ -138,7 +139,10 @@ export const monthLabel = (m) => `${BULAN[Number(m.slice(5, 7)) - 1]} ${m.slice(
 export const monthShort = (m) => `${BULAN[Number(m.slice(5, 7)) - 1].slice(0, 3)} ${m.slice(0, 4)}`;
 
 // Penyusutan dibukukan otomatis tiap akhir bulan: bulan terakhir yang sudah lewat.
-export const LAST_RUN = addYm(ym(TODAY), -1);
+export let LAST_RUN;
+everyDay(() => {
+  LAST_RUN = addYm(ym(TODAY), -1);
+});
 // Tanggal pertama yang belum ditutup. Jurnal tidak pernah ditulis ke periode yang sudah ditutup.
 export const FIRST_OPEN = CLOSED_BEFORE;
 // Konvensi: dibeli sampai tanggal 15 disusutkan mulai bulan itu, setelahnya mulai bulan depan.

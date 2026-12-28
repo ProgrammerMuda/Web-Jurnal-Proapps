@@ -1,4 +1,5 @@
 // Impor Excel untuk Penawaran. Kolom dan aturan yang sama dengan faktur ada di saleImport.js.
+import { exampleDate } from '@/lib/today.js';
 import { keyOf } from '@/lib/importSheet.js';
 import { lockedMessage, periodLocked } from './data.js';
 import { initialQuote, QUOTE_VALID_DAYS } from './quotes.js';
@@ -20,7 +21,7 @@ export const quoteImport = ({ quotes, contacts, companySettings }) =>
     dateLabel: 'Tanggal Penawaran',
     dateRule: 'Tanggal di periode yang sudah ditutup ditolak.',
     general: (once) => [
-      { key: 'due', label: 'Berlaku Sampai', hint: 'DD/MM/YYYY', width: 24, date: true, rule: `Batas berlakunya harga. Kosong berarti ${QUOTE_VALID_DAYS} hari setelah Tanggal Penawaran. ${once}`, example: '18/11/2026' },
+      { key: 'due', label: 'Berlaku Sampai', hint: 'DD/MM/YYYY', width: 24, date: true, rule: `Batas berlakunya harga. Kosong berarti ${QUOTE_VALID_DAYS} hari setelah Tanggal Penawaran. ${once}`, example: exampleDate(14) },
       termField('Kosong berarti memakai termin pelanggan.', once),
       refField(once),
     ],
