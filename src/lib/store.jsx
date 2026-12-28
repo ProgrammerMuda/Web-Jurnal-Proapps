@@ -1,11 +1,12 @@
 // Store data prototype bersama (belum ada backend). Disimpan di memori selama app terbuka,
 // sehingga perubahan di satu halaman (mis. kontak baru) langsung terlihat di halaman lain.
 import { useToday } from './today.js';
+import { moveSaved, saveSampleAnchor, shiftSample, shiftSince } from './sampleDates.js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { seedContacts, seedGroups } from '@/pages/Kontak/data.js';
-import { seedSales } from '@/pages/Penjualan/data.js';
-import { seedOrders } from '@/pages/Penjualan/orders.js';
-import { seedQuotes } from '@/pages/Penjualan/quotes.js';
+import { seedSales as salesWritten } from '@/pages/Penjualan/data.js';
+import { seedOrders as ordersWritten } from '@/pages/Penjualan/orders.js';
+import { seedQuotes as quotesWritten } from '@/pages/Penjualan/quotes.js';
 import { loadCreditSales, saveCreditSales } from '@/pages/Penjualan/creditStorage.js';
 import { seedReturns, withRefunds } from '@/pages/Penjualan/returns.js';
 import { LATE_TERM_STARTERS, paymentTermsSeed } from '@/pages/Pembelian/paymentTerms.js';
@@ -13,14 +14,14 @@ import { warehouseLogsSeed, warehousesSeed } from '@/pages/Gudang/data.js';
 import { defaultCompanySettings } from '@/pages/Pengaturan/settings.js';
 import {
   stockMinimumsSeed,
-  stockMovesSeed,
-  stockTransfersSeed,
+  stockMovesSeed as movesWritten,
+  stockTransfersSeed as transfersWritten,
 } from '@/pages/Gudang/stock.js';
-import { stockOpnamesSeed } from '@/pages/Gudang/opname.js';
-import { assetsSeed, basSeed, defaultBaSettings } from '@/pages/Aset/data.js';
+import { stockOpnamesSeed as opnamesWritten } from '@/pages/Gudang/opname.js';
+import { assetsSeed as assetsWritten, basSeed as basWritten, defaultBaSettings } from '@/pages/Aset/data.js';
 import { budgetsSeed } from '@/pages/Anggaran/seed.js';
 import { syncNumberFormats } from './documentNumber.js';
-import { journalsSeed, equityExamples } from '@/pages/KasBank/journals.js';
+import { journalsSeed as journalsWritten, equityExamples as equityWritten } from '@/pages/KasBank/journals.js';
 import {
   productCategoriesSeed,
   productUnitsSeed,
@@ -28,18 +29,48 @@ import {
   syncLegacyViews,
 } from '@/pages/Produk/catalog.js';
 import {
-  fppbjSeed,
-  invoicesSeed,
-  posSeed,
-  prsSeed,
-  receiptsSeed,
-  returnsSeed,
-  seedAdditions,
+  fppbjSeed as fppbjWritten,
+  invoicesSeed as invoicesWritten,
+  posSeed as posWritten,
+  prsSeed as prsWritten,
+  receiptsSeed as receiptsWritten,
+  returnsSeed as returnsWritten,
+  seedAdditions as additionsWritten,
   vendorsSeed,
-  vouchersSeed,
+  vouchersSeed as vouchersWritten,
 } from '@/pages/Pembelian/data.js';
 
 const DataContext = createContext(null);
+
+// Data contoh digeser ke bulan berjalan (lihat sampleDates.js). Setoran modal, saldo awal, stok awal,
+// dan aset lama tetap di tanggalnya supaya laporan tahunannya tidak berubah.
+const pbWritten = {
+  fppbj: fppbjWritten, pos: posWritten, receipts: receiptsWritten, invoices: invoicesWritten,
+  prs: prsWritten, returns: returnsWritten, vouchers: vouchersWritten,
+};
+const { fppbj: fppbjSeed, pos: posSeed, receipts: receiptsSeed, invoices: invoicesSeed, prs: prsSeed, returns: returnsSeed, vouchers: vouchersSeed } = shiftSample(pbWritten);
+const seedAdditions = shiftSample(additionsWritten);
+// Dokumen tambahan ikut masuk data tersimpan saat halaman dimuat ulang, jadi ikut dikenali.
+const samplePb = (today) => shiftSample(Object.fromEntries(Object.entries(pbWritten).map(([key, docs]) => {
+  const have = new Set(docs.map((d) => d.id));
+  return [key, [...docs, ...(additionsWritten[key] ?? []).filter((d) => !have.has(d.id))]];
+})), today);
+// Data Penjualan dibaca saat dipakai, bukan di sini: modulnya saling impor dengan store ini.
+const sampleSales = (today) => ({ sales: shiftSample(salesWritten, today), salesReturns: seedReturns });
+const sampleJournals = shiftSince(journalsWritten, '2026-07-01');
+const journalsSeed = sampleJournals();
+const equityExamples = shiftSample(equityWritten);
+const sampleStock = (today) => ({
+  moves: shiftSince(movesWritten, '2026-07-01')(today),
+  transfers: shiftSince(transfersWritten, '2026-07-01')(today),
+  opnames: shiftSince(opnamesWritten, '2026-07-01')(today),
+});
+const { moves: stockMovesSeed, transfers: stockTransfersSeed, opnames: stockOpnamesSeed } = sampleStock();
+const sampleAssets = (today) => ({
+  assets: shiftSince(assetsWritten, '2026-10-01', (a) => a.acqDate)(today),
+  bas: shiftSince(basWritten, '2026-10-01', (b) => b.eventDate)(today),
+});
+const { assets: assetsSeed, bas: basSeed } = sampleAssets();
 
 // Jurnal manual, transaksi Kas & Bank, dan saldo awal (lihat pages/KasBank/journals.js).
 // Jurnal contoh yang belum ada di data tersimpan ditambahkan; isian pengguna tidak ditimpa.
@@ -50,7 +81,7 @@ function loadJournals() {
   try {
     const raw = JSON.parse(localStorage.getItem(JURNAL_KEY));
     if (Array.isArray(raw)) {
-      const saved = raw.filter((j) => j.id !== 'sa-bank-uji-qa-2026');
+      const { saved } = moveSaved({ saved: raw.filter((j) => j.id !== 'sa-bank-uji-qa-2026') }, (day) => ({ saved: sampleJournals(day) }));
       const have = new Set(saved.map((j) => j.id));
       return [...localJournalSeed.filter((j) => !have.has(j.id)), ...saved];
     }
@@ -99,7 +130,7 @@ const asetSeed = { assets: assetsSeed, bas: basSeed, settings: defaultBaSettings
 function loadAset() {
   try {
     const raw = JSON.parse(localStorage.getItem(ASET_KEY));
-    if (Array.isArray(raw?.assets)) return { ...asetSeed, ...raw, settings: { ...defaultBaSettings, ...raw.settings } };
+    if (Array.isArray(raw?.assets)) return { ...asetSeed, ...moveSaved(raw, sampleAssets), settings: { ...defaultBaSettings, ...raw.settings } };
   } catch {
     /* abaikan: pakai data contoh */
   }
@@ -130,11 +161,12 @@ function loadKontak() {
   return { contacts: seedContacts, groups: seedGroups };
 }
 
+// Mutasi satu barang bergeser bersama, supaya stok tidak keluar sebelum masuk.
 function loadGudang() {
   try {
     const raw = JSON.parse(localStorage.getItem(GUDANG_KEY));
     if (Array.isArray(raw?.warehouses) && raw.warehouses.length)
-      return { ...gudangSeed, ...raw };
+      return { ...gudangSeed, ...moveSaved(raw, sampleStock, (d) => d.productId) };
   } catch {
     /* abaikan: pakai data contoh */
   }
@@ -287,7 +319,8 @@ function fillSeedApprovals(raw) {
 
 function loadPb() {
   try {
-    const stored = JSON.parse(localStorage.getItem(PB_KEY));
+    const found = JSON.parse(localStorage.getItem(PB_KEY));
+    const stored = found && moveSaved(found, samplePb);
     // Gabung dengan seed supaya data lama yang belum punya koleksi baru tetap bisa dibuka.
     if (stored?.fppbj && stored?.pos) {
       const merged = { ...stored, ...mergeSeedAdditions(stored), ...mergeLateTerms(stored) };
@@ -312,10 +345,13 @@ export function DataProvider({ children }) {
       /* penyimpanan penuh / diblokir: abaikan */
     }
   }, [contacts, groups]);
-  const [savedSales] = useState(loadCreditSales);
-  const [sales, setSales] = useState(savedSales?.sales ?? seedSales);
-  const [orders, setOrders] = useState(seedOrders);
-  const [quotes, setQuotes] = useState(seedQuotes);
+  const [savedSales] = useState(() => {
+    const found = loadCreditSales();
+    return found && moveSaved(found, sampleSales);
+  });
+  const [sales, setSales] = useState(() => savedSales?.sales ?? sampleSales().sales);
+  const [orders, setOrders] = useState(() => shiftSample(ordersWritten));
+  const [quotes, setQuotes] = useState(() => shiftSample(quotesWritten));
   const [salesReturns, setSalesReturns] = useState(savedSales?.salesReturns ?? seedReturns);
   useEffect(() => saveCreditSales(sales, salesReturns), [sales, salesReturns]);
   // Modul Pembelian: semua dokumen dalam satu state agar tahap-tahapnya saling terhubung.
@@ -347,6 +383,7 @@ export function DataProvider({ children }) {
     }
   }, [budgets]);
   // Kebijakan perusahaan: status PKP dan perlakuan ongkir pembelian.
+  useEffect(saveSampleAnchor, []);
   const [companySettings, setCompanySettings] = useState(loadSettings);
   const [pbRole, setPbRole] = useState('accounting');
 
