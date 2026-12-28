@@ -63,6 +63,13 @@ const splitMode = (t) => {
   return { label: 'Sekali tagih', detail: 'satu faktur', color: 'gray' };
 };
 
+// Angka awal di form. Kolom yang tidak diketik ulang tetap harus tersimpan dengan angka ini,
+// jadi form dan penyimpanan (withShown) membaca sumber yang sama.
+const START = { dpPct: 30, retentionPct: 5, retentionMonths: 3, period: 'bulan', periods: 12, terms: 2, dueDays: 30 };
+const FIELD_KEYS = { dp: ['dpPct'], terms: ['terms'], period: ['period', 'periods'], retention: ['retentionPct', 'retentionMonths'], due: ['dueDays'] };
+const shownKeys = (t) => termFields(t).flatMap((k) => FIELD_KEYS[k]);
+const withShown = (t) => ({ ...Object.fromEntries(shownKeys(t).map((k) => [k, START[k]])), ...t.defaults });
+
 const blank = () => ({
   id: uid('term'),
   label: '',
@@ -84,7 +91,10 @@ function TermModal({ opened, onClose, term, onSave }) {
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const setDef = (p) => setF((x) => ({ ...x, defaults: { ...x.defaults, ...p } }));
   const fields = termFields(f);
-  const invalid = !f.label.trim();
+  // Kolom yang dikosongkan tersimpan 0; hanya tenggat yang boleh 0 hari.
+  const shown = withShown(f);
+  const canRetain = f.split !== 'periods' && f.advance !== 'full';
+  const invalid = !f.label.trim() || shownKeys({ ...f, retention: f.retention && canRetain }).some((k) => k !== 'dueDays' && !shown[k]);
   return (
     <FormModal
       opened={opened}
@@ -120,29 +130,29 @@ function TermModal({ opened, onClose, term, onSave }) {
               <Text fz="xs" c="slate.6" mt={4}>Qty tiap termin diisi saat pengadaan, lalu dibawa ke PO.</Text>
             </Box>}
             {f.scope !== 'barang' && <Box>
-              <NumberField label="Jumlah termin jasa" size="sm" min={2} max={24} clampBehavior="strict" value={f.defaults?.terms ?? 2} onChange={(v) => setDef({ terms: Number(v) || 2 })} />
+              <NumberField label="Jumlah termin jasa" size="sm" min={2} max={24} clampBehavior="strict" value={f.defaults?.terms ?? START.terms} onChange={(v) => setDef({ terms: Number(v) || 2 })} />
               <Text fz="xs" c="slate.6" mt={4}>Persentase progres tiap termin diisi saat pengadaan, lalu dibawa ke SPK.</Text>
             </Box>}
           </Stack>}
           {fields.includes('period') && <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
-            <Select label="Periode" size="sm" allowDeselect={false} data={periodOptions} value={f.defaults?.period ?? 'bulan'} onChange={(v) => setDef({ period: v })} />
-            <NumberField label="Jumlah periode" size="sm" min={1} max={60} clampBehavior="strict" value={f.defaults?.periods ?? 12} onChange={(v) => setDef({ periods: Number(v) || 0 })} />
+            <Select label="Periode" size="sm" allowDeselect={false} data={periodOptions} value={f.defaults?.period ?? START.period} onChange={(v) => setDef({ period: v })} />
+            <NumberField label="Jumlah periode" size="sm" min={1} max={60} clampBehavior="strict" value={f.defaults?.periods ?? START.periods} onChange={(v) => setDef({ periods: Number(v) || 0 })} />
           </SimpleGrid>}
         </Box>
         <Box pt="md" style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
           <Text fz="sm" fw={700} mb="sm">Uang muka &amp; retensi</Text>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label="Pembayaran di muka" size="sm" allowDeselect={false} data={ADVANCE} value={f.advance} onChange={(v) => set({ advance: v })} />
-            {fields.includes('dp') && <NumberField label="Uang muka (%)" size="sm" min={1} max={99} clampBehavior="strict" value={f.defaults?.dpPct ?? 30} onChange={(v) => setDef({ dpPct: Number(v) || 0 })} />}
+            {fields.includes('dp') && <NumberField label="Uang muka (%)" size="sm" min={1} max={99} clampBehavior="strict" value={f.defaults?.dpPct ?? START.dpPct} onChange={(v) => setDef({ dpPct: Number(v) || 0 })} />}
           </SimpleGrid>
           {(
             <Stack gap={8} mt="sm">
-              {f.split !== 'periods' && f.advance !== 'full' && (
+              {canRetain && (
                 <Switch size="sm" label="Tahan sebagian sampai masa pemeliharaan selesai (retensi)" checked={!!f.retention} onChange={(e) => set({ retention: e.currentTarget.checked })} />
               )}
-              {f.retention && f.split !== 'periods' && f.advance !== 'full' && <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <NumberField label="Retensi (%)" size="sm" min={1} max={20} clampBehavior="strict" value={f.defaults?.retentionPct ?? 5} onChange={(v) => setDef({ retentionPct: Number(v) || 0 })} />
-                <NumberField label="Masa pemeliharaan (bulan)" size="sm" min={1} max={36} clampBehavior="strict" value={f.defaults?.retentionMonths ?? 3} onChange={(v) => setDef({ retentionMonths: Number(v) || 0 })} />
+              {f.retention && canRetain && <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <NumberField label="Retensi (%)" size="sm" min={1} max={20} clampBehavior="strict" value={f.defaults?.retentionPct ?? START.retentionPct} onChange={(v) => setDef({ retentionPct: Number(v) || 0 })} />
+                <NumberField label="Masa pemeliharaan (bulan)" size="sm" min={1} max={36} clampBehavior="strict" value={f.defaults?.retentionMonths ?? START.retentionMonths} onChange={(v) => setDef({ retentionMonths: Number(v) || 0 })} />
               </SimpleGrid>}
               {f.scope === 'jasa' && f.advance === 'partial' && f.split === 'terms' && (
                 <Switch
@@ -161,7 +171,7 @@ function TermModal({ opened, onClose, term, onSave }) {
           <Text fz="sm" fw={700} mb="sm">Jatuh tempo</Text>
           <Switch size="sm" label="Beri tenggat pembayaran" checked={f.due} onChange={(e) => set({ due: e.currentTarget.checked })} />
           <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
-          {f.due && <NumberField label="Tenggat (hari)" size="sm" min={0} max={180} clampBehavior="strict" value={f.defaults?.dueDays ?? 30} onChange={(v) => setDef({ dueDays: Number(v) || 0 })} />}
+          {f.due && <NumberField label="Tenggat (hari)" size="sm" min={0} max={180} clampBehavior="strict" value={f.defaults?.dueDays ?? START.dueDays} onChange={(v) => setDef({ dueDays: Number(v) || 0 })} />}
           <Select
             label="Jatuh tempo dihitung dari"
             size="sm"
@@ -318,7 +328,7 @@ function DetailModal({ opened, onClose, term: t, usage, onEdit }) {
 // Nilai yang selalu disamakan sebelum disimpan, baik dari form maupun impor.
 const tidy = (t) => ({
   ...t,
-  defaults: { ...t.defaults, goodsTerms: t.split === 'terms' ? Math.max(t.defaults?.goodsTerms ?? 2, 2) : 1 },
+  defaults: { ...withShown(t), goodsTerms: t.split === 'terms' ? Math.max(t.defaults?.goodsTerms ?? 2, 2) : 1 },
   ...(t.scope !== 'jasa' && { dpOutOfSchedule: false }),
 });
 

@@ -83,9 +83,9 @@ const termFieldsList = [
   { key: 'terms', label: 'Jumlah Termin Jasa', group: TAGIH, width: 20, number: { min: 2, max: 24 }, rule: `2 sampai 24. Wajib bila ${STAGED} dan berlaku untuk jasa.`, example: '6' },
   { key: 'period', label: 'Periode', group: TAGIH, width: 16, options: labels(periodOptions), rule: `Wajib bila ${REPEAT}.`, example: periodOptions[0].label },
   { key: 'periods', label: 'Jumlah Periode', group: TAGIH, width: 16, number: { min: 1, max: 60 }, rule: `1 sampai 60. Wajib bila ${REPEAT}.`, example: '12' },
-  { key: 'advance', label: 'Pembayaran di Muka', group: MUKA, width: 26, options: labels(ADVANCE), rule: `Kosong berarti ${NO_ADVANCE}.`, example: PARTIAL },
+  { key: 'advance', label: 'Pembayaran di Muka', group: MUKA, width: 26, options: labels(ADVANCE), rule: `Kosong berarti ${NO_ADVANCE}, atau ${PARTIAL} bila Uang Muka diisi.`, example: PARTIAL },
   { key: 'dpPct', label: 'Uang Muka', hint: '%', group: MUKA, width: 16, number: { min: 1, max: 99, decimals: 2, percent: true }, rule: `1 sampai 99. Wajib bila ${PARTIAL}.`, example: '30' },
-  { key: 'dpOut', label: 'Uang Muka di Luar Termin', hint: 'Ya/Tidak', group: MUKA, width: 26, options: YA_TIDAK, rule: `Ya bila termin dihitung dari sisa setelah uang muka. Hanya untuk ${SERVICE} dengan ${STAGED} dan uang muka sebagian. Kosong berarti Tidak: tiap termin dipotong uang muka saat difaktur.`, example: 'Tidak' },
+  { key: 'dpOut', label: 'Uang Muka di Luar Termin', hint: 'Ya/Tidak, khusus Jasa', group: MUKA, width: 30, options: YA_TIDAK, rule: `Kosongkan untuk ${GOODS}. Ya bila termin dihitung dari sisa setelah uang muka. Hanya untuk ${SERVICE} dengan ${STAGED} dan uang muka sebagian. Kosong berarti Tidak: tiap termin dipotong uang muka saat difaktur.`, example: 'Tidak' },
   { key: 'retentionPct', label: 'Retensi', hint: '%', group: MUKA, width: 14, number: { min: 1, max: 20, decimals: 2, percent: true }, rule: `1 sampai 20. Kosong berarti tanpa retensi. Tidak berlaku untuk ${REPEAT} atau pembayaran penuh di muka.`, example: '5' },
   { key: 'retentionMonths', label: 'Masa Pemeliharaan', hint: 'bulan', group: MUKA, width: 22, number: { min: 1, max: 36 }, rule: '1 sampai 36. Wajib bila Retensi diisi.', example: '3' },
   { key: 'dueDays', label: 'Tenggat', hint: 'hari', group: TEMPO, width: 16, number: { min: 0, max: 180 }, rule: '0 sampai 180. Kosong berarti tanpa tenggat: jatuh tempo pada tanggal acuannya.', example: '30' },
@@ -118,6 +118,8 @@ export const termImport = (terms) =>
         const only = (key, on, when) => {
           if (!on && filled(key) && v[key] !== 'Tidak') errors.push(`${termLabel[key]} hanya diisi bila ${when}`);
         };
+        // Persen uang muka hanya punya satu arti, jadi pilihannya diisikan bila dikosongkan.
+        if (!filled('advance') && filled('dpPct')) v.advance = PARTIAL;
         // Dinilai hanya bila pilihan induknya terbaca, supaya satu salah ketik tidak beranak pesan.
         const advanceKnown = !filled('advance') || v.advance;
         if (v.split && v.scope) {
@@ -139,7 +141,9 @@ export const termImport = (terms) =>
         if (advanceKnown) {
           need('dpPct', v.advance === PARTIAL, `Pembayaran di Muka ${PARTIAL}`);
           only('dpPct', v.advance === PARTIAL, `Pembayaran di Muka ${PARTIAL}`);
-          if (v.split && v.scope) only('dpOut', v.scope === SERVICE && v.split === STAGED && v.advance === PARTIAL, `${SERVICE}, ${STAGED}, dan uang muka sebagian`);
+          if (v.scope && v.scope !== SERVICE) {
+            if (v.dpOut === 'Ya') errors.push(`Kosongkan ${termLabel.dpOut}. Untuk ${v.scope}, uang muka selalu dipotong di tiap faktur`);
+          } else if (v.split && v.scope) only('dpOut', v.split === STAGED && v.advance === PARTIAL, `${STAGED} dan uang muka sebagian`);
           if (filled('retentionPct') && (v.split === REPEAT || v.advance === FULL)) errors.push(`Retensi tidak berlaku untuk ${v.advance === FULL ? 'pembayaran penuh di muka' : REPEAT}`);
         }
         need('retentionMonths', filled('retentionPct'), 'Retensi diisi');
