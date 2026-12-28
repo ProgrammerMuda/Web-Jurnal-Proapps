@@ -42,6 +42,9 @@ const base = {
   invoiceId: null,
 };
 
+// Bentuk penawaran kosong, dipakai impor Excel.
+export const initialQuote = () => ({ ...base, sends: [] });
+
 export const seedQuotes = [
   {
     ...base,

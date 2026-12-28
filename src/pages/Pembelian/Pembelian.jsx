@@ -19,6 +19,10 @@ import FppbjDetail from './FppbjDetail.jsx';
 import FppbjForm from './FppbjForm.jsx';
 import LaporanHutang from './LaporanHutang.jsx';
 import ListPage from './Lists.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { hashRange } from '@/pages/LaporanKeuangan/PeriodFilter.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { requestImport } from './requestImport.js';
 import { openAllDates, openLastTab } from './period.js';
 import Overview from './Overview.jsx';
 import MenuActions from './MenuActions.jsx';
@@ -36,6 +40,7 @@ import JournalDetail from './JournalDetail.jsx';
 import PrForm from './PrForm.jsx';
 import PrDetail from './PrDetail.jsx';
 import VoucherDetail from './VoucherDetail.jsx';
+import { TODAY } from './data.js';
 import { formatHash, parseHash } from './routes.js';
 import { readiness } from './selectors.js';
 import { approvalState, canCreate, isApproverTurn, logEntry, nowStamp, receiptKind, receiptName, samePerson } from './permissions.js';
@@ -86,6 +91,8 @@ export default function Pembelian() {
   const { view, tab } = parseHash(hash);
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
+  // Bertambah tiap impor, supaya daftar dibuka ulang tanpa saringan yang menyembunyikan hasilnya.
+  const [imports, setImports] = useState(0);
 
   const go = (v) => {
     window.location.assign(formatHash(v));
@@ -235,9 +242,26 @@ export default function Pembelian() {
     </Menu>
   );
 
+  const saveRequests = (list) => {
+    list.forEach((doc) => pb.add('fppbj', doc));
+    const [from, to] = hashRange() ?? [`${TODAY.slice(0, 7)}-01`, `${TODAY.slice(0, 7)}-31`];
+    if (!window.location.hash.endsWith('?periode=semua') && list.some((d) => d.date < from || d.date > to)) openAllDates('fppbj');
+    setImports((n) => n + 1);
+    close();
+    toast(`${list.length} permintaan disimpan sebagai draf. Ajukan dari rincian permintaannya.`, 'Permintaan diimpor');
+  };
+  const requestMenu = (
+    <AddMenu
+      addLabel={actions.fppbj.label}
+      importLabel="Impor Permintaan"
+      onAdd={() => onBuat('fppbj')}
+      onImport={() => setDialog({ type: 'fppbj-import', spec: requestImport({ pb, warehouses: pb.warehouses }) })}
+    />
+  );
+
   // Tombol tunggal untuk tab dokumen.
   const createButton = (key) =>
-    key === 'po' && allowed(key) ? orderMenu : allowed(key) ? (
+    key === 'fppbj' && allowed(key) ? requestMenu : key === 'po' && allowed(key) ? orderMenu : allowed(key) ? (
       <Button radius="md" leftSection={<Plus size={16} />} onClick={() => onBuat(key)}>
         {actions[key].label}
       </Button>
@@ -288,6 +312,7 @@ export default function Pembelian() {
           onPick={refs[d.kind].pick}
         />
       )}
+      {d?.type === 'fppbj-import' && <ImportModal spec={d.spec} onClose={close} onSave={saveRequests} />}
       {d?.type === 'reorder' && pb.posById[d.poId] && (
         <ReorderModal opened onClose={close} po={pb.posById[d.poId]} pb={pb} onSaved={(id) => { close(); go({ name: 'po', id }); }} />
       )}
@@ -513,7 +538,7 @@ export default function Pembelian() {
           {tab === 'overview' ? (
             <Overview pb={pb} go={go} openDialog={setDialog} />
           ) : (
-            <ListPage key={tab} tab={tab} pb={pb} go={go} openDialog={setDialog} />
+            <ListPage key={`${tab}-${imports}`} tab={tab} pb={pb} go={go} openDialog={setDialog} />
           )}
         </>
       )}

@@ -399,7 +399,7 @@ function EmptyBudget({ year, b, role }) {
           {b?.draft
             ? 'Pemantauan anggaran vs realisasi tampil setelah anggaran disetujui Chief Finance dan Building Manager.'
             : canEdit(role)
-              ? 'Susun target pendapatan dan batas beban per akun per bulan. Tambah akun satu per satu, atau pakai Isi cepat dari realisasi tahun lalu.'
+              ? 'Susun target pendapatan dan batas beban per akun per bulan. Tambah akun satu per satu, pakai Isi cepat dari realisasi tahun lalu, atau impor dari Excel.'
               : 'Accounting belum menyusun anggaran untuk tahun ini.'}
         </Text>
       </Stack>

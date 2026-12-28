@@ -1,8 +1,13 @@
 // Menu Biaya: daftar pengeluaran operasional tanpa PO. Susunannya sama dengan Hutang Usaha dan
 // Piutang Usaha: kartu ringkas yang bisa diklik untuk menyaring, lalu satu tabel kerja.
 import { useState } from 'react';
-import { Button, Card, Select, Table, Text } from '@mantine/core';
-import { Clock, Eye, Money, Plus, Receipt, Wallet } from '@/components/Icon.jsx';
+import { Card, Select, Table, Text } from '@mantine/core';
+import { Clock, Eye, Money, Receipt, Wallet } from '@/components/Icon.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { useData } from '@/lib/store.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { expenseImport } from './expenseImport.js';
+import { toast } from './usePb.js';
 import StatCards from '@/components/StatCards.jsx';
 import { DocNumber, EmptyState, ListShell, PageIntro, RowMenu, StatusPill } from './components.jsx';
 import PurchaseExport from './PurchaseExport.jsx';
@@ -21,6 +26,7 @@ const tabular = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 // Saringan dari kartu: status tertentu, atau kelompok status.
 const FILTERS = {
   all: { label: 'Semua status', match: () => true },
+  draft: { label: 'Draf', match: (s) => s === 'draft' },
   verifikasi: { label: 'Menunggu verifikasi', match: (s) => s === 'verifikasi' },
   unpaid: { label: 'Belum lunas', match: (s) => ['belum', 'sebagian', 'tempo'].includes(s) },
   tempo: { label: 'Jatuh tempo', match: (s) => s === 'tempo' },
@@ -32,6 +38,8 @@ const FILTERS = {
 
 export default function ExpenseList({ pb, go }) {
   const role = pb.role;
+  const { companySettings } = useData();
+  const [importSpec, setImportSpec] = useState(null);
   const vname = (id) => pb.vendorsById[id]?.name ?? '—';
   const rows = expensesOf(pb.invoices).map((exp) => {
     const t = invTotals(exp, pb.calc);
@@ -51,6 +59,18 @@ export default function ExpenseList({ pb, go }) {
     setPageRole(role);
     setPage(1);
   }
+
+  const saveImport = (list) => {
+    list.forEach((doc) => pb.add('invoices', doc));
+    setImportSpec(null);
+    // Yang baru diimpor tidak boleh langsung tersembunyi oleh saringan.
+    if (!list.every((d) => period.has(d))) period.showAll();
+    setFilter('all');
+    setQuery('');
+    setTagPick([]);
+    setPage(1);
+    toast(`${list.length} biaya disimpan sebagai draf. Lampirkan buktinya, lalu ajukan.`, 'Biaya diimpor');
+  };
 
   const tasks = expenseTasks(rows, pb, role).map((r) => {
     const date = r.since.slice(0, 10);
@@ -174,11 +194,17 @@ export default function ExpenseList({ pb, go }) {
               }))}
             />
             {canCreate(role, 'expense') && (
-              <Button radius="md" leftSection={<Plus size={16} />} onClick={() => go({ name: 'expense-new' })}>Ajukan biaya</Button>
+              <AddMenu
+                addLabel="Ajukan biaya"
+                importLabel="Impor biaya"
+                onAdd={() => go({ name: 'expense-new' })}
+                onImport={() => setImportSpec(expenseImport({ pb, companySettings }))}
+              />
             )}
           </>
         )}
       />
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
       <StatCards items={stats} />
       <Card withBorder radius="lg" padding={0} bg="white" style={{ overflow: 'hidden' }}>
         <ListShell

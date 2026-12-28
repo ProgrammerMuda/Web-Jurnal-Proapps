@@ -158,6 +158,15 @@ export const foundLine = (productId, unitCost = 0) => ({
   isFound: true,
 });
 
+/**
+ * Ubah satu baris hitung. Arah selisih bisa berbalik saat jumlahnya diubah; alasan yang tidak lagi
+ * masuk akal dikosongkan daripada ikut terbawa diam-diam.
+ */
+export const patchLine = (line, patch) => {
+  const next = { ...line, ...patch };
+  return next.reason && !reasonFitsDiff(next.reason, diffQty(next)) ? { ...next, reason: null } : next;
+};
+
 export const diffQty = (line) => (line.countedQty == null ? 0 : line.countedQty - line.bookQty);
 export const diffValue = (line) => diffQty(line) * (Number(line.unitCost) || 0);
 export const isCounted = (line) => line.countedQty != null && !line.needsRecount;

@@ -1,5 +1,5 @@
 import ItemTaxSelect from './ItemTaxSelect.jsx';
-import { amountTaxes, invoiceLineTaxes, taxLabel, taxRate } from './itemTaxes.js';
+import { amountTaxes, invoiceLineTaxes, taxLabel } from './itemTaxes.js';
 // Akun beban dan pajak ditetapkan saat pengajuan agar Accounting tinggal memverifikasi.
 import { useState } from 'react';
 import { ActionIcon, Box, Button, Card, Group, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput, ThemeIcon } from '@mantine/core';
@@ -10,7 +10,7 @@ import NumberField from '@/components/NumberField.jsx';
 import { BackLink, Callout, CardHead, EmptyState, FormActions, PageIntro } from './components.jsx';
 import { typeOf } from '@/pages/Kontak/data.js';
 import { personLabel, TODAY } from './data.js';
-import { defaultDue, expenseLineName, EXPENSE_ACCOUNTS, nextExpenseNumber } from './expenses.js';
+import { defaultDue, expenseLineName, expenseLineValues, EXPENSE_ACCOUNTS, nextExpenseNumber, recipientSnapshot } from './expenses.js';
 import { SOURCE_ACCOUNTS } from './journal.js';
 import { canCreate, logEntry, roleLabel, withLog } from './permissions.js';
 import TagField, { tagsOf } from './TagField.jsx';
@@ -19,15 +19,6 @@ import { rupiah } from './utils.js';
 
 let seq = 0;
 const blankLine = () => ({ id: `n${Date.now()}${seq++}`, name: '', desc: '', gross: 0, account: null, taxDetails: [] });
-
-const lineValues = (line, ppnIncluded) => {
-  const entered = Number(line.gross) || 0;
-  const taxDetails = line.taxDetails;
-  const ppnRate = taxRate(taxDetails, 'add');
-  const price = ppnIncluded ? Math.round(entered / (1 + ppnRate)) : entered;
-  const added = amountTaxes([{ price, qty: 1, taxDetails }]).added;
-  return { price, ppnRate, taxDetails, qty: 1, ppnIncluded, gross: ppnIncluded ? entered : price + added };
-};
 
 const renderRecipientOption = ({ option, checked }) => (
   <Group gap="sm" wrap="nowrap" style={{ width: '100%' }}>
@@ -45,6 +36,7 @@ const renderRecipientOption = ({ option, checked }) => (
 export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) {
   // Biaya yang ditolak bisa dibuat ulang: isinya disalin, nomornya baru, dan aslinya tetap tertutup.
   const src = editing ?? copyFrom;
+  const isDraft = editing?.stage === 'draft';
   const srcPpnIncluded = src ? (src.lines.find(l => l.taxDetails)?.ppnIncluded ?? (src.lines.find(l => (l.ppnRate ?? 0) > 0)?.ppnIncluded !== false)) : false;
   const [f, setF] = useState(() => ({
     vendorId: src?.vendorId ?? null,
@@ -81,7 +73,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
   }));
   const set = (patch) => setF((s) => ({ ...s, ...patch }));
   const setLine = (id, patch) => setF((s) => ({ ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
-  const amounts = f.lines.map((l) => lineValues(l, f.ppnIncluded));
+  const amounts = f.lines.map((l) => expenseLineValues(l, f.ppnIncluded));
   const total = amounts.reduce((n, l) => n + l.gross, 0);
   const dpp = amounts.reduce((n, l) => n + l.price, 0);
   const taxes = amountTaxes(amounts);
@@ -105,22 +97,14 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
     const lines = f.lines.map((l) => ({
       id: l.id, name: l.name.trim(), desc: l.desc.trim(), account: l.account,
       kind: 'jasa', qty: 1, unit: '', received: true, ppnIncluded: f.ppnIncluded,
-      ...lineValues(l, f.ppnIncluded),
+      ...expenseLineValues(l, f.ppnIncluded),
     }));
     const source = SOURCE_ACCOUNTS.find((s) => s.label === f.source);
     const recipient = pb.vendorsById[f.vendorId];
     const base = {
       type: 'biaya',
       vendorId: f.vendorId,
-      recipientSnapshot: recipient?.source === 'contact' ? {
-        id: recipient.id,
-        contactId: recipient.contactId,
-        source: 'contact',
-        name: recipient.name,
-        bank: recipient.bank,
-        email: recipient.email,
-        phone: recipient.phone,
-      } : undefined,
+      recipientSnapshot: recipientSnapshot(recipient),
       vendorNo: f.vendorNo.trim(),
       date: f.date,
       dueDate: f.paid ? f.paidDate : f.dueDate,
@@ -138,8 +122,8 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       approvals: undefined,
     };
     if (editing) {
-      pb.update('invoices', editing.id, (d) => withLog({ ...d, ...base, returnNote: undefined }, logEntry(pb.role, 'ajukan', { note: 'Diajukan ulang' })));
-      toast(`${editing.number} diajukan ulang ke Building Manager.`);
+      pb.update('invoices', editing.id, (d) => withLog({ ...d, ...base, returnNote: undefined }, logEntry(pb.role, 'ajukan', isDraft ? {} : { note: 'Diajukan ulang' })));
+      toast(`${editing.number} diajukan ${isDraft ? '' : 'ulang '}ke Building Manager.`);
       onSaved(editing.id);
       return;
     }
@@ -175,7 +159,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
       <BackLink label={editing ? `Kembali ke ${editing.number}` : copyFrom ? `Kembali ke ${copyFrom.number}` : 'Kembali ke daftar biaya'} onClick={onBack} />
       <PageIntro
         icon={Receipt}
-        title={editing ? `Ubah ${editing.number}` : 'Ajukan biaya'}
+        title={editing ? `${isDraft ? 'Lengkapi' : 'Ubah'} ${editing.number}` : 'Ajukan biaya'}
         description="Isi tagihan, akun beban, dan pajaknya sebelum diajukan untuk verifikasi Building Manager."
       />
       {copyFrom && (
@@ -358,7 +342,7 @@ export default function ExpenseForm({ pb, editing, copyFrom, onBack, onSaved }) 
 
       <FormActions error={sub && firstError} onCancel={onBack}>
         <Button radius="md" leftSection={<PaperPlaneTilt size={16} />} onClick={save}>
-          {editing ? 'Ajukan ulang' : 'Ajukan biaya'}
+          {editing && !isDraft ? 'Ajukan ulang' : 'Ajukan biaya'}
         </Button>
       </FormActions>
     </Stack>

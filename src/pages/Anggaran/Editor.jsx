@@ -3,8 +3,9 @@
 // yang berlaku tidak berubah sampai draf disetujui.
 import { ActionIcon, Box, Button, Card, Group, Menu, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { Fragment, useMemo, useState } from 'react';
+import ImportModal from '@/components/ImportModal.jsx';
 import { BackLink, PageIntro } from '@/components/common.jsx';
-import { ArrowsClockwise, CaretDown, Copy, DotsThreeVertical, FloppyDisk, PaperPlaneTilt, Percent, PencilSimple, Plus, Trash } from '@/components/Icon.jsx';
+import { ArrowsClockwise, CaretDown, Copy, DotsThreeVertical, FloppyDisk, PaperPlaneTilt, Percent, PencilSimple, Plus, Trash, UploadSimple } from '@/components/Icon.jsx';
 import { accountsByCode, PL_SECTIONS } from '@/pages/LaporanKeuangan/ledger.js';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { nowIso } from '@/pages/Penjualan/utils.js';
@@ -27,6 +28,7 @@ import {
   sum,
   zeros,
 } from './budget.js';
+import { budgetImport } from './budgetImport.js';
 import { signed, tabular } from './ui.jsx';
 import { useBudget } from './useBudget.js';
 import s from './anggaran.module.css';
@@ -46,6 +48,7 @@ export default function Editor({ year }) {
   const [lines, setLines] = useState(() => structuredClone(b?.draft?.lines ?? b?.active ?? {}));
   const [note, setNote] = useState(b?.draft?.note ?? '');
   const [tried, setTried] = useState(false);
+  const [importSpec, setImportSpec] = useState(null);
   const [scrolledX, setScrolledX] = useState(false);
   const base = useMemo(() => b?.active ?? {}, [b]);
   const isRevision = !!b?.active;
@@ -115,11 +118,23 @@ export default function Editor({ year }) {
         }
         actions={
           <>
+            <Button variant="default" leftSection={<UploadSimple size={16} />} onClick={() => setImportSpec(budgetImport({ year, lines }))}>Impor dari Excel</Button>
             <Button variant="default" leftSection={<FloppyDisk size={16} />} onClick={() => save(false)}>Simpan draf</Button>
             <Button color="primary.9" leftSection={<PaperPlaneTilt size={16} />} onClick={() => save(true)}>Ajukan persetujuan</Button>
           </>
         }
       />
+
+      {importSpec && (
+        <ImportModal
+          spec={importSpec}
+          onClose={() => setImportSpec(null)}
+          onSave={(next) => {
+            setLines((l) => ({ ...l, ...next }));
+            setImportSpec(null);
+          }}
+        />
+      )}
 
       {tried && problems.length > 0 && (
         <Callout tone="stop" title="Periksa isian anggaran">
@@ -203,7 +218,7 @@ export default function Editor({ year }) {
         {!sections.length ? (
           <Stack align="center" gap={4} py={48}>
             <Text fz="sm" fw={600} c="slate.8">Belum ada akun</Text>
-            <Text fz="sm" c="slate.6">Tambah akun di atas, atau pakai Isi cepat.</Text>
+            <Text fz="sm" c="slate.6">Tambah akun di atas, pakai Isi cepat, atau impor dari Excel.</Text>
           </Stack>
         ) : (
           <Box

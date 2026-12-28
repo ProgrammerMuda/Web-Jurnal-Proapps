@@ -9,6 +9,7 @@
 //        karena dropdown Excel hanya menerima satu pilihan; daftarnya tetap ada di lembar ref.
 //   numFmt: format angka Excel bila bukan nominal rupiah, mis. '0' untuk jumlah barang.
 //   date: sel berisi tanggal; nilainya jadi YYYY-MM-DD. from: tahun paling awal, bawaan 2000.
+//   lines: teks boleh beberapa baris dalam satu sel; ganti barisnya dipertahankan.
 //   hint: keterangan dalam kurung di judul kolom; tidak ikut dicocokkan saat dibaca.
 //   options: daftar teks yang boleh dipilih; menjadi dropdown di Excel dan diperiksa saat dibaca.
 //   ref: { sheet, label, extra? } lembar tempat daftar pilihan ditulis; extra = { label, values }
@@ -163,6 +164,7 @@ export function importTemplate({ noun, title, sheet, intro, fields, notes, examp
 }
 
 const clean = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v);
+const cleanLines = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim() : v);
 export const keyOf = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 const headKey = (v) => keyOf(typeof v === 'object' ? '' : v).replace(/\s*\(.*\)$/, '').replace(/\s*\*$/, '');
 
@@ -185,10 +187,10 @@ export function dataRows(sheets, fields) {
   const twice = fields.find((f) => best.heads.filter((h) => h === keyOf(f.label)).length > 1);
   if (twice) throw new SheetError(`Kolom ${twice.label} muncul lebih dari sekali di file.`);
 
-  const at = fields.map((f) => [f.key, best.heads.indexOf(keyOf(f.label))]);
+  const at = fields.map((f) => [f.key, best.heads.indexOf(keyOf(f.label)), f.lines ? cleanLines : clean]);
   const rows = best.sheet.rows
     .slice(best.i + 1)
-    .map((r) => ({ n: r.n, cells: Object.fromEntries(at.map(([key, i]) => [key, clean(r.cells[i]) ?? ''])) }))
+    .map((r) => ({ n: r.n, cells: Object.fromEntries(at.map(([key, i, tidy]) => [key, tidy(r.cells[i]) ?? ''])) }))
     .filter((r) => Object.values(r.cells).some((v) => v !== ''));
   if (!rows.length) throw new SheetError('Belum ada baris yang terisi di bawah judul kolom.');
   if (rows.length > MAX_ROWS)

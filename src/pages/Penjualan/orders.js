@@ -36,6 +36,9 @@ const base = {
   fromQuote: null,
 };
 
+// Bentuk pesanan kosong, dipakai impor Excel.
+export const initialOrder = () => ({ ...base, sends: [], invoiceIds: [] });
+
 export const seedOrders = [
   {
     ...base,

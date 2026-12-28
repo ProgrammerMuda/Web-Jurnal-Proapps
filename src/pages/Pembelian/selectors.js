@@ -190,6 +190,9 @@ export function actionsFor(role, pb) {
     if (x.stage === 'dikembalikan' && x.createdBy === personLabel(role)) {
       add({ id: `xk-${x.id}`, title: 'Biaya dikembalikan', sub: x.number, cta: 'Perbaiki', to, since: expSince(x, 'kembalikan'), limit: SLA.expenseVerify });
     }
+    if (x.stage === 'draft' && x.createdBy === personLabel(role)) {
+      add({ id: `xd-${x.id}`, title: 'Draf biaya belum diajukan', sub: x.number, cta: 'Lengkapi', to, since: x.createdAt?.slice(0, 10) ?? x.date, limit: SLA.expenseVerify });
+    }
     // Pembatalan biaya yang sudah dibukukan: diputuskan Chief Finance.
     if (x.cancelRequest && (role === 'cfo' || role === 'superadmin') && x.cancelRequest.by !== personLabel(role)) {
       add({ id: `xc-${x.id}`, title: 'Persetujuan pembatalan biaya', sub: x.number, cta: 'Tinjau', to, since: x.cancelRequest.at, limit: SLA.approve });

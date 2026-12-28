@@ -19,6 +19,8 @@ export function expenseTasks(rows, pb, role) {
       add(row, 'Verifikasi biaya', 'Verifikasi', to, last(exp, ['ajukan']));
     if (exp.stage === 'dikembalikan' && canCreate(role, 'expense') && (isSuperadmin(role) || samePerson(role, exp.createdBy) || exp.createdBy === personLabel(role)))
       add(row, 'Perbaiki biaya yang dikembalikan', 'Perbaiki', { name: 'expense-edit', id: exp.id }, last(exp, ['kembalikan']));
+    if (exp.stage === 'draft' && canCreate(role, 'expense') && (isSuperadmin(role) || samePerson(role, exp.createdBy)))
+      add(row, 'Lampirkan bukti lalu ajukan', 'Lengkapi', { name: 'expense-edit', id: exp.id }, exp.createdAt);
     if (exp.cancelRequest && (role === 'cfo' || isSuperadmin(role)) && exp.cancelRequest.by !== personLabel(role))
       add(row, 'Persetujuan pembatalan biaya', 'Tinjau', to, exp.cancelRequest.at);
     if (exp.stage === 'dibukukan' && !exp.paidDirect && !exp.cancelRequest && t.free > 0 && canCreate(role, 'pr')) {

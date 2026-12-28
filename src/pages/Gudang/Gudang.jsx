@@ -93,11 +93,11 @@ import {
   nextOpnameNumber,
   opnameEvent,
   opnameSummary,
+  patchLine,
   postBlockers,
   postOpname,
   reverseBlockers,
   frozenMessage,
-  reasonFitsDiff,
   reverseOpname,
 } from './opname.js';
 import { formatHash, parseHash } from './routes.js';
@@ -819,16 +819,16 @@ export default function Gudang() {
   };
 
   const patchOpnameLine = (opname, idx, patch) => {
-    const lines = (opname.lines ?? []).map((l, i) => {
-      if (i !== idx) return l;
-      const next = { ...l, ...patch };
-      // Arah selisih bisa berbalik saat qty diubah; alasan yang tidak lagi masuk
-      // akal dikosongkan daripada ikut terbawa diam-diam.
-      const d = next.countedQty == null ? 0 : next.countedQty - next.bookQty;
-      if (next.reason && !reasonFitsDiff(next.reason, d)) next.reason = null;
-      return next;
-    });
+    const lines = (opname.lines ?? []).map((l, i) => (i === idx ? patchLine(l, patch) : l));
     postStock({ updateOpname: { id: opname.id, lines } });
+  };
+
+  const importCounts = (opname, lines) => {
+    postStock({ updateOpname: { id: opname.id, lines } });
+    const { uncounted } = opnameSummary({ lines });
+    toast('Hasil hitung dimasukkan', {
+      body: uncounted ? `${number.format(uncounted)} produk belum dihitung.` : 'Semua produk sudah dihitung.',
+    });
   };
 
   const addFoundProduct = (opname, productId) => {
@@ -1254,6 +1254,7 @@ export default function Gudang() {
             onBack={() => go({ name: 'tab', tab: 'opname' })}
             onStart={() => setStartFor(opname)}
             onPatchLine={(idx, patch) => patchOpnameLine(opname, idx, patch)}
+            onImport={(lines) => importCounts(opname, lines)}
             onAddFound={(productId) => addFoundProduct(opname, productId)}
             onSubmit={() => setSubmitFor(opname)}
             onApprove={() => setApproveFor(opname)}

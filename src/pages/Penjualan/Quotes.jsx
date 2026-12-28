@@ -2,7 +2,6 @@
 import {
   ActionIcon,
   Badge,
-  Button,
   Card,
   Group,
   Menu,
@@ -27,13 +26,15 @@ import {
   Invoice,
   PaperPlaneTilt,
   PencilSimple,
-  Plus,
   Prohibit,
   Trash,
   TrendUp,
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { ListShell, TabBar } from '@/pages/Pembelian/components.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { quoteImport } from './quoteImport.js';
 import SalesExport from './SalesExport.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { CopyIcon, PageIntro, StatusBadge } from './components.jsx';
@@ -278,9 +279,10 @@ function QuoteRow({ quote, onOpen, actions }) {
 }
 
 export default function Quotes({ params }) {
-  const { quotes, setQuotes, orders, sales, contactsById } = useData();
+  const { quotes, setQuotes, orders, sales, contactsById, contacts, companySettings } = useData();
   const detailId = params?.quoteId ?? null;
   const [dialog, setDialog] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
   const [tab, setTab] = useState('open');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -367,6 +369,18 @@ export default function Quotes({ params }) {
 
   // S1/S5: konversi membuka form yang sudah terisi; penautan terjadi saat disimpan.
   const convert = (quote) => goForm({ name: 'order-new', from: `quote:${quote.id}` });
+
+  const saveImport = (list) => {
+    setQuotes((old) => [...list, ...old]);
+    setImportSpec(null);
+    // Yang baru diimpor tidak boleh langsung tersembunyi oleh filter.
+    if (!list.every(inPeriod)) period.showAll();
+    setTab(list.every(isClosed) ? 'closed' : 'open');
+    setQuery('');
+    setPage(1);
+    const drafts = list.filter((x) => x.draft).length;
+    toast('Penawaran diimpor', drafts ? `${list.length - drafts} menunggu jawaban, ${drafts} draf.` : `${list.length} penawaran menunggu jawaban.`);
+  };
 
   const actions = {
     edit: (quote) => goForm({ name: 'quote-edit', id: quote.id }),
@@ -518,13 +532,12 @@ export default function Quotes({ params }) {
             >
               <ArrowsClockwise size={16} />
             </ActionIcon>
-            <Button
-              radius="md"
-              leftSection={<Plus size={16} />}
-              onClick={() => goForm({ name: 'quote-new' })}
-            >
-              Buat Penawaran
-            </Button>
+            <AddMenu
+              addLabel="Buat Penawaran"
+              importLabel="Impor Penawaran"
+              onAdd={() => goForm({ name: 'quote-new' })}
+              onImport={() => setImportSpec(quoteImport({ quotes, contacts, companySettings }))}
+            />
           </>
         }
       />
@@ -578,6 +591,7 @@ export default function Quotes({ params }) {
       </Card>
 
       {modals}
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
     </Stack>
   );
 }

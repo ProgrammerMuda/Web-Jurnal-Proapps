@@ -33,7 +33,11 @@ import {
   Paperclip,
   Percent,
   Prohibit,
+  UploadSimple,
 } from '@/components/Icon.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { applyPayments, paymentImport } from './paymentImport.js';
+import { toast } from './saleActions.jsx';
 import { useData } from '@/lib/store.jsx';
 import { downloadFile } from '@/lib/fileStore.js';
 import { toCustomer } from '@/pages/Kontak/utils.js';
@@ -212,6 +216,7 @@ export default function Payments() {
   const [journalId, setJournalId] = useState(null);
   // B3: pembayaran yang sedang dikonfirmasi pembatalannya — { saleId, index }.
   const [voiding, setVoiding] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
 
   const payments = useMemo(() => allPayments(sales), [sales]);
   // Menurut tanggal bayar.
@@ -317,6 +322,18 @@ export default function Payments() {
     });
   };
 
+  const saveImport = (list) => {
+    setSales((old) => applyPayments(old, list));
+    setImportSpec(null);
+    // Yang baru diimpor tidak boleh langsung tersembunyi oleh filter.
+    if (!list.every((x) => inPeriod(x.payment))) period.showAll();
+    setQuery('');
+    setAccount('all');
+    setMethod('all');
+    setPage(1);
+    toast('Pembayaran diimpor', `${list.length} pembayaran, total ${rupiah(list.reduce((n, x) => n + x.payment.amount, 0))}.`);
+  };
+
   const reset = (fn) => (v) => {
     fn(v);
     setPage(1);
@@ -329,9 +346,18 @@ export default function Payments() {
         title="Pembayaran Masuk"
         description="Semua penerimaan pembayaran dari pelanggan, lintas faktur, beserta akun setor dan bukti transfernya."
         actions={
-          <ActionIcon variant="default" size="lg" radius="md" aria-label="Segarkan data">
-            <ArrowsClockwise size={16} />
-          </ActionIcon>
+          <>
+            <ActionIcon variant="default" size="lg" radius="md" aria-label="Segarkan data">
+              <ArrowsClockwise size={16} />
+            </ActionIcon>
+            <Button
+              radius="md"
+              leftSection={<UploadSimple size={16} />}
+              onClick={() => setImportSpec(paymentImport({ sales, contactsById, companySettings }))}
+            >
+              Impor Pembayaran
+            </Button>
+          </>
         }
       />
 
@@ -464,6 +490,7 @@ export default function Payments() {
         </Group>
       </Card>
 
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
       {jurnalSale && <JournalModal sale={jurnalSale} onClose={() => setJournalId(null)} />}
       {voidTarget && (
         <ReasonModal

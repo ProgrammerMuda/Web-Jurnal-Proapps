@@ -19,6 +19,7 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core';
+import ImportModal from '@/components/ImportModal.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { blockedProps } from '@/components/common.jsx';
 import {
@@ -32,6 +33,7 @@ import {
   Printer,
   Prohibit,
   Scales,
+  UploadSimple,
 } from '@/components/Icon.jsx';
 import {
   BackLink,
@@ -51,6 +53,7 @@ import { unitName } from '@/pages/Produk/catalog.js';
 import { accountLabel } from './journal.js';
 import { downloadOpname } from './opnamePdf.js';
 import { picName } from './data.js';
+import { opnameImport } from './opnameImport.js';
 import {
   OPNAME_ACTION,
   OPNAME_STATUS,
@@ -200,6 +203,7 @@ export default function OpnameDetail({
   onBack,
   onStart,
   onPatchLine,
+  onImport,
   onAddFound,
   onSubmit,
   onApprove,
@@ -213,6 +217,7 @@ export default function OpnameDetail({
   const [filter, setFilter] = useState('all');
   const [adding, setAdding] = useState(null); // productId yang akan ditambahkan
   const [tried, setTried] = useState(false);
+  const [importSpec, setImportSpec] = useState(null);
 
   const warehouse = data.warehouses.find((w) => w.id === opname.warehouseId);
   const productOf = (id) => data.products.find((p) => p.id === id);
@@ -355,6 +360,16 @@ export default function OpnameDetail({
             >
               {posted ? 'Unduh berita acara' : 'Cetak lembar hitung'}
             </Button>
+            {editable && (
+              <Button
+                variant="default"
+                radius="md"
+                leftSection={<UploadSimple size={16} />}
+                onClick={() => setImportSpec(opnameImport({ opname, products: data.products, units: data.units, moves, blind }))}
+              >
+                Impor hasil hitung
+              </Button>
+            )}
             {draft && canReview && (
               <Button radius="md" leftSection={<Check size={16} />} onClick={onStart}>
                 Mulai hitung
@@ -406,6 +421,20 @@ export default function OpnameDetail({
           </Group>
         </Group>
       </Card>
+
+      {importSpec && (
+        <ImportModal
+          spec={importSpec}
+          onClose={() => setImportSpec(null)}
+          onSave={(next) => {
+            onImport(next);
+            setImportSpec(null);
+            setTab('hitung');
+            setQuery('');
+            setFilter('all');
+          }}
+        />
+      )}
 
       <Callout tone={banner.tone} title={banner.title}>
         {banner.text}

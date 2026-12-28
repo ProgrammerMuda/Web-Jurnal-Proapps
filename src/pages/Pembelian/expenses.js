@@ -9,6 +9,7 @@
 // umur hutang, dan Payment Request membacanya tanpa jalur kedua.
 import { accounts, fromAccounts, parentCodes } from '@/pages/DaftarAkun/accounts.js';
 import { RULES, TODAY } from './data.js';
+import { amountTaxes, taxRate } from './itemTaxes.js';
 import { addDays, invOverdue, isExpense } from './utils.js';
 
 // Kategori lama tetap dibaca agar dokumen biaya yang sudah tersimpan tidak kehilangan namanya.
@@ -51,6 +52,19 @@ export const pphOf = (v) => PPH_OPTIONS.find((p) => p.value === v) ?? PPH_OPTION
 
 // Nilai sesuai tagihan (yang dilihat pengaju) dan DPP setelah PPN dipisahkan.
 export const lineGross = (l) => l.gross ?? Math.round(l.qty * l.price * (1 + (l.ppnRate ?? 0)));
+// Nilai satu baris dari harga yang tertulis di tagihan. Dipakai form dan impor Excel.
+export const expenseLineValues = (line, ppnIncluded) => {
+  const entered = Number(line.gross) || 0;
+  const taxDetails = line.taxDetails;
+  const ppnRate = taxRate(taxDetails, 'add');
+  const price = ppnIncluded ? Math.round(entered / (1 + ppnRate)) : entered;
+  const added = amountTaxes([{ price, qty: 1, taxDetails }]).added;
+  return { price, ppnRate, taxDetails, qty: 1, ppnIncluded, gross: ppnIncluded ? entered : price + added };
+};
+// Salinan kontak penerima, supaya nama dan rekeningnya tetap terbaca bila kontaknya berubah.
+export const recipientSnapshot = (p) => p?.source === 'contact'
+  ? { id: p.id, contactId: p.contactId, source: 'contact', name: p.name, bank: p.bank, email: p.email, phone: p.phone }
+  : undefined;
 export const expenseGross = (exp) => exp.lines.reduce((n, l) => n + lineGross(l), 0);
 export const expenseAdminFee = (exp) => Math.max(0, Math.round(Number(exp?.adminFee) || 0));
 
@@ -63,9 +77,11 @@ export const splitPpn = (gross, withPpn) => {
 export const awaitsExpenseVerification = (exp) => ['verifikasi', 'persetujuan'].includes(exp.stage);
 
 // Tahap persetujuan dipertahankan hanya untuk membaca dokumen lama.
-export const STAGES = ['verifikasi', 'dikembalikan', 'persetujuan', 'ditolak', 'dibukukan'];
+// 'draft' hanya dari impor Excel: datanya lengkap, tetapi bukti tagihannya belum dilampirkan.
+export const STAGES = ['draft', 'verifikasi', 'dikembalikan', 'persetujuan', 'ditolak', 'dibukukan'];
 
 export const EXPENSE_STATUS = {
+  draft: { label: 'Draf', color: 'gray' },
   verifikasi: { label: 'Menunggu verifikasi', color: 'orange' },
   dikembalikan: { label: 'Dikembalikan', color: 'red' },
   ditolak: { label: 'Ditolak', color: 'red' },

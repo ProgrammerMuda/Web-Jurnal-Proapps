@@ -144,9 +144,10 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   const prs = pb.prs.filter((p) => p.invoiceIds?.includes(exp.id));
   const [modal, setModal] = useState(null);
 
+  const isDraft = exp.stage === 'draft';
   const mine = isSuperadmin(role) || samePerson(role, exp.createdBy) || exp.createdBy === personLabel(role);
   const canVerifyNow = !exp.cancelled && awaitsExpenseVerification(exp) && canVerify(role, 'expense');
-  const canResubmit = !exp.cancelled && exp.stage === 'dikembalikan' && canCreate(role, 'expense') && mine;
+  const canResubmit = !exp.cancelled && ['draft', 'dikembalikan'].includes(exp.stage) && canCreate(role, 'expense') && mine;
   const cancelReq = !exp.cancelled ? exp.cancelRequest : null;
   const canPay = booked && t.free > 0 && canCreate(role, 'pr') && !cancelReq;
   const activePr = prs.some((p) => p.status !== 'ditolak');
@@ -212,9 +213,9 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       key: 'submit',
       verb: 'Diajukan',
       role: submitted?.role,
-      label: `Diajukan oleh ${submittedBy}`,
-      done: submitted ?? {},
-      state: 'done',
+      label: isDraft ? `Pengajuan ${submittedBy}` : `Diajukan oleh ${submittedBy}`,
+      done: isDraft ? null : submitted ?? {},
+      state: !isDraft ? 'done' : exp.cancelled ? 'idle' : 'current',
     },
     ...(legacyBooked ? [] : [{
       key: 'verify',
@@ -222,7 +223,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       role: 'bm',
       label: `Verifikasi ${personName('bm')}`,
       done: booked ? {} : null,
-      state: booked ? 'done' : exp.cancelled ? 'idle' : ['dikembalikan', 'ditolak'].includes(exp.stage) ? 'rejected' : 'current',
+      state: booked ? 'done' : exp.cancelled || isDraft ? 'idle' : ['dikembalikan', 'ditolak'].includes(exp.stage) ? 'rejected' : 'current',
       rejectedLabel: exp.stage === 'ditolak' ? 'Ditolak' : 'Dikembalikan',
     }]),
   ];
@@ -236,7 +237,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       ? ['Dibayar', `${formatDate(exp.paidDirect.date)} · ${exp.paidDirect.source}`]
       : ['Jatuh tempo', <Text key="d" span fz="sm" fw={700} c={overdue ? 'red.7' : 'slate.9'}>{formatDate(exp.dueDate)}{overdue && ' · lewat jatuh tempo'}</Text>],
     ...(exp.dept ? [['Departemen', exp.dept]] : []),
-    ['Diajukan oleh', exp.createdBy || '—'],
+    [isDraft ? 'Dibuat oleh' : 'Diajukan oleh', exp.createdBy || '—'],
     ['Catatan', exp.note || '—'],
   ];
 
@@ -245,7 +246,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   ) : canVerifyNow ? (
     <Button radius="md" leftSection={<ShieldCheck size={16} />} onClick={() => setModal('verify')}>Verifikasi</Button>
   ) : canResubmit ? (
-    <Button radius="md" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-edit', id: exp.id })}>Ubah & ajukan ulang</Button>
+    <Button radius="md" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-edit', id: exp.id })}>{exp.stage === 'draft' ? 'Lengkapi & ajukan' : 'Ubah & ajukan ulang'}</Button>
   ) : canCopy ? (
     <Button radius="md" variant="default" leftSection={<PencilSimple size={16} />} onClick={() => go({ name: 'expense-new', copyFrom: exp.id })}>Buat ulang dari biaya ini</Button>
   ) : askedToCancel && canRequestCancel ? (
@@ -255,7 +256,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   ) : null;
   const waiting = !primary && !exp.cancelled && (
     awaitsExpenseVerification(exp) ? 'bm'
-      : exp.stage === 'dikembalikan' ? null
+      : ['draft', 'dikembalikan'].includes(exp.stage) ? null
         : cancelReq ? 'cfo'
           : booked && t.free > 0 ? 'accounting' : null
   );
@@ -314,6 +315,11 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       {exp.cancelled && (
         <Callout tone="stop" title="Biaya dibatalkan">
           {exp.cancelNote}{exp.cancelledBy && <> — {exp.cancelledBy}</>}{exp.cancelledAt && <>, {formatDate(exp.cancelledAt)}</>}
+        </Callout>
+      )}
+      {!exp.cancelled && isDraft && (
+        <Callout tone="info" title="Belum diajukan">
+          Lampirkan tagihan atau bukti bayarnya, lalu ajukan untuk diverifikasi Building Manager.
         </Callout>
       )}
       {!exp.cancelled && exp.stage === 'dikembalikan' && (

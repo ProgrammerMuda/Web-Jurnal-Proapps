@@ -1,7 +1,6 @@
 // Daftar Pesanan Penjualan. Alurnya: draf → dikirim → dikonfirmasi → difakturkan.
 import {
   ActionIcon,
-  Button,
   Card,
   Group,
   Menu,
@@ -25,12 +24,14 @@ import {
   Invoice,
   PaperPlaneTilt,
   PencilSimple,
-  Plus,
   Prohibit,
   Trash,
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { ListShell, TabBar } from '@/pages/Pembelian/components.jsx';
+import ImportModal from '@/components/ImportModal.jsx';
+import { AddMenu } from '@/pages/Produk/components.jsx';
+import { orderImport } from './orderImport.js';
 import SalesExport from './SalesExport.jsx';
 import { toCustomer } from '@/pages/Kontak/utils.js';
 import { CopyIcon, PageIntro, StatusBadge } from './components.jsx';
@@ -228,9 +229,10 @@ function OrderRow({ order, onOpen, actions }) {
 }
 
 export default function Orders({ params }) {
-  const { orders, setOrders, sales, quotes, contactsById } = useData();
+  const { orders, setOrders, sales, quotes, contactsById, contacts, warehouses, companySettings } = useData();
   const detailId = params?.orderId ?? null;
   const [dialog, setDialog] = useState(null);
+  const [importSpec, setImportSpec] = useState(null);
   const [tab, setTab] = useState('open');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -291,6 +293,18 @@ export default function Orders({ params }) {
   // S1: tombol membuka form faktur yang sudah terisi dari pesanan, bukan langsung
   // menerbitkan. Penautan dan pengurangan sisa qty terjadi saat formnya disimpan.
   const toInvoice = (order) => goForm({ name: 'sale-new', from: `order:${order.id}` });
+
+  const saveImport = (list) => {
+    setOrders((old) => [...list, ...old]);
+    setImportSpec(null);
+    // Yang baru diimpor tidak boleh langsung tersembunyi oleh filter.
+    if (!list.every(inPeriod)) period.showAll();
+    setTab('open');
+    setQuery('');
+    setPage(1);
+    const drafts = list.filter((x) => x.draft).length;
+    toast('Pesanan diimpor', drafts ? `${list.length - drafts} menunggu konfirmasi, ${drafts} draf.` : `${list.length} pesanan menunggu konfirmasi.`);
+  };
 
   const actions = {
     edit: (order) => goForm({ name: 'order-edit', id: order.id }),
@@ -407,13 +421,12 @@ export default function Orders({ params }) {
             <ActionIcon variant="default" size="lg" radius="md" aria-label="Segarkan data pesanan">
               <ArrowsClockwise size={16} />
             </ActionIcon>
-            <Button
-              radius="md"
-              leftSection={<Plus size={16} />}
-              onClick={() => goForm({ name: 'order-new' })}
-            >
-              Buat Pesanan
-            </Button>
+            <AddMenu
+              addLabel="Buat Pesanan"
+              importLabel="Impor Pesanan"
+              onAdd={() => goForm({ name: 'order-new' })}
+              onImport={() => setImportSpec(orderImport({ orders, contacts, warehouses, companySettings }))}
+            />
           </>
         }
       />
@@ -467,6 +480,7 @@ export default function Orders({ params }) {
       </Card>
 
       {modals}
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
     </Stack>
   );
 }
