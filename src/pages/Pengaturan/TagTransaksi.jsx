@@ -9,6 +9,8 @@ import { toast } from '@/pages/Pembelian/usePb.js';
 import { DeleteDialog, EntryModal, MasterList, Preview } from './MasterList.jsx';
 import { DEFAULT_COLOR, replaceTag, sameName, savedTags, TAG_COLORS, tagList } from './transactionMaster.js';
 
+const usageOf = (t) => [t.used && `${t.used} transaksi`, t.products && `${t.products} produk`].filter(Boolean).join(' dan ');
+
 const blank = { name: '', color: DEFAULT_COLOR };
 
 function TagForm({ initial, tags, onClose, onSave }) {
@@ -71,7 +73,7 @@ export default function TagTransaksi() {
     toast(`Tag ${name} ${id ? 'diperbarui' : 'ditambahkan'}.`);
   };
   const remove = () => {
-    if (deleting.used) replaceTag(data, deleting.name, null);
+    if (usageOf(deleting)) replaceTag(data, deleting.name, null);
     write((list) => list.filter((t) => t.id !== deleting.id));
     toast(`Tag ${deleting.name} dihapus.`);
     setDeleting(null);
@@ -82,7 +84,7 @@ export default function TagTransaksi() {
       <MasterList
         icon={Tag}
         title="Tag Transaksi"
-        description="Kelola label untuk mengelompokkan transaksi lintas modul: pembayaran penjualan, faktur pembelian, biaya, dan jurnal."
+        description="Kelola label untuk mengelompokkan transaksi lintas modul: pembayaran penjualan, faktur pembelian, biaya, dan jurnal. Dipakai juga untuk mengelompokkan produk."
         addLabel="Tambah Tag Baru"
         onAdd={() => setEditing(blank)}
         searchHint="Cari nama tag..."
@@ -97,7 +99,7 @@ export default function TagTransaksi() {
         columns={[
           { label: 'Nama Tag', render: (t) => <Group gap="xs" wrap="nowrap"><ColorSwatch color={t.color} size={14} withShadow={false} /><Text fz="sm" fw={600} c="slate.9">{t.name}</Text></Group> },
           { label: 'Tampilan Badge', render: (t) => <TagBadge name={t.name} color={t.color} size="sm" /> },
-          { label: 'Dipakai', render: (t) => <Text fz="sm" c={t.used ? 'slate.9' : 'slate.6'}>{t.used ? `${t.used} transaksi` : 'Belum dipakai'}</Text> },
+          { label: 'Dipakai', render: (t) => <Text fz="sm" c={usageOf(t) ? 'slate.9' : 'slate.6'}>{usageOf(t) || 'Belum dipakai'}</Text> },
         ]}
         onEdit={({ id, name, color }) => setEditing({ id, name, color })}
         onDelete={setDeleting}
@@ -106,7 +108,7 @@ export default function TagTransaksi() {
       {deleting && (
         <DeleteDialog title="Hapus tag?" onClose={() => setDeleting(null)} onConfirm={remove}>
           <strong>{deleting.name}</strong> akan dihapus
-          {deleting.used ? ` dan dilepas dari ${deleting.used} transaksi yang memakainya. Transaksinya tidak ikut terhapus.` : ' dari daftar tag.'}
+          {usageOf(deleting) ? ` dan dilepas dari ${usageOf(deleting)} yang memakainya. Datanya tidak ikut terhapus.` : ' dari daftar tag.'}
         </DeleteDialog>
       )}
     </>

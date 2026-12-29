@@ -29,6 +29,7 @@ import {
   Warehouse,
 } from '@/components/Icon.jsx';
 import { Callout } from '@/pages/Pembelian/components.jsx';
+import TagField, { cleanTags } from '@/pages/Pembelian/TagField.jsx';
 import { opnameHoldingProduct } from '@/pages/Gudang/opname.js';
 import { buyTaxOptions, emptyProduct, generateSku, saleTaxOptions } from './catalog.js';
 import { expenseOptions, inventoryOptions, receivableOptions, revenueOptions } from './productAccounts.js';
@@ -174,6 +175,7 @@ export default function ProductForm({
   product,
   categories,
   units,
+  tagOptions,
   onClose,
   onSave,
   onAddCategory,
@@ -341,6 +343,9 @@ export default function ProductForm({
                 // Pengguna tetap boleh mengubahnya di blok Persediaan.
                 onChange={(v) => set({ kind: v, tracked: v === 'barang' })}
               />
+            </Grid.Col>
+            <Grid.Col span={12}>
+              <TagField maxLength={40} value={form.tags ?? []} onChange={(tags) => set({ tags: cleanTags(tags.map((t) => t.slice(0, 40))) })} suggestions={tagOptions} />
             </Grid.Col>
             <Grid.Col span={12}>
               <TextInput

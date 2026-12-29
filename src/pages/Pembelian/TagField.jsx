@@ -6,11 +6,11 @@ import { Tag } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
 import { DEFAULT_COLOR, sameName, savedTags } from '@/pages/Pengaturan/transactionMaster.js';
 
-// Rapikan: buang spasi, kosong, dan duplikat (tanpa beda huruf besar-kecil).
+// Rapikan: pisahkan di koma, buang spasi, kosong, dan duplikat (tanpa beda huruf besar-kecil).
 export function cleanTags(values) {
   const seen = new Set();
-  return (values ?? []).reduce((out, v) => {
-    const t = String(v).trim();
+  return (values ?? []).flatMap((v) => String(v).split(',')).reduce((out, v) => {
+    const t = v.trim();
     const key = t.toLocaleLowerCase('id-ID');
     if (t && !seen.has(key)) {
       seen.add(key);
@@ -27,7 +27,7 @@ export const tagsOf = (docs) => cleanTags(docs.flatMap((d) => d.tags ?? [])).sor
 export const matchTags = (doc, picked) =>
   !picked.length || (doc.tags ?? []).some((t) => picked.some((p) => p.toLocaleLowerCase('id-ID') === t.toLocaleLowerCase('id-ID')));
 
-export default function TagField({ value, onChange, suggestions = [], description, label = 'Tag' }) {
+export default function TagField({ value, onChange, suggestions = [], description, label = 'Tag', ...props }) {
   const { companySettings } = useData();
   return (
     <TagsInput
@@ -43,6 +43,7 @@ export default function TagField({ value, onChange, suggestions = [], descriptio
       splitChars={[',']}
       clearable
       leftSection={<Tag size={16} />}
+      {...props}
     />
   );
 }

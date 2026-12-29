@@ -27,6 +27,7 @@ import {
 } from '@/components/Icon.jsx';
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { rupiah } from '@/pages/Penjualan/utils.js';
+import { TagBadges } from '@/pages/Pembelian/TagField.jsx';
 import { formatDate } from '@/pages/Pembelian/utils.js';
 import { lastPostedOpname, runningOpnameOf } from '@/pages/Gudang/opname.js';
 import { InfoItem, ProductAvatar, SectionCard, stockBadgeOf } from './components.jsx';
@@ -576,6 +577,7 @@ export default function ProductDetail({
                 value={categoryName(categories, product.categoryId)}
                 empty="Tanpa kategori"
               />
+              <InfoItem label="Tag" value={product.tags?.length ? <TagBadges tags={product.tags} /> : null} empty="Tanpa tag" />
               <InfoItem label="Deskripsi" value={product.description} empty="Belum diisi" />
               <InfoItem label="Dibuat" value={formatDate(product.createdAt.slice(0, 10))} />
               <InfoItem

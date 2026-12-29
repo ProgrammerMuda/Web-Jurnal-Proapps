@@ -36,6 +36,7 @@ import {
   Warning,
 } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
+import { TagBadges, TagFilter, matchTags, tagsOf } from '@/pages/Pembelian/TagField.jsx';
 import { rupiah } from '@/pages/Penjualan/utils.js';
 import { AddMenu, ProductAvatar, ProductStats, StockCell } from './components.jsx';
 import { categoryName, generateSku, unitName } from './catalog.js';
@@ -87,6 +88,7 @@ function ProductRow({ product, categories, units, totalQty, onView, onEdit, onDe
               </Text>
               <CopyIcon value={product.sku} size={12} />
             </Group>
+            <TagBadges tags={product.tags} />
           </Box>
         </Group>
       </Table.Td>
@@ -174,8 +176,13 @@ function ProductList({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(null);
   const [mode, setMode] = useState(null); // dijual | dibeli | dilacak
+  const [tags, setTags] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
+
+  const tagOptions = useMemo(() => tagsOf(products), [products]);
+  // Tag yang sudah tidak dipakai produk mana pun tidak ikut menyaring.
+  const pickedTags = useMemo(() => tags.filter((t) => tagOptions.includes(t)), [tags, tagOptions]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -186,12 +193,13 @@ function ProductList({
             v?.toLowerCase().includes(q),
           )) &&
         (!category || p.categoryId === category) &&
+        matchTags(p, pickedTags) &&
         (!mode ||
           (mode === 'dijual' && p.sellable) ||
           (mode === 'dibeli' && p.purchasable) ||
           (mode === 'dilacak' && p.tracked)),
     );
-  }, [products, query, category, mode]);
+  }, [products, query, category, mode, pickedTags]);
 
   const size = Number(pageSize);
   const totalPages = Math.max(1, Math.ceil(filtered.length / size));
@@ -226,6 +234,7 @@ function ProductList({
         onFilter={(nextMode) => {
           setQuery('');
           setCategory(null);
+          setTags([]);
           setMode(nextMode);
           setPage(1);
           document.getElementById('filter-produk')?.focus();
@@ -275,6 +284,7 @@ function ProductList({
             value={mode}
             onChange={reset(setMode)}
           />
+          <TagFilter options={tagOptions} value={pickedTags} onChange={reset(setTags)} />
         </Group>
 
         <Box p="lg">
@@ -521,6 +531,7 @@ export default function Produk({ onNavigate }) {
         product={form?.product ?? null}
         categories={productCategories}
         units={productUnits}
+        tagOptions={tagsOf(products)}
         onClose={() => setForm(null)}
         onSave={saveProduct}
         onAddCategory={addCategory}

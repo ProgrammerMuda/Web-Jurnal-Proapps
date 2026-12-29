@@ -34,29 +34,32 @@ export const savedTags = (settings) => settings.tags ?? initialTags;
 
 const taggedDocs = ({ sales, pb, journals }) => [...sales.flatMap((s) => s.payments ?? []), ...pb.invoices, ...journals].filter((d) => d.tags?.length);
 
-/** Tag tersimpan ditambah tag yang diketik langsung di dokumen, beserta jumlah pemakaiannya. */
+/** Tag tersimpan ditambah tag yang diketik langsung di dokumen, beserta jumlah transaksi dan produk pemakainya. */
 export function tagList(data) {
-  const list = savedTags(data.companySettings).map((t) => ({ ...t, used: 0 }));
+  const list = savedTags(data.companySettings).map((t) => ({ ...t, used: 0, products: 0 }));
   const index = new Map(list.map((t) => [t.name.toLocaleLowerCase('id-ID'), t]));
-  for (const name of taggedDocs(data).flatMap((d) => d.tags)) {
+  const count = (docs, field) => docs.flatMap((d) => d.tags ?? []).forEach((name) => {
     const key = name.toLocaleLowerCase('id-ID');
     if (!index.has(key)) {
-      const tag = { id: `doc-${key}`, name, color: DEFAULT_COLOR, used: 0 };
+      const tag = { id: `doc-${key}`, name, color: DEFAULT_COLOR, used: 0, products: 0 };
       index.set(key, tag);
       list.push(tag);
     }
-    index.get(key).used += 1;
-  }
+    index.get(key)[field] += 1;
+  });
+  count(taggedDocs(data), 'used');
+  count(data.products, 'products');
   return list;
 }
 
-/** Ganti nama tag di semua dokumen, atau lepaskan bila `to` null. */
-export function replaceTag({ setSales, setPb, setJournals }, from, to) {
+/** Ganti nama tag di semua dokumen dan produk, atau lepaskan bila `to` null. */
+export function replaceTag({ setSales, setPb, setJournals, setProducts }, from, to) {
   const swap = (d) =>
     d.tags?.some((t) => sameName(t, from)) ? { ...d, tags: d.tags.flatMap((t) => (sameName(t, from) ? (to ? [to] : []) : [t])) } : d;
   setSales((list) => list.map((s) => (s.payments?.some((p) => p.tags?.length) ? { ...s, payments: s.payments.map(swap) } : s)));
   setPb((pb) => ({ ...pb, invoices: pb.invoices.map(swap) }));
   setJournals((list) => list.map(swap));
+  setProducts((list) => list.map(swap));
 }
 
 export const methodUsage = (sales, name) =>

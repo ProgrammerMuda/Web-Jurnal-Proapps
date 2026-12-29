@@ -150,7 +150,7 @@ export function InfoItem({ label, value, empty = '—' }) {
       <Text fz={11} c="slate.6">
         {label}
       </Text>
-      <Text fz="sm" fw={600} c={kosong ? 'slate.5' : 'slate.9'}>
+      <Text component="div" fz="sm" fw={600} c={kosong ? 'slate.5' : 'slate.9'}>
         {kosong ? empty : value}
       </Text>
     </Box>
