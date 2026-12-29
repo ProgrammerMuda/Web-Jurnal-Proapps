@@ -609,8 +609,8 @@ export default function ProductForm({
                 </Grid.Col>
                 <Grid.Col span={12}>
                   <Text fz={11} c="slate.6">
-                    Jumlah stok awal tidak diisi di sini. Saldo awal dicatat lewat menu Saldo
-                    Awal, dan perubahan stok berikutnya lewat dokumen penerimaan, pengeluaran,
+                    Jumlah stok awal tidak diisi di sini. Stok awal dicatat di Mutasi Stok lewat
+                    Tambah mutasi, dan perubahan stok berikutnya lewat dokumen penerimaan, pengeluaran,
                     pindah barang, atau stok opname.
                   </Text>
                 </Grid.Col>

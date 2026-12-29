@@ -71,6 +71,18 @@ import MutasiStok from './MutasiStok.jsx';
 import StockCard from './StockCard.jsx';
 import TransferForm from './TransferForm.jsx';
 import TransferDetail from './TransferDetail.jsx';
+import OpeningForm from './OpeningForm.jsx';
+import OpeningDetail from './OpeningDetail.jsx';
+import { openingStockImport } from './openingStockImport.js';
+import {
+  SOURCE as OPENING_SOURCE,
+  approveOpeningProblems,
+  cancelOpeningProblems,
+  defaultOpeningDate,
+  nextOpeningNo,
+  openingMoves,
+  openingReversals,
+} from './openingStock.js';
 import MoveJournal from './MoveJournal.jsx';
 import OpnameList from './OpnameList.jsx';
 import OpnameForm from './OpnameForm.jsx';
@@ -78,6 +90,7 @@ import OpnameDetail from './OpnameDetail.jsx';
 import { ReasonModal } from '@/pages/Pembelian/Dialogs.jsx';
 import {
   ApproveOpnameDialog,
+  CancelOpeningDialog,
   CancelOpnameDialog,
   CancelTransferDialog,
   DeactivateDialog,
@@ -348,6 +361,8 @@ export default function Gudang() {
     stockMoves,
     stockOpnames,
     stockTransfers,
+    stockOpenings,
+    journals,
     postStock,
     companySettings,
     products,
@@ -377,6 +392,8 @@ export default function Gudang() {
   const [minStock, setMinStock] = useState(null); // { row, warehouse }
   const [cancelFor, setCancelFor] = useState(null); // dokumen pindah yang akan dibatalkan
   const [rejectFor, setRejectFor] = useState(null); // dokumen pindah yang akan ditolak
+  const [cancelOpeningFor, setCancelOpeningFor] = useState(null);
+  const [rejectOpeningFor, setRejectOpeningFor] = useState(null);
   const [startFor, setStartFor] = useState(null); // opname yang akan dimulai
   const [submitFor, setSubmitFor] = useState(null);
   const [approveFor, setApproveFor] = useState(null);
@@ -384,7 +401,7 @@ export default function Gudang() {
   const [cancelOpnameFor, setCancelOpnameFor] = useState(null);
 
   const showValue = canViewInventoryValue(pbRole);
-  const ctx = { moves: stockMoves, opnames: stockOpnames, pb, orders };
+  const ctx = { moves: stockMoves, opnames: stockOpnames, openings: stockOpenings, pb, orders };
   const today = useToday();
   // Satu bundel data untuk semua komponen persediaan, supaya tidak ada yang
   // menghitung stok dari sumber lain.
@@ -394,6 +411,7 @@ export default function Gudang() {
       minimums: stockMinimums,
       transfers: stockTransfers,
       opnames: stockOpnames,
+      openings: stockOpenings,
       products,
       categories: productCategories,
       units: productUnits,
@@ -406,6 +424,7 @@ export default function Gudang() {
       stockMinimums,
       stockTransfers,
       stockOpnames,
+      stockOpenings,
       products,
       productCategories,
       productUnits,
@@ -756,6 +775,60 @@ export default function Gudang() {
     toast(`${transfer.no} dibatalkan`, { body: 'Stok kembali ke gudang asal.' });
   };
 
+  // --- stok awal ------------------------------------------------------------
+
+  /** Satu atau beberapa dokumen (impor). Stok baru bertambah saat disetujui. */
+  const submitOpenings = (forms) => {
+    const by = picName(pbRole) ?? 'Pengguna';
+    const docs = [];
+    for (const form of forms)
+      docs.push({
+        id: uid('sa'),
+        no: nextOpeningNo(form.date, [...stockOpenings, ...docs], stockMoves),
+        ...form,
+        status: 'menunggu',
+        createdBy: by,
+        createdAt: nowLocal(),
+      });
+    postStock({ openings: docs });
+    patchScope({ view: 'stok-awal' });
+    toast(docs.length === 1 ? `${docs[0].no} diajukan` : `${number.format(docs.length)} dokumen stok awal diajukan`, {
+      body: `Menunggu persetujuan ${personLabel(TRANSFER_APPROVER)}. Stok belum bertambah.`,
+    });
+    go(docs.length === 1 ? { name: 'opening', id: docs[0].id } : { name: 'tab', tab: 'moves' });
+  };
+
+  const approveOpening = (doc) => {
+    const problems = approveOpeningProblems(doc, data);
+    if (problems.length) return toast('Belum bisa disetujui', { color: 'red', body: `${problems[0]}.` });
+    const by = picName(pbRole) ?? 'Pengguna';
+    postStock({
+      moves: openingMoves(doc, by),
+      updateOpening: { id: doc.id, status: 'disetujui', approvedBy: by, approvedAt: nowLocal() },
+    });
+    return toast(`${doc.no} disetujui`, { body: `Stok ${doc.lines.length} produk sudah bertambah.` });
+  };
+
+  const rejectOpening = (doc, reason) => {
+    postStock({
+      updateOpening: { id: doc.id, status: 'ditolak', rejectedBy: picName(pbRole) ?? 'Pengguna', rejectedAt: nowLocal(), rejectReason: reason },
+    });
+    setRejectOpeningFor(null);
+    toast(`${doc.no} ditolak`, { body: 'Stok tidak bertambah.' });
+  };
+
+  const cancelOpening = (doc) => {
+    setCancelOpeningFor(null);
+    const posted = doc.status === 'disetujui';
+    const problems = posted ? cancelOpeningProblems(doc, data) : [];
+    if (problems.length) return toast('Tidak bisa dibatalkan', { color: 'red', body: `${problems[0]}.` });
+    postStock({
+      moves: posted ? openingReversals(doc, stockMoves, today, picName(pbRole) ?? 'Pengguna') : [],
+      updateOpening: { id: doc.id, status: 'cancelled' },
+    });
+    return toast(`${doc.no} dibatalkan`, { body: posted ? 'Stoknya sudah dikeluarkan lagi.' : 'Pengajuan ditarik sebelum disetujui.' });
+  };
+
   // --- Stok Opname ----------------------------------------------------------
 
   // Pemetaan akun yang berlaku sekarang. Dokumen yang sudah diposting memakai
@@ -948,7 +1021,11 @@ export default function Gudang() {
 
   const dialogs = (
     <>
-      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={saveImport} />}
+      {importSpec && <ImportModal spec={importSpec} onClose={() => setImportSpec(null)} onSave={(records) => {
+        if (route.tab !== 'moves') return saveImport(records);
+        setImportSpec(null);
+        return submitOpenings(records);
+      }} />}
       <WarehouseForm
         opened={!!drawer}
         warehouse={drawer?.warehouse ?? null}
@@ -988,6 +1065,20 @@ export default function Gudang() {
         posted={!!cancelFor && cancelFor.status === 'disetujui'}
         onClose={() => setCancelFor(null)}
         onConfirm={() => cancelTransfer(cancelFor)}
+      />
+      <ReasonModal
+        opened={!!rejectOpeningFor}
+        onClose={() => setRejectOpeningFor(null)}
+        title={`Tolak ${rejectOpeningFor?.no ?? ''}?`}
+        label="Alasan penolakan"
+        confirmLabel="Tolak stok awal"
+        onConfirm={(reason) => rejectOpening(rejectOpeningFor, reason)}
+      />
+      <CancelOpeningDialog
+        doc={cancelOpeningFor}
+        warehouseName={warehouses.find((w) => w.id === cancelOpeningFor?.warehouseId)?.name ?? 'gudang ini'}
+        onClose={() => setCancelOpeningFor(null)}
+        onConfirm={() => cancelOpening(cancelOpeningFor)}
       />
       <StartOpnameDialog
         opname={startFor}
@@ -1089,6 +1180,8 @@ export default function Gudang() {
   const openSource = (m) => {
     if (m.sourceType === 'stock_transfer' && stockTransfers.some((t) => t.id === m.sourceId))
       return go({ name: 'transfer', id: m.sourceId });
+    if (m.sourceType === OPENING_SOURCE && stockOpenings.some((d) => d.id === m.sourceId))
+      return go({ name: 'opening', id: m.sourceId });
     if (m.sourceType === 'stock_opname' && stockOpnames.some((o) => o.id === m.sourceId))
       return go({ name: 'opname', id: m.sourceId });
     if (m.sourceType === 'purchase_return' && pb.returns.some((r) => r.id === m.sourceId)) {
@@ -1210,6 +1303,45 @@ export default function Gudang() {
       );
   }
 
+  if (route.view.name === 'opening-new' && showValue)
+    return (
+      <>
+        <OpeningForm
+          data={data}
+          journals={journals}
+          defaultDate={defaultOpeningDate(journals, today)}
+          onCancel={() => go({ name: 'tab', tab: 'moves' })}
+          onSave={(form) => submitOpenings([form])}
+        />
+        {dialogs}
+      </>
+    );
+
+  if (route.view.name === 'opening') {
+    const doc = stockOpenings.find((d) => d.id === route.view.id);
+    if (doc)
+      return (
+        <>
+          <OpeningDetail
+            doc={doc}
+            data={data}
+            journals={journals}
+            // Penyetuju perlu melihat harga yang ia setujui.
+            showValue={showValue || canApproveTransfer(pbRole)}
+            canApprove={canApproveTransfer(pbRole)}
+            approverLabel={personLabel(TRANSFER_APPROVER)}
+            onBack={() => go({ name: 'tab', tab: 'moves' })}
+            onApprove={() => approveOpening(doc)}
+            onReject={() => setRejectOpeningFor(doc)}
+            onCancelDoc={() => setCancelOpeningFor(doc)}
+            onOpenCard={(productId) => openCard(productId, doc.warehouseId)}
+            onOpenJournal={(m) => go({ name: 'journal', moveId: m.id })}
+          />
+          {dialogs}
+        </>
+      );
+  }
+
   if (route.tab === 'moves')
     return (
       <>
@@ -1223,7 +1355,11 @@ export default function Gudang() {
           onOpenSource={openSource}
           onOpenJournal={(m) => go({ name: 'journal', moveId: m.id })}
           onOpenTransfer={(t) => go({ name: 'transfer', id: t.id })}
-          pendingCount={stockTransfers.filter((t) => t.status === 'menunggu').length}
+          // Stok awal memakai harga, jadi hanya peran yang boleh melihat nilai persediaan.
+          canOpen={showValue}
+          onNewOpening={() => go({ name: 'opening-new' })}
+          onImportOpening={() => setImportSpec(openingStockImport(data, defaultOpeningDate(journals, today)))}
+          onOpenOpening={(d) => go({ name: 'opening', id: d.id })}
         />
         {dialogs}
       </>

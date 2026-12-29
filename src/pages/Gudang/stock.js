@@ -194,18 +194,25 @@ const upTo = (m, asOf) => !asOf || m.date <= asOf;
 export function productLedger(moves, productId) {
   let qty = 0;
   let value = 0;
+  const sentAt = new Map(); // harga saat barang keluar, per dokumen pindah
   return sortMoves(moves.filter((m) => m.productId === productId)).map((move) => {
     let unitCost = Number(move.unitCost) || 0;
     let residual = 0;
+    const trip = `${move.sourceId}|${!!move.reversalOfId}`;
+    // Pindah barang masuk dengan harga yang sama seperti saat keluar, bukan harga yang tersimpan:
+    // dokumen bertanggal mundur (stok awal) bisa mengubah rata-ratanya setelah dipindah.
+    if (move.type === 'transfer_in') unitCost = sentAt.get(trip) ?? (qty > 0 ? value / qty : unitCost);
     if (move.qtyOut > 0) {
       // Retur pembelian dinilai dengan harga perolehan dari penerimaan aslinya,
       // bukan harga rata-rata: yang dikembalikan ke vendor adalah barang yang itu,
       // dengan harga yang itu. Kalau dipaksa memakai rata-rata, nilai persediaan
       // yang dikurangi tidak sama dengan tagihan yang dikurangi, dan selisihnya
       // tidak tercatat di mana pun.
-      if (move.type !== 'purchase_return') {
+      // Pembatalan stok awal juga memakai harga aslinya, supaya jurnalnya saling menghapus.
+      if (!['purchase_return', 'opening'].includes(move.type)) {
         unitCost = qty > 0 ? value / qty : unitCost;
       }
+      if (move.type === 'transfer_out') sentAt.set(trip, unitCost);
       qty -= move.qtyOut;
       value -= move.qtyOut * unitCost;
     } else {

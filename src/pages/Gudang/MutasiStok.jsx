@@ -1,16 +1,19 @@
-// Mutasi Stok: buku besar persediaan. Dua tab — Saldo stok (posisi) dan Riwayat
-// mutasi (pergerakan). Halaman ini terutama untuk dibaca; satu-satunya dokumen
-// yang dibuat dari sini adalah Pindah Barang.
-import { useMemo, useState } from 'react';
-import { Box, Button, Card, Group, Stack, Table, Text } from '@mantine/core';
+// Mutasi Stok: buku besar persediaan. Saldo stok (posisi) dan Riwayat
+// mutasi (pergerakan) — ditambah daftar dokumen yang dibuat dari sini: Pindah Barang
+// dan Stok Awal.
+import { useMemo } from 'react';
+import { Box, Button, Card, Group, Menu, Stack, Table, Text } from '@mantine/core';
 import StatCards from '@/components/StatCards.jsx';
 import { PageIntro } from '@/components/common.jsx';
 import {
   ArrowsLeftRight,
+  CaretDown,
   CheckCircle,
   DownloadSimple,
   Package,
+  Plus,
   Prohibit,
+  UploadSimple,
   Warning,
 } from '@/components/Icon.jsx';
 import {
@@ -38,6 +41,7 @@ import {
   sumValue,
 } from './stock.js';
 import { AKUN, accountLabel, moveJournal } from './journal.js';
+import { openingTotal } from './openingStock.js';
 
 const number = new Intl.NumberFormat('id-ID');
 
@@ -45,6 +49,7 @@ const baseTabs = [
   { value: 'saldo', label: 'Saldo stok', icon: Package },
   { value: 'riwayat', label: 'Riwayat mutasi', icon: ArrowsLeftRight },
   { value: 'pindah', label: 'Pindah barang', icon: ArrowsLeftRight },
+  { value: 'stok-awal', label: 'Stok awal', icon: Package },
 ];
 
 // Daftar dokumen pindah barang — termasuk yang masih menunggu persetujuan, yang
@@ -71,7 +76,7 @@ function TransferList({ data, warehouseName, onOpen }) {
             <EmptyState
               icon={ArrowsLeftRight}
               title="Belum ada pindah barang"
-              text="Dokumen pindah barang dibuat dari tombol Pindah barang di atas."
+              text="Dokumen pindah barang dibuat dari tombol Tambah mutasi di atas."
             />
           )
         }
@@ -116,6 +121,52 @@ function TransferList({ data, warehouseName, onOpen }) {
   );
 }
 
+function OpeningList({ data, warehouseName, showValue, onOpen }) {
+  const rows = [...data.openings].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.no.localeCompare(a.no));
+  const cell = (text) => (
+    <Text fz="sm" c="slate.7">
+      {text}
+    </Text>
+  );
+  return (
+    <Box p="lg">
+      <DataTable
+        head={[
+          { label: 'No. dokumen' },
+          { label: 'Tanggal' },
+          { label: 'Gudang' },
+          { label: 'Produk', align: 'right' },
+          ...(showValue ? [{ label: 'Nilai', align: 'right' }] : []),
+          { label: 'Diajukan oleh' },
+          { label: 'Status' },
+        ]}
+        minWidth={940}
+        empty={
+          rows.length ? null : (
+            <EmptyState icon={Package} title="Belum ada stok awal" text="Catat barang yang sudah ada di gudang lewat tombol Tambah mutasi di atas." />
+          )
+        }
+      >
+        {rows.map((d) => (
+          <Table.Tr key={d.id}>
+            <Table.Td>
+              <DocNumber onClick={() => onOpen(d)}>{d.no}</DocNumber>
+            </Table.Td>
+            <Table.Td>{cell(formatDate(d.date))}</Table.Td>
+            <Table.Td>{cell(warehouseName(d.warehouseId))}</Table.Td>
+            <Table.Td ta="right">{cell(d.lines.length)}</Table.Td>
+            {showValue && <Table.Td ta="right">{cell(rupiah(Math.round(openingTotal(d.lines))))}</Table.Td>}
+            <Table.Td>{cell(d.createdBy)}</Table.Td>
+            <Table.Td>
+              <StatusPill map={TRANSFER_STATUS} status={d.status} />
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </DataTable>
+    </Box>
+  );
+}
+
 /**
  * Saldo akun Persediaan di buku besar pada tanggal tertentu (M10).
  * Dihitung dari jurnal yang dihasilkan mutasi, lalu dibandingkan dengan total
@@ -141,20 +192,23 @@ export default function MutasiStok({
   scope,
   onScope,
   onOpenCard,
+  canOpen,
   onNewTransfer,
+  onNewOpening,
+  onImportOpening,
   onOpenSource,
   onOpenTransfer,
+  onOpenOpening,
   onOpenJournal,
-  pendingCount = 0,
 }) {
-  const [tab, setTab] = useState(scope.view === 'riwayat' ? 'riwayat' : 'saldo');
+  const tab = scope.view ?? 'saldo';
+  const setTab = (view) => onScope({ view });
   // Jumlah pengajuan yang menunggu ditempel di label tabnya, supaya approver tahu
   // ada yang perlu dikerjakan tanpa harus membuka tabnya dulu.
-  const tabs = baseTabs.map((t) =>
-    t.value === 'pindah' && pendingCount
-      ? { ...t, label: `Pindah barang (${pendingCount})` }
-      : t,
-  );
+  const waiting = (list) => list.filter((d) => d.status === 'menunggu').length;
+  const pending = { pindah: waiting(data.transfers), 'stok-awal': waiting(data.openings) };
+  const tabs = baseTabs.map((t) => (pending[t.value] ? { ...t, label: `${t.label} (${pending[t.value]})` } : t));
+  const warehouseName = (id) => data.warehouses.find((w) => w.id === id)?.name ?? id;
 
   const asOf = scope.asOf ?? data.today;
   const rows = useMemo(
@@ -237,9 +291,28 @@ export default function MutasiStok({
             >
               Ekspor
             </Button>
-            <Button radius="md" leftSection={<ArrowsLeftRight size={16} />} onClick={onNewTransfer}>
-              Pindah barang
-            </Button>
+            <Menu position="bottom-end" withinPortal shadow="md" width={210}>
+              <Menu.Target>
+                <Button radius="md" leftSection={<Plus size={16} />} rightSection={<CaretDown size={14} />}>
+                  Tambah mutasi
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<ArrowsLeftRight size={16} />} onClick={onNewTransfer}>
+                  Pindah barang
+                </Menu.Item>
+                {canOpen && (
+                  <>
+                    <Menu.Item leftSection={<Package size={16} />} onClick={onNewOpening}>
+                      Stok awal
+                    </Menu.Item>
+                    <Menu.Item leftSection={<UploadSimple size={16} />} onClick={onImportOpening}>
+                      Impor stok awal
+                    </Menu.Item>
+                  </>
+                )}
+              </Menu.Dropdown>
+            </Menu>
           </>
         }
       />
@@ -286,9 +359,11 @@ export default function MutasiStok({
         ) : tab === 'pindah' ? (
           <TransferList
             data={data}
-            warehouseName={(id) => data.warehouses.find((w) => w.id === id)?.name ?? id}
+            warehouseName={warehouseName}
             onOpen={onOpenTransfer}
           />
+        ) : tab === 'stok-awal' ? (
+          <OpeningList data={data} warehouseName={warehouseName} showValue={showValue} onOpen={onOpenOpening} />
         ) : (
           <MoveHistory
             data={data}

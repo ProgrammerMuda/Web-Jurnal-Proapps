@@ -48,7 +48,7 @@ export function moveJournal(move, product, amount, opts = {}) {
   const lines = (() => {
     switch (move.type) {
       case 'opening':
-        return [dr(persediaan), cr(AKUN.saldoAwal)];
+        return move.qtyOut ? [dr(AKUN.saldoAwal), cr(persediaan)] : [dr(persediaan), cr(AKUN.saldoAwal)];
 
       case 'receipt': {
         // Ongkir yang TIDAK dikapitalisasi tetap ditagih vendor, jadi ia masuk

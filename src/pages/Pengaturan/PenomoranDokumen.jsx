@@ -19,7 +19,7 @@ const docsOf = (d, type) =>
     invoice: d.sales, journal: d.journals, quote: d.quotes, order: d.orders, salesReturn: d.salesReturns,
     FPPBJ: d.pb.fppbj, PO: d.pb.pos, SPK: d.pb.pos, FPB: d.pb.receipts, BAPP: d.pb.receipts,
     FKT: d.pb.invoices, PR: d.pb.prs, PV: d.pb.vouchers, RTR: d.pb.returns,
-    stockTransfer: d.stockTransfers, stockOpname: d.stockOpnames,
+    stockTransfer: d.stockTransfers, stockOpname: d.stockOpnames, stockOpening: d.stockOpenings,
   })[type] ?? [];
 
 function FormatForm({ initial, formats, data, onClose, onSave }) {

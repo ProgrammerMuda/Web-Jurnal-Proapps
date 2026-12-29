@@ -1,5 +1,5 @@
-// Form Pindah Barang — satu-satunya dokumen yang dibuat dari menu Mutasi Stok,
-// karena ia memang milik persediaan, bukan milik Pembelian atau Penjualan.
+// Form Pindah Barang. Dibuat dari menu Mutasi Stok karena ia memang milik persediaan,
+// bukan milik Pembelian atau Penjualan.
 // Simpan menghasilkan dua mutasi per item (keluar dari asal, masuk ke tujuan)
 // dan tidak berjurnal: akun persediaannya sama di kedua gudang.
 import { useMemo, useRef, useState } from 'react';

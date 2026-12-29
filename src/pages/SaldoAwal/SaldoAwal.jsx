@@ -281,7 +281,7 @@ export default function SaldoAwal() {
             </Button>
           </Group>
           <Text fz="xs" c="slate.6">
-            Kolom putih adalah sisi normal akun. Kolom abu-abu tetap bisa diisi bila perlu. Aset tetap dan stok yang saldo awalnya sudah dicatat di menunya sendiri tidak perlu diisi lagi di sini.
+            Kolom putih adalah sisi normal akun. Kolom abu-abu tetap bisa diisi bila perlu. Aset tetap dan stok yang saldo awalnya sudah dicatat di menu Aset Tetap atau Mutasi Stok tidak perlu diisi lagi di sini.
           </Text>
         </Stack>
 

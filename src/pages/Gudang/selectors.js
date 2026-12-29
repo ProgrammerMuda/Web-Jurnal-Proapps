@@ -11,12 +11,13 @@ export const canViewInventoryValue = (role) => VALUE_ROLES.includes(role);
 /**
  * R3 & R4: gudang pernah dipakai di dokumen mana pun?
  * Yang dihitung: mutasi stok, permintaan & pesanan pembelian, penerimaan barang,
- * pesanan penjualan, dan stok opname.
+ * pesanan penjualan, stok awal, dan stok opname.
  */
-export function hasTransactions(warehouseId, { moves = [], opnames = [], pb, orders = [] }) {
+export function hasTransactions(warehouseId, { moves = [], opnames = [], openings = [], pb, orders = [] }) {
   return (
     moves.some((m) => m.warehouseId === warehouseId) ||
     opnames.some((o) => o.warehouseId === warehouseId) ||
+    openings.some((d) => d.warehouseId === warehouseId) ||
     (pb?.fppbj ?? []).some((d) => d.warehouseId === warehouseId) ||
     (pb?.pos ?? []).some((d) => d.warehouseId === warehouseId) ||
     (pb?.receipts ?? []).some((d) => d.warehouseId === warehouseId) ||

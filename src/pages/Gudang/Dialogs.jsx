@@ -158,6 +158,36 @@ export function CancelTransferDialog({ transfer, warehouseName, posted, onClose,
   );
 }
 
+export function CancelOpeningDialog({ doc, warehouseName, onClose, onConfirm }) {
+  const d = useSticky(doc);
+  const posted = d?.status === 'disetujui';
+  return (
+    <FormModal
+      opened={!!doc}
+      onClose={onClose}
+      title={posted ? `Batalkan ${d?.no}?` : `Tarik ${d?.no ?? ''}?`}
+      icon={Prohibit}
+      size={460}
+      footer={
+        <>
+          <Button variant="default" radius="md" onClick={onClose}>
+            Kembali
+          </Button>
+          <Button color="red" radius="md" onClick={onConfirm}>
+            {posted ? 'Batalkan stok awal' : 'Tarik pengajuan'}
+          </Button>
+        </>
+      }
+    >
+      <Text fz="sm" c="slate.7">
+        {posted
+          ? `Stok dari dokumen ini dikeluarkan lagi dari ${warehouseName} dan jurnalnya dibalik. Setelah itu stok awalnya bisa dibuat ulang.`
+          : `Stok ${warehouseName} memang belum bertambah, jadi tidak ada yang perlu dibalik.`}
+      </Text>
+    </FormModal>
+  );
+}
+
 export function DeleteDialog({ warehouse, onClose, onConfirm }) {
   const w = useSticky(warehouse);
   return (

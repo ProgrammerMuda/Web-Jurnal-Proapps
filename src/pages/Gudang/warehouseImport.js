@@ -41,7 +41,7 @@ export function warehouseImport(warehouses) {
         intro: 'Isi mulai baris 6. Kolom (*) wajib. Satu baris = satu gudang baru. Lihat lembar petunjuk dan referensi pengguna. Stok tidak diisi di sini.',
         fields,
         notes: [
-          ['Stok', 'Jumlah stok tidak diimpor di sini. Stok gudang berasal dari transaksi, pindah barang, dan stok opname.'],
+          ['Stok', 'Jumlah stok tidak diimpor di sini. Stok yang sudah ada dicatat di Mutasi Stok lewat Tambah mutasi, lalu Impor stok awal.'],
           ['Status', 'Gudang baru langsung berstatus Aktif.'],
         ],
         examples: [

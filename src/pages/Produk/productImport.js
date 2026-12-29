@@ -189,10 +189,10 @@ export function productImport({ products, categories, units }) {
         title: 'Template impor produk & jasa',
         sheet: 'Template Produk',
         intro:
-          'Isi mulai baris 6. Kolom (*) wajib. Satu baris = satu produk atau jasa baru. Lihat lembar petunjuk dan lembar referensi. Stok awal diisi melalui menu Saldo Awal.',
+          'Isi mulai baris 6. Kolom (*) wajib. Satu baris = satu produk atau jasa baru. Lihat lembar petunjuk dan lembar referensi. Stok awal diisi di Mutasi Stok.',
         fields,
         notes: [
-          ['Stok awal', 'Jumlah stok awal tidak diimpor di sini. Gunakan menu Saldo Awal.'],
+          ['Stok awal', 'Jumlah stok awal tidak diimpor di sini. Setelah produknya tersimpan, buka Mutasi Stok, lalu pilih Tambah mutasi dan Impor stok awal.'],
           ['Pilihan lama', 'Unduh ulang template setelah menambah kategori, satuan, atau akun supaya pilihannya ikut baru.'],
         ],
         examples: [

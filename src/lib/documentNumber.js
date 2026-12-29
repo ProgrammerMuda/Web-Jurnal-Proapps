@@ -23,6 +23,7 @@ export const DOC_TYPES = [
     { value: 'RTR', label: 'Retur pembelian', hint: 'RTR/' },
   ] },
   { group: 'Stok dan gudang', items: [
+    { value: 'stockOpening', label: 'Stok awal', hint: 'SA/' },
     { value: 'stockTransfer', label: 'Perpindahan stok', hint: 'PDH/' },
     { value: 'stockOpname', label: 'Stok opname', hint: 'SO/' },
   ] },

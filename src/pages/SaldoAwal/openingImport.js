@@ -28,7 +28,7 @@ const template = (fields, accounts, values) =>
     result: 'Angka di file menggantikan semua isian di halaman Saldo Awal. Pembukuan baru berubah setelah Anda menekan Publikasikan, jadi file yang sama aman diunggah ulang.',
     notes: [
       ['Selisih', 'Total debit dan kredit boleh belum sama. Selisihnya dicatat ke 3-10000 Ekuitas Saldo Awal saat dipublikasikan.'],
-      ['Aset tetap dan stok', 'Yang saldo awalnya sudah dicatat di menu Aset Tetap atau Gudang tidak perlu diisi lagi di sini.'],
+      ['Aset tetap dan stok', 'Yang saldo awalnya sudah dicatat di menu Aset Tetap atau Mutasi Stok tidak perlu diisi lagi di sini.'],
     ],
     examples: [
       ...[['1', 'Debit 750000000', 'Saldo aset di sisi debit'], ['2', 'Kredit 25000000', 'Saldo hutang di sisi kredit']].flatMap(([kelas, amount, note]) => {

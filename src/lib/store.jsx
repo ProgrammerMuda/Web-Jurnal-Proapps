@@ -122,6 +122,7 @@ const gudangSeed = {
   moves: stockMovesSeed,
   opnames: stockOpnamesSeed,
   transfers: stockTransfersSeed,
+  openings: [],
 };
 
 // Aset Tetap: register aset, berita acara, dan pengaturan dokumen BA.
@@ -469,6 +470,7 @@ export function DataProvider({ children }) {
       stockMoves: gudang.moves,
       stockOpnames: gudang.opnames,
       stockTransfers: gudang.transfers,
+      stockOpenings: gudang.openings,
       setWarehouses: (fn) =>
         setGudang((s2) => ({
           ...s2,
@@ -486,7 +488,7 @@ export function DataProvider({ children }) {
         setGudang((s2) => ({ ...s2, opnames: typeof fn === 'function' ? fn(s2.opnames) : fn })),
       // Mencatat dokumen persediaan sekaligus mutasinya dalam satu perubahan state,
       // supaya saldo tidak pernah terlihat setengah jadi.
-      postStock: ({ moves = [], transfer = null, updateTransfer = null, opname = null, updateOpname = null }) =>
+      postStock: ({ moves = [], transfer = null, updateTransfer = null, opname = null, updateOpname = null, openings = [], updateOpening = null }) =>
         setGudang((s2) => ({
           ...s2,
           moves: [...s2.moves, ...moves],
@@ -500,6 +502,7 @@ export function DataProvider({ children }) {
             : updateOpname
               ? s2.opnames.map((o) => (o.id === updateOpname.id ? { ...o, ...updateOpname } : o))
               : s2.opnames,
+          openings: [...openings, ...s2.openings.map((d) => (d.id === updateOpening?.id ? { ...d, ...updateOpening } : d))],
         })),
       resetGudang,
       aset,

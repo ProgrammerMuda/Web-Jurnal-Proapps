@@ -18,7 +18,7 @@ const REASONS = Object.entries(OPNAME_REASON).map(([value, r]) => ({ value, labe
 const DIR = { loss: 'Stok kurang', gain: 'Stok lebih', both: 'Stok kurang atau lebih' };
 
 // Nama produk yang kembar dibedakan dengan SKU-nya.
-function productLabels(products) {
+export function productLabels(products) {
   const count = new Map();
   for (const p of products) count.set(keyOf(p.name), (count.get(keyOf(p.name)) ?? 0) + 1);
   return new Map(products.map((p) => [count.get(keyOf(p.name)) > 1 ? `${p.name} · ${p.sku || p.id}` : p.name, p]));

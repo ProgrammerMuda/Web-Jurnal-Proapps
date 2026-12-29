@@ -18,7 +18,7 @@ import { frozenMessage } from './opname.js';
 
 const number = new Intl.NumberFormat('id-ID');
 
-function InfoCell({ label, value, divider }) {
+export function InfoCell({ label, value, divider }) {
   return (
     <Box
       px="lg"
