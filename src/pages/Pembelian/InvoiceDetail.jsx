@@ -57,7 +57,7 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
   const canReturn = canReturnInv(inv, po, pb.returns);
   // Faktur hanya bisa dibatalkan selama belum ada pembayaran dan belum pernah diretur.
   const cancelled = !!inv.cancelled;
-  const canCancel = !cancelled && !registeredAssets.some((a) => a.activatedAt) && t.paid === 0 && pb.prs.every((p) => !p.invoiceIds?.includes(inv.id) || p.status === 'ditolak') && !pb.returns.some((r) => r.invoiceId === inv.id);
+  const canCancel = !cancelled && !inv.opening && !registeredAssets.some((a) => a.activatedAt) && t.paid === 0 && pb.prs.every((p) => !p.invoiceIds?.includes(inv.id) || p.status === 'ditolak') && !pb.returns.some((r) => r.invoiceId === inv.id);
   const [cancelOpen, setCancelOpen] = useState(false);
   // Saldo kredit vendor yang masih bisa dialokasikan ke faktur ini.
   const credit = cancelled ? 0 : vendorCredit(inv.vendorId, pb) + (inv.credit ?? 0);
@@ -215,6 +215,12 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
           />
         );
       })()}
+      {inv.opening && (
+        <Callout tone="info" title="Faktur lama">
+          Hutangnya sudah tercatat lewat migrasi {inv.migration.no}, jadi faktur ini tidak membuat jurnal.
+          {inv.opening.paid > 0 && ` ${rupiah(inv.opening.paid)} sudah dibayar sebelum pindah ke Jurnal.`}
+        </Callout>
+      )}
       {!cancelled && isAutoSettlement(inv) && (() => {
         const dpInv = dpInvoiceOf(inv.poId, pb.invoices);
         return (
@@ -433,11 +439,11 @@ export default function InvoiceDetail({ invoice: inv, pb, onBack, go, openDialog
               lines={inv.cancelled ? [] : invoiceJournal(inv, pb, { stockMoves, products })}
               description={`Atas ${inv.number}`}
               onDetail={() => go({ name: 'journal', kind: 'invoice', id: inv.id })}
-              empty={inv.cancelledAt
+              empty={inv.opening ? 'Faktur lama tidak membuat jurnal baru.' : inv.cancelledAt
                 ? `Faktur dibatalkan — jurnalnya dibalik pada ${formatDate(inv.cancelledAt)}.`
                 : 'Faktur dibatalkan — jurnal dan pembaliknya tidak dibukukan.'}
             />
-            <PurchaseFlow pb={pb} go={go} current={{ kind: 'invoice', id: inv.id }} />
+            {!inv.opening && <PurchaseFlow pb={pb} go={go} current={{ kind: 'invoice', id: inv.id }} />}
           </Stack>
         </Grid.Col>
       </Grid>

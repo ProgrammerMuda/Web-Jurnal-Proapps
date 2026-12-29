@@ -43,6 +43,8 @@ import ParameterPajak from '@/pages/Pengaturan/ParameterPajak.jsx';
 import PajakBiaya from '@/pages/Pengaturan/PajakBiaya.jsx';
 import PemetaanArusKas from '@/pages/Pengaturan/PemetaanArusKas.jsx';
 import AkunOpname from '@/pages/Pengaturan/AkunOpname.jsx';
+import Migrasi from '@/pages/Migrasi/Migrasi.jsx';
+import ArsipMekari from '@/pages/Migrasi/Arsip.jsx';
 import SaldoAwal from '@/pages/SaldoAwal/SaldoAwal.jsx';
 import PublicInvoice from '@/pages/Penjualan/PublicInvoice.jsx';
 
@@ -70,6 +72,8 @@ const pages = {
   'pajak-biaya': { section: 'Pengaturan', title: 'Biaya Perolehan', Component: PajakBiaya },
   'pemetaan-arus-kas': { section: 'Pengaturan', title: 'Pemetaan Arus Kas', Component: PemetaanArusKas },
   'akun-opname': { section: 'Pengaturan', title: 'Akun Selisih Opname', Component: AkunOpname },
+  migrasi: { section: 'Pengaturan', title: 'Migrasi Data', Component: Migrasi },
+  'arsip-mekari': { section: 'Pengaturan', title: 'Arsip Data Lama', Component: ArsipMekari },
 };
 
 export default function App() {
@@ -186,6 +190,8 @@ export default function App() {
       setNav((n) => ({ page: 'kas-bank', params: null, seq: n.seq + 1 }));
       return;
     }
+    // Dari dalam satu proyek, menu Migrasi Data kembali ke daftar proyek.
+    if (key === 'migrasi') window.location.hash = 'migrasi';
     if (!pages[key]) return;
     if (pageFromHash() !== key) window.location.hash = key;
     setNav((n) => ({ page: key, params, seq: n.seq + 1 }));

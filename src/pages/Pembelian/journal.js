@@ -18,6 +18,7 @@ import { amountTaxes } from './itemTaxes.js';
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { AKUN as GUDANG, moveJournal } from '@/pages/Gudang/journal.js';
 import { listMoves } from '@/pages/Gudang/stock.js';
+import { splitBy } from '@/pages/Penjualan/journal.js';
 import { expenseAdminFee } from './expenses.js';
 import {
   dpAmortization,
@@ -197,7 +198,7 @@ export function receiptJournal(receipt, pb, ctx = {}) {
 
 // --- Faktur pembelian ---------------------------------------------------------------------------
 export function invoiceJournal(inv, pb, ctx = {}) {
-  if (!inv) return [];
+  if (!inv || inv.opening) return []; // tagihan dari aplikasi lama: lihat SaldoAwal/migrated.js
   // Faktur batal tetap punya jurnal aslinya (dibalik di tanggal pembatalan, lihat
   // invoiceReversal). Hitungannya memakai faktur itu seolah masih hidup — invTotals menolkan
   // faktur batal, dan potongan uang muka hanya membaca faktur yang hidup.
@@ -471,7 +472,7 @@ export function voucherJournal(v, pb) {
     .filter((x) => x.amount > 0);
   const cocok = bagian.length > 0 && Math.abs(bagian.reduce((n, x) => n + x.amount, 0) - v.amount) <= 1;
   const debit = cocok
-    ? bagian.map((x) => dr(AKUN.hutangUsaha, x.amount, `${isDpInvoice(x.inv) ? 'Uang muka' : 'Pelunasan'} ${x.inv.number}`))
+    ? bagian.flatMap((x) => Object.entries(splitBy(x.amount, x.inv.opening?.accounts ?? { [AKUN.hutangUsaha]: 1 })).map(([akun, n]) => dr(akun, n, `${isDpInvoice(x.inv) ? 'Uang muka' : 'Pelunasan'} ${x.inv.number}`)))
     : [dr(AKUN.hutangUsaha, v.amount)];
   return finish([...debit, ...feeLine, kas], { byMemo: true });
 }

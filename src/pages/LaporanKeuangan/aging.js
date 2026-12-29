@@ -6,7 +6,7 @@ import { AKUN } from '@/pages/Pembelian/journal.js';
 import { isExpense } from '@/pages/Pembelian/utils.js';
 import { accountBalances, accountFamily } from './ledger.js';
 
-const payableAccounts = fromAccounts(() => [...new Set([...accountFamily('2-10000'), AKUN.hutangUsaha])].filter(
+export const payableAccounts = fromAccounts(() => [...new Set([...accountFamily('2-10000'), AKUN.hutangUsaha])].filter(
   (code) =>
     code !== AKUN.belumDitagih && code !== '2-10160' && !parentCodes.has(code),
 ));

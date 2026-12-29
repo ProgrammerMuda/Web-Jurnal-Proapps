@@ -21,10 +21,12 @@ import { isApproverTurn } from '@/pages/Pembelian/permissions.js';
 import { actionCountsByMenu } from '@/pages/Pembelian/selectors.js';
 import { actionCountsByTab } from '@/pages/Penjualan/selectors.js';
 import { useData } from '@/lib/store.jsx';
+import { hasArchive as archiveReady, useMigrasi } from '@/pages/Migrasi/store.js';
 import badge from '@/assets/badge.svg';
 import mark from '@/assets/mark.svg';
 import {
   AddressBook,
+  Archive,
   Bank,
   Briefcase,
   Buildings,
@@ -40,6 +42,7 @@ import {
   SquaresFour,
   ClockCountdown,
   Coins,
+  Database,
   CreditCard,
   Hash,
   House,
@@ -185,6 +188,8 @@ const groups = [
           { key: 'tag-transaksi', label: 'Tag Transaksi', icon: Tag },
         ],
       },
+      { key: 'migrasi', label: 'Migrasi Data', icon: Database },
+      { key: 'arsip-mekari', label: 'Arsip Data Lama', icon: Archive },
       { label: 'Pengguna & Peran', icon: UsersThree },
       { label: 'Profil', icon: UserCircle },
     ],
@@ -338,6 +343,8 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
     }),
     [pb, sales, quotes, orders, salesReturns, aset],
   );
+  // Arsip Data Lama baru ada setelah migrasi faktur atau saldo awal selesai.
+  const hasArchive = archiveReady(useMigrasi());
   // Chief Finance dan Building Manager membuka Aset Tetap untuk memutuskan berita acara, jadi langsung ke tab itu.
   const go = (key) => onNavigate?.(key === 'aset' && ['cfo', 'bm'].includes(pb.role) ? 'aset:ba' : key);
   // Dropdown bisa terbuka bersamaan (bukan akordeon); grup yang berisi menu aktif terbuka awal.
@@ -420,7 +427,7 @@ export default function Sidebar({ collapsed, onToggle, activeKey, onNavigate }) 
                 </Text>
               )}
               <Stack gap={2}>
-                {group.items.map((item) => (
+                {group.items.filter((i) => i.key !== 'arsip-mekari' || hasArchive).map((item) => (
                   <NavItem
                     key={item.label}
                     item={item}

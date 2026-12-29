@@ -157,7 +157,7 @@ export default function AsetForm({ ctx, assetId }) {
   const draft = {
     ...f,
     id: existing?.id ?? 'draft',
-    code: existing?.code ?? (f.category ? nextAssetCode(aset.assets, f.category) : 'AST/…'),
+    code: (existing?.category || !f.category ? existing?.code : null) ?? (f.category ? nextAssetCode(aset.assets, f.category) : 'AST/…'),
     cost: Number(f.cost) || 0,
     accounts: acc,
     dep: { ...dep, life: Number(dep.life) || 0, residual: Number(dep.residual) || 0, prior: isSaldo ? Number(dep.prior) || 0 : 0, recordDate: isSaldo ? dep.recordDate : undefined },
@@ -166,7 +166,7 @@ export default function AsetForm({ ctx, assetId }) {
   const sched = doActivate && draft.cost ? schedule(draft) : [];
   const late = sched.filter((r) => r.ym <= LAST_RUN && monthEnd(r.ym) < TODAY);
   const lateSum = late.reduce((n, r) => n + r.amount, 0);
-  const acqLines = doActivate && ok && source !== 'pembelian' ? acquisitionLines(draft) : [];
+  const acqLines = doActivate && ok && source !== 'pembelian' && !f.migration ? acquisitionLines(draft) : [];
 
   const submit = () => {
     setTried(true);

@@ -645,8 +645,10 @@ export function invTotals(inv, { pos, prs, returns, invoices = [] }) {
   const total = Math.max(dpp + ppn - pph - dp - ret - retensi - credit + ship, 0);
   // Biaya yang sudah dibayar perusahaan saat diajukan (debit otomatis, kartu perusahaan):
   // lunas begitu dibukukan, tanpa Payment Request.
-  const paid = inv.paidDirect ? total : prAllocated(inv, prs, { onlyPaid: true });
-  const committed = inv.paidDirect ? total : prAllocated(inv, prs, { onlyPaid: false });
+  // Tagihan dari aplikasi lama: yang sudah dibayar di sana ikut dihitung.
+  const before = inv.opening?.paid ?? 0;
+  const paid = inv.paidDirect ? total : before + prAllocated(inv, prs, { onlyPaid: true });
+  const committed = inv.paidDirect ? total : before + prAllocated(inv, prs, { onlyPaid: false });
   return {
     dpp,
     ppn,

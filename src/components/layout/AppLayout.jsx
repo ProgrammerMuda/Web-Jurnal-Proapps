@@ -12,12 +12,14 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDisclosure, useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { Bell, Buildings, CalendarBlank, CaretDown, Plus, Scales, SidebarSimple } from '@/components/Icon.jsx';
+import { Bell, Buildings, CalendarBlank, CaretDown, Check, Plus, Scales, SidebarSimple } from '@/components/Icon.jsx';
+import { openSite, SITE, siteName, SITES } from '@/lib/site.js';
 import { EntityContext } from '@/lib/entity.js';
 import Sidebar from './Sidebar.jsx';
 import { FOOTER_HEIGHT, HEADER_HEIGHT } from './constants.js';
 import { useData } from '@/lib/store.jsx';
 import { roles } from '@/pages/Pembelian/data.js';
+import { PROAPPS } from '@/pages/Migrasi/store.js';
 
 // Pengalih peran prototipe. Tempatnya di kaki aplikasi, bukan melayang di atas halaman:
 // perannya berlaku untuk seluruh aplikasi, dan di halaman panjang tombol melayang itu
@@ -34,7 +36,8 @@ function RoleSwitch() {
         allowDeselect={false}
         aria-label="Lihat sebagai"
         leftSection={<Scales size={14} />}
-        data={roles.map((r) => ({ value: r.value, label: r.label }))}
+        // Tim ProApps bukan pengguna klien, jadi tidak ikut daftar peran yang dipakai otorisasi.
+        data={[...roles.map((r) => ({ value: r.value, label: r.label })), { value: PROAPPS, label: 'Tim ProApps' }]}
         value={pbRole}
         onChange={setPbRole}
         comboboxProps={{ position: 'top' }}
@@ -102,7 +105,24 @@ export default function AppLayout({ title, section, activeKey, onNavigate, child
             </Box>
           </Group>
 
-          <Group gap="md" wrap="nowrap">
+          <Group gap="clamp(8px, 2vw, 16px)" wrap="nowrap">
+            <Menu withinPortal position="bottom-end">
+              <Menu.Target>
+                <UnstyledButton aria-label={`Site: ${siteName}`}>
+                  <Group gap={6} wrap="nowrap">
+                    <Buildings size={16} color="var(--mantine-color-slate-6)" />
+                    <Text fz="xs" fw={600} c="slate.7" visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>{siteName}</Text>
+                    <CaretDown size={12} />
+                  </Group>
+                </UnstyledButton>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>Pindah site</Menu.Label>
+                {SITES.map((s) => (
+                  <Menu.Item key={s.value} rightSection={s.value === SITE && <Check size={14} weight="bold" />} onClick={() => s.value !== SITE && openSite(s.value)}>{s.label}</Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
             <Menu withinPortal>
               <Menu.Target>
                 <UnstyledButton>

@@ -157,7 +157,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
   // Belum dibukukan: pengaju / verifikator membatalkan langsung. Sudah dibukukan: pembatalan
   // membalik jurnal beban dan hutang, jadi Accounting mengajukannya dan Chief Finance memutuskan.
   const canCancel = !exp.cancelled && !booked && exp.stage !== 'ditolak' && (mine || canVerify(role, 'expense'));
-  const canRequestCancel = booked && !cancelReq && !activePr && !exp.paidDirect && t.paid === 0 && canCreate(role, 'invoice');
+  const canRequestCancel = booked && !exp.opening && !cancelReq && !activePr && !exp.paidDirect && t.paid === 0 && canCreate(role, 'invoice');
   const canDecideCancel = !!cancelReq && (role === 'cfo' || isSuperadmin(role)) && !samePerson(role, cancelReq.by);
   const returnedBy = exp.returnedBy ?? 'bm';
   const canCopy = !exp.cancelled && exp.stage === 'ditolak' && !exp.redoneAs && canCreate(role, 'expense') && (mine || canVerify(role, 'expense'));
@@ -315,6 +315,12 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
       {exp.cancelled && (
         <Callout tone="stop" title="Biaya dibatalkan">
           {exp.cancelNote}{exp.cancelledBy && <> — {exp.cancelledBy}</>}{exp.cancelledAt && <>, {formatDate(exp.cancelledAt)}</>}
+        </Callout>
+      )}
+      {exp.opening && (
+        <Callout tone="info" title="Biaya lama">
+          Hutangnya sudah tercatat lewat migrasi {exp.migration.no}, jadi biaya ini tidak membuat jurnal.
+          {exp.opening.paid > 0 && ` ${rupiah(exp.opening.paid)} sudah dibayar sebelum pindah ke Jurnal.`}
         </Callout>
       )}
       {!exp.cancelled && isDraft && (
@@ -475,7 +481,7 @@ export default function ExpenseDetail({ expense: exp, pb, onBack, go, openDialog
               lines={booked ? invoiceJournal(exp, pb, { stockMoves, products }) : []}
               description={`Atas ${exp.number}`}
               onDetail={booked ? () => go({ name: 'journal', kind: 'invoice', id: exp.id }) : undefined}
-              empty={exp.stage !== 'dibukukan' ? 'Jurnal dibuat setelah biaya diverifikasi Building Manager.' : `Biaya dibatalkan — jurnalnya dibalik pada ${formatDate(exp.cancelledAt)}.`}
+              empty={exp.opening ? 'Biaya lama tidak membuat jurnal baru.' : exp.stage !== 'dibukukan' ? 'Jurnal dibuat setelah biaya diverifikasi Building Manager.' : `Biaya dibatalkan — jurnalnya dibalik pada ${formatDate(exp.cancelledAt)}.`}
             />
           </Stack>
         </Grid.Col>

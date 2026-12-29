@@ -1,0 +1,35 @@
+/* Kepala biru, lalu tahap yang disambung garis. Mengikuti lebar isi, bukan lebar layar, karena sidebar bisa dibuka tutup. */
+.hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; padding: 24px; border-radius: var(--mantine-radius-lg); background: var(--mantine-primary-color-filled); }
+.intro { flex: 1 1 300px; min-width: 0; }
+.soft { color: rgb(255 255 255 / .78); }
+.score { flex: 0 1 210px; min-width: 170px; }
+.bar { display: flex; gap: 3px; margin-top: 10px; }
+.bar span { flex: 1; height: 6px; border-radius: 3px; background: rgb(255 255 255 / .24); }
+.bar span[data-on] { background: white; }
+
+.stages, .tiles { list-style: none; margin: 0; padding: 0; }
+.stage { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 16px; padding-bottom: 16px; }
+.stage:last-child { padding-bottom: 0; }
+.stage:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 20px; bottom: -20px; width: 2px; background: var(--mantine-color-gray-3); }
+.stage[data-done]:not(:last-child)::before { background: var(--mantine-color-green-3); }
+.number { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin-top: 14px; border-radius: 50%; background: var(--mantine-primary-color-filled); color: white; font-size: 14px; font-weight: 700; line-height: 1; }
+.stage[data-done] .number { background: var(--mantine-color-green-7); }
+.card { min-width: 0; padding: 16px; border: 1px solid var(--mantine-color-gray-3); border-radius: var(--mantine-radius-lg); background: white; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; margin-top: 12px; }
+.tile { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--mantine-color-gray-3); border-radius: var(--mantine-radius-md); background: white; transition: border-color 150ms, background-color 150ms; }
+.icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; background: var(--mantine-color-primary-0); color: var(--mantine-primary-color-filled); }
+.label { flex: 1; min-width: 0; }
+.state { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--mantine-color-slate-6); }
+.state svg { flex-shrink: 0; }
+.arrow { flex-shrink: 0; color: var(--mantine-color-slate-5); }
+.tile[data-state='ada'] .state, .tile[data-state='selesai'] .state { color: var(--mantine-color-green-9); }
+.tile[data-state='proses'] .state { color: var(--mantine-color-orange-8); }
+.tile[data-next] { border-color: var(--mantine-primary-color-filled); background: var(--mantine-color-primary-0); }
+.tile[data-next] .icon { background: var(--mantine-primary-color-filled); color: white; }
+.tile[data-next] .state, .tile[data-next] .arrow { color: var(--mantine-primary-color-filled); }
+.tile[data-next] .state { font-weight: 600; }
+button.tile:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
+@media (hover: hover) { button.tile:hover { border-color: var(--mantine-primary-color-filled); } }
+@media (max-width: 480px) { .stage { gap: 10px; } .card { padding: 14px 12px; } }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }

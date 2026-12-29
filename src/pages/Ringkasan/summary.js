@@ -8,6 +8,9 @@ import { receivableSummary, salesAgingRows } from '@/pages/Penjualan/receivables
 // masih memakai contoh di data.js, karena buku besarnya memang belum ada.
 import { useMemo } from 'react';
 import { useData } from '@/lib/store.jsx';
+import { isNewSite } from '@/lib/site.js';
+import { accountBalances, balanceSheet, buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
+import { auditTrail, financialPosition } from './data.js';
 import { accounts } from '@/pages/DaftarAkun/accounts.js';
 import { isPostable, TODAY } from '@/pages/Penjualan/data.js';
 import { allPayments, cashReceived } from '@/pages/Penjualan/payments.js';
@@ -42,7 +45,22 @@ const monthLabel = (key) => {
   return `${MONTHS[m - 1]} ${String(y).slice(2)}`;
 };
 
-export function buildSummary(sales, contactsById) {
+// Site baru tidak punya angka contoh: kas, posisi keuangan, dan jejak audit dibaca dari buku besarnya.
+function fromLedger(data) {
+  const ledger = buildLedger(data);
+  const t = balanceSheet(ledger, TODAY).totals;
+  const share = (n) => (t.aset > 0 ? Math.round((n / t.aset) * 1000) / 10 : 0);
+  return {
+    balances: accountBalances(ledger, TODAY),
+    position: {
+      assets: rupiah(t.aset), liabilities: rupiah(t.liab), equity: rupiah(t.ekuitas),
+      liabilitiesPct: share(t.liab), equityPct: share(t.ekuitas), workingCapital: rupiah(t.asetLancar - t.liabPendek),
+    },
+    audit: ledger.slice(-10).reverse().map((e) => ({ who: 'Finance', no: `#${e.no}`, at: formatDate(e.date) })),
+  };
+}
+
+export function buildSummary(sales, contactsById, own = null) {
   // Dasar yang sama dengan kartu statistik di halaman Faktur: draf belum menagih,
   // faktur batal berhenti menagih.
   const terbit = sales.filter((s) => !['draft', 'cancelled'].includes(statusOf(s)));
@@ -112,7 +130,7 @@ export function buildSummary(sales, contactsById) {
     }));
 
   // --- kas & bank dari COA (akun induk tidak ikut, lihat B5) ----------------------
-  const kas = accounts.filter((a) => a.bankCash && isPostable(a));
+  const kas = accounts.filter((a) => a.bankCash && isPostable(a)).map((a) => (own ? { ...a, balance: own.balances[a.code] ?? 0 } : a));
   const kasPositif = sum(kas.filter((a) => a.balance > 0), (a) => a.balance);
   const cashAccounts = [...kas]
     .sort((a, b) => b.balance - a.balance)
@@ -190,10 +208,12 @@ export function buildSummary(sales, contactsById) {
       rows: agingRows,
     },
     cashAccounts,
+    position: own?.position ?? financialPosition,
+    audit: own?.audit ?? auditTrail,
   };
 }
 
 export const useSummary = () => {
-  const { sales, contactsById } = useData();
-  return useMemo(() => buildSummary(sales, contactsById), [sales, contactsById]);
+  const data = useData();
+  return useMemo(() => buildSummary(data.sales, data.contactsById, isNewSite ? fromLedger(data) : null), [data]);
 };

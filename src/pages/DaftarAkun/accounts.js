@@ -2,6 +2,8 @@
 // Termasuk akun tambahan prototipe 3-10003 Modal Disetor dan 7-10004 Pembulatan. Akun induk (parent: null) dan sub-akun (parent: kode induk). Urutan mengikuti aslinya.
 // normal: posisi saldo; locked: dikunci periode tutup buku; allUsers: false = akses terbatas.
 
+import { siteKey } from '@/lib/site.js';
+
 export const accountCategories = [
   'Kas & Bank',
   'Akun Piutang',
@@ -2692,9 +2694,9 @@ export const accounts = [
 
 // --- Akun yang ditambahkan pengguna (form dan impor Excel) --------------------------------------
 // Disimpan di localStorage dan disisipkan ke `accounts`, jadi semua modul membaca satu daftar.
-const AKUN_KEY = 'proapps.akun.v1';
+const AKUN_KEY = siteKey('proapps.akun.v1');
 // Akun yang sudah ada lalu ditautkan ke induk baru: { kode sub-akun: kode induk }.
-const INDUK_KEY = 'proapps.akun.induk.v1';
+const INDUK_KEY = siteKey('proapps.akun.induk.v1');
 
 /** Kode → sub-akun langsungnya. */
 export const childrenByCode = (list = accounts) => {

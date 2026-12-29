@@ -1,6 +1,7 @@
 // Store data prototype bersama (belum ada backend). Disimpan di memori selama app terbuka,
 // sehingga perubahan di satu halaman (mis. kontak baru) langsung terlihat di halaman lain.
 import { useToday } from './today.js';
+import { demoOnly, isNewSite, siteKey } from './site.js';
 import { moveSaved, saveSampleAnchor, shiftSample, shiftSince } from './sampleDates.js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { seedContacts, seedGroups } from '@/pages/Kontak/data.js';
@@ -45,36 +46,38 @@ const DataContext = createContext(null);
 // Data contoh digeser ke bulan berjalan (lihat sampleDates.js). Setoran modal, saldo awal, stok awal,
 // dan aset lama tetap di tanggalnya supaya laporan tahunannya tidak berubah.
 const pbWritten = {
-  fppbj: fppbjWritten, pos: posWritten, receipts: receiptsWritten, invoices: invoicesWritten,
-  prs: prsWritten, returns: returnsWritten, vouchers: vouchersWritten,
+  fppbj: demoOnly(fppbjWritten), pos: demoOnly(posWritten), receipts: demoOnly(receiptsWritten), invoices: demoOnly(invoicesWritten),
+  prs: demoOnly(prsWritten), returns: demoOnly(returnsWritten), vouchers: demoOnly(vouchersWritten),
 };
+const additions = isNewSite ? {} : additionsWritten;
+const vendorsStart = demoOnly(vendorsSeed);
 const { fppbj: fppbjSeed, pos: posSeed, receipts: receiptsSeed, invoices: invoicesSeed, prs: prsSeed, returns: returnsSeed, vouchers: vouchersSeed } = shiftSample(pbWritten);
-const seedAdditions = shiftSample(additionsWritten);
+const seedAdditions = shiftSample(additions);
 // Dokumen tambahan ikut masuk data tersimpan saat halaman dimuat ulang, jadi ikut dikenali.
 const samplePb = (today) => shiftSample(Object.fromEntries(Object.entries(pbWritten).map(([key, docs]) => {
   const have = new Set(docs.map((d) => d.id));
-  return [key, [...docs, ...(additionsWritten[key] ?? []).filter((d) => !have.has(d.id))]];
+  return [key, [...docs, ...(additions[key] ?? []).filter((d) => !have.has(d.id))]];
 })), today);
 // Data Penjualan dibaca saat dipakai, bukan di sini: modulnya saling impor dengan store ini.
-const sampleSales = (today) => ({ sales: shiftSample(salesWritten, today), salesReturns: seedReturns });
-const sampleJournals = shiftSince(journalsWritten, '2026-07-01');
+const sampleSales = (today) => ({ sales: shiftSample(demoOnly(salesWritten), today), salesReturns: demoOnly(seedReturns) });
+const sampleJournals = shiftSince(demoOnly(journalsWritten), '2026-07-01');
 const journalsSeed = sampleJournals();
-const equityExamples = shiftSample(equityWritten);
+const equityExamples = shiftSample(demoOnly(equityWritten));
 const sampleStock = (today) => ({
-  moves: shiftSince(movesWritten, '2026-07-01')(today),
-  transfers: shiftSince(transfersWritten, '2026-07-01')(today),
-  opnames: shiftSince(opnamesWritten, '2026-07-01')(today),
+  moves: shiftSince(demoOnly(movesWritten), '2026-07-01')(today),
+  transfers: shiftSince(demoOnly(transfersWritten), '2026-07-01')(today),
+  opnames: shiftSince(demoOnly(opnamesWritten), '2026-07-01')(today),
 });
 const { moves: stockMovesSeed, transfers: stockTransfersSeed, opnames: stockOpnamesSeed } = sampleStock();
 const sampleAssets = (today) => ({
-  assets: shiftSince(assetsWritten, '2026-10-01', (a) => a.acqDate)(today),
-  bas: shiftSince(basWritten, '2026-10-01', (b) => b.eventDate)(today),
+  assets: shiftSince(demoOnly(assetsWritten), '2026-10-01', (a) => a.acqDate)(today),
+  bas: shiftSince(demoOnly(basWritten), '2026-10-01', (b) => b.eventDate)(today),
 });
 const { assets: assetsSeed, bas: basSeed } = sampleAssets();
 
 // Jurnal manual, transaksi Kas & Bank, dan saldo awal (lihat pages/KasBank/journals.js).
 // Jurnal contoh yang belum ada di data tersimpan ditambahkan; isian pengguna tidak ditimpa.
-const JURNAL_KEY = 'proapps.jurnal.v1';
+const JURNAL_KEY = siteKey('proapps.jurnal.v1');
 const localJournalSeed = [...journalsSeed, ...equityExamples];
 const exampleEntries = new Set(equityExamples);
 function loadJournals() {
@@ -93,16 +96,16 @@ function loadJournals() {
 
 // Master Produk & Jasa ikut disimpan di localStorage seperti data Pembelian, supaya
 // produk yang ditambahkan pengguna tidak hilang saat halaman dimuat ulang.
-const PRODUK_KEY = 'proapps.produk.v2';
+const PRODUK_KEY = siteKey('proapps.produk.v2');
 const produkSeed = {
-  products: seedProducts,
-  categories: productCategoriesSeed,
-  units: productUnitsSeed,
+  products: demoOnly(seedProducts),
+  categories: demoOnly(productCategoriesSeed),
+  units: demoOnly(productUnitsSeed),
 };
 
 // Master Gudang + saldo/riwayat stok. Saldo stok sengaja disimpan terpisah dari master
 // produk maupun master gudang: ia milik Mutasi Stok, dan dua menu itu membacanya.
-const SETTINGS_KEY = 'proapps.settings.v1';
+const SETTINGS_KEY = siteKey('proapps.settings.v1');
 
 function loadSettings() {
   try {
@@ -114,11 +117,11 @@ function loadSettings() {
   return defaultCompanySettings;
 }
 
-const GUDANG_KEY = 'proapps.gudang.v6';
+const GUDANG_KEY = siteKey('proapps.gudang.v6');
 const gudangSeed = {
-  warehouses: warehousesSeed,
-  logs: warehouseLogsSeed,
-  minimums: stockMinimumsSeed,
+  warehouses: demoOnly(warehousesSeed),
+  logs: demoOnly(warehouseLogsSeed),
+  minimums: demoOnly(stockMinimumsSeed),
   moves: stockMovesSeed,
   opnames: stockOpnamesSeed,
   transfers: stockTransfersSeed,
@@ -126,7 +129,7 @@ const gudangSeed = {
 };
 
 // Aset Tetap: register aset, berita acara, dan pengaturan dokumen BA.
-const ASET_KEY = 'proapps.aset.v1';
+const ASET_KEY = siteKey('proapps.aset.v1');
 const asetSeed = { assets: assetsSeed, bas: basSeed, settings: defaultBaSettings };
 function loadAset() {
   try {
@@ -139,7 +142,7 @@ function loadAset() {
 }
 
 // Anggaran laba rugi per tahun (Perencanaan Anggaran).
-const ANGGARAN_KEY = 'proapps.anggaran.v3';
+const ANGGARAN_KEY = siteKey('proapps.anggaran.v3');
 function loadBudgets() {
   try {
     const raw = JSON.parse(localStorage.getItem(ANGGARAN_KEY));
@@ -150,7 +153,7 @@ function loadBudgets() {
   return budgetsSeed;
 }
 
-const KONTAK_KEY = 'proapps.kontak.v1';
+const KONTAK_KEY = siteKey('proapps.kontak.v1');
 
 function loadKontak() {
   try {
@@ -159,14 +162,14 @@ function loadKontak() {
   } catch {
     /* abaikan: pakai data contoh */
   }
-  return { contacts: seedContacts, groups: seedGroups };
+  return { contacts: demoOnly(seedContacts), groups: demoOnly(seedGroups) };
 }
 
 // Mutasi satu barang bergeser bersama, supaya stok tidak keluar sebelum masuk.
 function loadGudang() {
   try {
     const raw = JSON.parse(localStorage.getItem(GUDANG_KEY));
-    if (Array.isArray(raw?.warehouses) && raw.warehouses.length)
+    if (Array.isArray(raw?.warehouses) && (raw.warehouses.length || isNewSite))
       return { ...gudangSeed, ...moveSaved(raw, sampleStock, (d) => d.productId) };
   } catch {
     /* abaikan: pakai data contoh */
@@ -190,7 +193,7 @@ const fixSaleAccount = (p) => (AKUN_JUAL_LAMA[p.id] && p.saleAccount === AKUN_JU
 function loadProduk() {
   try {
     const raw = JSON.parse(localStorage.getItem(PRODUK_KEY));
-    if (Array.isArray(raw?.products) && raw.products.length)
+    if (Array.isArray(raw?.products) && (raw.products.length || isNewSite))
       return {
         products: raw.products.map(fixBuyAccount).map(fixSaleAccount),
         categories: Array.isArray(raw.categories) ? raw.categories : productCategoriesSeed,
@@ -203,9 +206,9 @@ function loadProduk() {
 }
 
 // Data Pembelian disimpan di localStorage agar tidak hilang saat halaman dimuat ulang.
-const PB_KEY = 'proapps.pembelian.v21';
+const PB_KEY = siteKey('proapps.pembelian.v21');
 const pbSeed = {
-  vendors: vendorsSeed,
+  vendors: vendorsStart,
   paymentTerms: paymentTermsSeed,
   fppbj: fppbjSeed,
   pos: posSeed,
@@ -219,11 +222,11 @@ const pbSeed = {
 // belakangan (mis. email). Kolom yang hilang diisi ulang dari seed tanpa menimpa isian
 // pengguna, dan vendor contoh yang belum ada ikut ditambahkan.
 function mergeVendors(saved) {
-  if (!Array.isArray(saved)) return vendorsSeed;
-  const seed = Object.fromEntries(vendorsSeed.map((v) => [v.id, v]));
+  if (!Array.isArray(saved)) return vendorsStart;
+  const seed = Object.fromEntries(vendorsStart.map((v) => [v.id, v]));
   const merged = saved.map((v) => ({ ...seed[v.id], ...v }));
   const ids = new Set(merged.map((v) => v.id));
-  return [...merged, ...vendorsSeed.filter((v) => !ids.has(v.id))];
+  return [...merged, ...vendorsStart.filter((v) => !ids.has(v.id))];
 }
 
 // PO riwayat contoh dulu tidak punya permintaan. Data tersimpan dilengkapi: FPPBJ contoh yang
@@ -351,9 +354,9 @@ export function DataProvider({ children }) {
     return found && moveSaved(found, sampleSales);
   });
   const [sales, setSales] = useState(() => savedSales?.sales ?? sampleSales().sales);
-  const [orders, setOrders] = useState(() => shiftSample(ordersWritten));
-  const [quotes, setQuotes] = useState(() => shiftSample(quotesWritten));
-  const [salesReturns, setSalesReturns] = useState(savedSales?.salesReturns ?? seedReturns);
+  const [orders, setOrders] = useState(() => shiftSample(demoOnly(ordersWritten)));
+  const [quotes, setQuotes] = useState(() => shiftSample(demoOnly(quotesWritten)));
+  const [salesReturns, setSalesReturns] = useState(savedSales?.salesReturns ?? demoOnly(seedReturns));
   useEffect(() => saveCreditSales(sales, salesReturns), [sales, salesReturns]);
   // Modul Pembelian: semua dokumen dalam satu state agar tahap-tahapnya saling terhubung.
   const [pb, setPb] = useState(loadPb);

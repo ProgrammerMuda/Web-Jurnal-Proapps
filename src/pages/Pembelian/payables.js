@@ -6,7 +6,7 @@ export function payableRows(pb, asOf = TODAY) {
   const invoices = pb.invoices
     .filter(
       (inv) =>
-        inv.date <= asOf &&
+        (inv.opening?.date ?? inv.date) <= asOf &&
         !isPendingExpense(inv) &&
         !(isExpense(inv) && inv.bookedAt?.slice(0, 10) > asOf) &&
         !(inv.cancelled && (!inv.cancelledAt || inv.cancelledAt.slice(0, 10) <= asOf)),
@@ -38,7 +38,7 @@ export function payableRows(pb, asOf = TODAY) {
   };
   return invoices.flatMap((inv) => {
     const t = invTotals(inv, context);
-    const payment = inv.paidDirect ? t.total : (paid.get(inv.id) ?? 0);
+    const payment = inv.paidDirect ? t.total : (inv.opening?.paid ?? 0) + (paid.get(inv.id) ?? 0);
     const balance = t.total - payment;
     if (!balance) return [];
     const late = daysLate(inv.dueDate, asOf);

@@ -48,7 +48,7 @@ export const productAccounts = (productId) => {
 //   retur      : ke akun baris yang diretur, paling banyak sisa akun itu; lebihnya ke akun lain
 // Pembayaran / retur yang dibatalkan tidak mengubah sisa (jurnal dan pembaliknya saling
 // meniadakan); bagiannya dihitung dari piutang awal / baris returnya.
-function splitBy(amount, weights) {
+export function splitBy(amount, weights) {
   const codes = Object.keys(weights).filter((c) => weights[c] > 0);
   const total = codes.reduce((n, c) => n + weights[c], 0);
   const out = {};
@@ -73,7 +73,7 @@ export function receivableBase(sale) {
   // Faktur lama: yang sudah dibayar sebelum pindah ke Jurnal tidak ikut menjadi piutang.
   if (sale.opening) {
     const left = computeTotals(sale).total - sale.opening.paid;
-    return sale.opening.account ? { [sale.opening.account]: left } : splitBy(left, base);
+    return sale.opening.account ? { [sale.opening.account]: left } : splitBy(left, sale.opening.accounts ?? base);
   }
   return base;
 }

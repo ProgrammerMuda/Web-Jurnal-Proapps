@@ -1,5 +1,7 @@
 // Retur yang mendasari PR refund perlu tetap tersedia setelah halaman dimuat ulang.
-const key = 'proapps.penjualan.kredit.v1';
+import { siteKey } from '@/lib/site.js';
+
+const key = siteKey('proapps.penjualan.kredit.v1');
 export function loadCreditSales() {
   try {
     const data = JSON.parse(localStorage.getItem(key));

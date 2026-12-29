@@ -346,7 +346,7 @@ export default function SaleDetail({ sale, source, onBack, onPay, onCreateLink, 
         {sale.opening && status !== 'cancelled' && (
           <Alert variant="light" color="slate" radius="md" icon={<Notebook size={16} />} mt="md" title="Faktur lama">
             <Text fz="xs">
-              Piutangnya sudah tercatat di Saldo Awal pada akun {Object.keys(receivableBase(sale)).map(accountLabel).join(', ')}, jadi faktur ini
+              Piutangnya sudah tercatat {sale.migration ? `lewat migrasi ${sale.migration.no}` : 'di Saldo Awal'} pada akun {Object.keys(receivableBase(sale)).map(accountLabel).join(', ')}, jadi faktur ini
               tidak membuat jurnal.
               {sale.opening.paid > 0 && ` ${rupiah(sale.opening.paid)} sudah dibayar sebelum pindah ke Jurnal.`}
             </Text>

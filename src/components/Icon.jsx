@@ -82,6 +82,7 @@ export {
   Table,
   TrendUp,
   ArrowLeft,
+  ChatText,
   Check,
   Clock,
   Copy,

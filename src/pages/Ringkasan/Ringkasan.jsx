@@ -33,7 +33,7 @@ import {
   PaperPlaneTilt,
   ShieldCheck,
 } from '@/components/Icon.jsx';
-import { auditTrail, financialPosition, quickActions, rupiah } from './data.js';
+import { quickActions, rupiah } from './data.js';
 import { useSummary } from './summary.js';
 
 const workIcons = { shield: ShieldCheck, file: FileText, calendar: CalendarBlank };
@@ -463,8 +463,7 @@ function CashDistributionCard({ cashAccounts }) {
   );
 }
 
-function FinancialPositionCard() {
-  const p = financialPosition;
+function FinancialPositionCard({ position: p }) {
   const parts = [
     { label: 'Total Aset', value: p.assets, op: null },
     { label: 'Kewajiban', value: p.liabilities, op: '=' },
@@ -544,7 +543,7 @@ function FinancialPositionCard() {
   );
 }
 
-function AuditTrailCard() {
+function AuditTrailCard({ audit }) {
   return (
     <SectionCard
       title="Jejak Audit Buku Besar"
@@ -552,13 +551,14 @@ function AuditTrailCard() {
     >
       <ScrollArea h={290} type="always" offsetScrollbars>
         <Stack gap={0}>
-          {auditTrail.map((e, i) => (
+          {!audit.length && <Text fz="sm" c="slate.6">Belum ada jurnal.</Text>}
+          {audit.map((e, i) => (
             <Group key={e.no} gap="sm" align="flex-start" wrap="nowrap" pb="md" pos="relative">
               <Stack gap={0} align="center" style={{ alignSelf: 'stretch' }}>
                 <ThemeIcon variant="light" color="green" size={28} radius="xl">
                   <FileText size={14} />
                 </ThemeIcon>
-                {i < auditTrail.length - 1 && <Box flex={1} w={1} bg="slate.2" mt={2} />}
+                {i < audit.length - 1 && <Box flex={1} w={1} bg="slate.2" mt={2} />}
               </Stack>
               <Box>
                 <Text fz="xs" c="slate.9">
@@ -634,10 +634,10 @@ export default function Ringkasan() {
 
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         <CashDistributionCard cashAccounts={s.cashAccounts} />
-        <FinancialPositionCard />
+        <FinancialPositionCard position={s.position} />
       </SimpleGrid>
 
-      <AuditTrailCard />
+      <AuditTrailCard audit={s.audit} />
     </Stack>
   );
 }

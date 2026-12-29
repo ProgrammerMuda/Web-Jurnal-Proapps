@@ -89,7 +89,7 @@ export default function OpeningDetail({ doc, data, journals, showValue, canAppro
           {moves.length ? 'Stoknya sudah dikeluarkan lagi dan jurnalnya sudah dibalik.' : 'Pengajuan ditarik sebelum disetujui, jadi stok tidak pernah bertambah.'}
         </Callout>
       )}
-      {(waiting || approved) && showValue && <DoubleValueNote codes={filledInSaldoAwal(journals, doc.lines.map((l) => productOf(l.productId)).filter(Boolean))} />}
+      {(waiting || approved) && showValue && !doc.migration && <DoubleValueNote codes={filledInSaldoAwal(journals, doc.lines.map((l) => productOf(l.productId)).filter(Boolean))} />}
 
       <Section title="Barang di gudang" description={`${doc.lines.length} produk`}>
         <DataTable

@@ -18,6 +18,7 @@ import { productAccounts, saleJournals } from '@/pages/Penjualan/journal.js';
 import { asetLedger } from '@/pages/Aset/calc.js';
 import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
+import { bookable, migratedEntries } from '@/pages/SaldoAwal/migrated.js';
 import { JOURNAL_KIND } from '@/pages/KasBank/journals.js';
 
 export const accountsByCode = fromAccounts(() => Object.fromEntries(accounts.map((a) => [a.code, a])));
@@ -86,7 +87,7 @@ function pbContext(pb) {
   const byId = (list = []) => Object.fromEntries(list.map((d) => [d.id, d]));
   return {
     ...pb,
-    vendorsById: byId(pb.vendors),
+    vendorsById: byId([...(pb.invoices ?? []).map((i) => i.recipientSnapshot).filter(Boolean), ...(pb.vendors ?? [])]),
     posById: byId(pb.pos),
     receiptsById: byId(pb.receipts),
     invoicesById: byId(pb.invoices),
@@ -128,7 +129,8 @@ function pembelianEntries(rawPb, ctx) {
   // supaya laporan periode sebelum pembatalan tidak berubah. Faktur batal lama yang tidak
   // menyimpan tanggal pembatalannya tidak bisa ditempatkan, jadi keduanya tidak ikut.
   // Biaya yang belum disetujui belum berjurnal; biaya yang ditolak tidak pernah berjurnal.
-  (pb.invoices ?? []).filter((i) => (!i.cancelled || i.cancelledAt) && !isPendingExpense(i)).forEach((inv) => {
+  // Tagihan dari aplikasi lama dibukukan lewat Saldo Awal (SaldoAwal/migrated.js).
+  (pb.invoices ?? []).filter((i) => (!i.cancelled || i.cancelledAt) && !isPendingExpense(i) && !i.opening).forEach((inv) => {
     list.push(entry({
       id: `pb-inv-${inv.id}`,
       module: 'Pembelian',
@@ -245,6 +247,7 @@ function gudangEntries({ products = [] }, pricedMoves, skipReceipts, skipReturns
   return pricedMoves
     .filter((m) => !(m.type === 'receipt' && skipReceipts.has(m.sourceId)))
     .filter((m) => !(m.type === 'purchase_return' && skipReturns.has(m.sourceId)))
+    .filter((m) => !m.migration) // lihat SaldoAwal/migrated.js
     .map((m) => entry({
       id: `gd-${m.id}`,
       module: 'Gudang',
@@ -287,7 +290,7 @@ export function buildLedger(data) {
   const ctx = { stockMoves: data.stockMoves, products: data.products, pricedMoves };
   const pb = pembelianEntries(data.pb, ctx);
   const aset = asetLedger(data.aset, asetHash).map(entry);
-  const list = [...manualEntries(data.journals), ...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds), ...aset]
+  const list = [...manualEntries(bookable(data.journals)), ...migratedEntries(data, pricedMoves).map(entry), ...penjualanEntries(data), ...pb.list, ...gudangEntries(data, pricedMoves, pb.receiptIds, pb.returnIds), ...aset]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Nomor jurnal ("Jurnal Transaksi #17001") berurutan menurut tanggal jurnal, seperti nomor urut
   // di aplikasi produksi. Tautan memakai `id` (tetap), bukan nomor ini, karena dokumen bertanggal

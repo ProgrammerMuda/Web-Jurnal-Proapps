@@ -8,6 +8,7 @@ import { ArrowCounterClockwise, CheckCircle, ClockCounterClockwise, MagnifyingGl
 import ImportModal from '@/components/ImportModal.jsx';
 import NumberField from '@/components/NumberField.jsx';
 import { useData } from '@/lib/store.jsx';
+import { relink, saveApp } from '@/pages/Migrasi/apply.js';
 import { MAX_AMOUNT } from '@/pages/DaftarAkun/journalRules.js';
 import { buildLedger } from '@/pages/LaporanKeuangan/ledger.js';
 import { AccountLink, Stat } from '@/pages/LaporanKeuangan/StatementParts.jsx';
@@ -142,7 +143,8 @@ function PublishModal({ journal, date, values, onClose, onConfirm }) {
 }
 
 export default function SaldoAwal() {
-  const { journals, setJournals, pb } = useData();
+  const data = useData();
+  const { journals, setJournals, pb } = data;
   const journal = openingOf(journals);
   const published = isPublished(journal);
   const draft = journal?.draft;
@@ -201,7 +203,7 @@ export default function SaldoAwal() {
   };
   const confirm = () => {
     const next = publish(journals, date, values, personLabel(pb.role));
-    setJournals(next);
+    saveApp(data, relink({ ...data, journals: next })); // akun hutang dan piutang faktur lama ikut saldo yang baru
     const saved = openingOf(next);
     load({ date, values: valuesOf(saved.lines) });
     setModal(null);

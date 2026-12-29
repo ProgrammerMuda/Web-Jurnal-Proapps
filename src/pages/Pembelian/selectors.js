@@ -413,7 +413,7 @@ export function debtByVendor(pb, has = every) {
 // Nilai pembelian (DPP faktur, tanpa faktur uang muka dan pelepasan retensi) pada satu periode.
 export function purchasesIn(pb, has) {
   return liveInvoices(pb.invoices)
-    .filter((i) => !isExpense(i) && !isDpInvoice(i) && !isRetentionRelease(i) && has(i))
+    .filter((i) => !isExpense(i) && !isDpInvoice(i) && !isRetentionRelease(i) && !i.opening && has(i))
     .reduce((n, i) => n + invTotals(i, pb.calc).dpp, 0);
 }
 

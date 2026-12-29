@@ -320,7 +320,7 @@ export default function AsetDetail({ ctx, id }) {
 
             <Section divided flush icon={Calculator} title="Jurnal aset" description={journals.length ? `${journals.length} jurnal, terbaru di atas` : undefined}>
               {journals.length === 0 ? (
-                <Text fz="xs" c="slate.6" p="lg">{active ? 'Belum ada jurnal.' : a.source === 'pembelian' ? 'Jurnal perolehan ada di Pembelian; jurnal penyusutan dimulai setelah aset diaktifkan.' : 'Jurnal dibuat setelah aset diaktifkan.'}</Text>
+                <Text fz="xs" c="slate.6" p="lg">{active ? (a.migration ? 'Nilai perolehannya sudah tercatat lewat migrasi. Jurnal penyusutan menyusul.' : 'Belum ada jurnal.') : a.source === 'pembelian' ? 'Jurnal perolehan ada di Pembelian; jurnal penyusutan dimulai setelah aset diaktifkan.' : 'Jurnal dibuat setelah aset diaktifkan.'}</Text>
               ) : (
                 <>
                   {shownJournals.map((j, i) => (

@@ -30,6 +30,7 @@ import { formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { describe } from './BukuBesar.jsx';
 import { exportJournalCsv, exportJournalPdf, exportJournalXlsx } from './journalExport.js';
 import { accountsByCode, buildLedger } from './ledger.js';
+import OldJournals from './OldJournals.jsx';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
 import { AccountLink, MODULE_COLOR, money, num, Stat } from './StatementParts.jsx';
 
@@ -182,6 +183,7 @@ export default function JurnalUmum({ onBack }) {
       />
 
       <PeriodCard {...fieldProps} noCompare />
+      <OldJournals journals={data.journals ?? []} range={range} />
 
       {selisih !== 0 && (
         <Callout tone="warn" title="Debit dan kredit tidak sama">

@@ -152,7 +152,8 @@ export function assetJournals(asset, bas = []) {
   if (!asset.activatedAt || !asset.accounts) return [];
   const st = assetState(asset, bas);
   const out = [];
-  if (asset.source !== 'pembelian') {
+  // Nilai aset dari migrasi dibukukan lewat Saldo Awal (SaldoAwal/migrated.js), bukan per aset.
+  if (asset.source !== 'pembelian' && !asset.migration) {
     const date = asset.source === 'saldo_awal' ? asset.dep.recordDate : openDate(asset.acqDate, asset.activatedAt);
     out.push({
       id: `as-acq-${asset.id}`,

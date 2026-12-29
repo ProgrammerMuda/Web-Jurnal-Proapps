@@ -77,6 +77,7 @@ export function approveOpeningProblems(doc, data) {
 
 /** Yang menghalangi pembatalan dokumen yang sudah disetujui: barangnya harus masih utuh. */
 export function cancelOpeningProblems(doc, data) {
+  if (doc.migration) return ['Stok dari migrasi nilainya sudah termasuk di Saldo Awal. Perbaiki jumlahnya lewat Stok Opname'];
   const name = data.warehouses.find((w) => w.id === doc.warehouseId)?.name ?? 'Gudang';
   const frozen = frozenMessage(data.opnames, doc.warehouseId, name);
   if (frozen) return [frozen];

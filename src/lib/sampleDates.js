@@ -2,9 +2,10 @@
 // ke bulan berjalan supaya daftar "Bulan ini" selalu berisi: tanggal, nomor dokumen (/2026/11/ dan
 // /202611/), serta teks periode ("Oktober 2026"). Isi berkas data contohnya sendiri tidak berubah.
 import { TODAY } from './today.js';
+import { siteKey } from './site.js';
 
 const WRITTEN_ON = '2026-11-04';
-const ANCHOR_KEY = 'proapps.contoh.v1';
+const ANCHOR_KEY = siteKey('proapps.contoh.v1');
 const LONG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const SHORT = LONG.map((m) => (m === 'Agustus' ? 'Agu' : m.slice(0, 3)));
 const MONTH_TEXT = new RegExp(`\\b(?:(\\d{1,2}) )?(?:(${LONG.join('|')})(?: (20\\d{2}))?|(${SHORT.join('|')}) (20\\d{2}))\\b`, 'g');
