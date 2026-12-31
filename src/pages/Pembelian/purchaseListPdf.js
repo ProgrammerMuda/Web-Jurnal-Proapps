@@ -28,7 +28,7 @@ const VENDOR_NO = { 'NO. INVOICE VENDOR': 96, 'NO. TAGIHAN': 84 };
 
 export function purchaseListPdf(model) {
   const [strip, table] = model.blocks;
-  const period = [strip.cells[1].value, model.number, table.foot.length && 'Dalam rupiah']
+  const period = [strip.cells[1].value, model.filterText, model.number, table.foot.length && 'Dalam rupiah']
     .filter(Boolean)
     .join(' · ');
   // Sisakan ruang untuk tanggal, nomor referensi dan nominal sebelum membagi kolom teks.

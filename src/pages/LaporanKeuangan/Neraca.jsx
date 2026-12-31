@@ -32,6 +32,7 @@ import { Callout } from '@/pages/Pembelian/components.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { AccountLink, accountHref, Amount, anyNonZero, iso, LeadCell, MutationTable, num, NumHeads, numColCount, pct, Ratio, RowCells, Stat, times, moneyShort, withVals } from './StatementParts.jsx';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
 import { accountMutations, buildLedger, LABA_DITAHAN, profitBreakdown } from './ledger.js';
@@ -277,10 +278,12 @@ function StatementRow({ r, compare, phone, onToggle, onPick, range, months }) {
 export default function Neraca({ onBack }) {
   const data = useData();
   const phone = useMediaQuery('(max-width: 47.99em)');
-  const ledger = useMemo(
+  const book = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   // Filter sama dengan Laba Rugi; neraca memakai tanggal akhir periode sebagai tanggal posisinya.
   const { range, cmpRange, compare, months: monthCols, unit, fieldProps } = usePeriodFilter();
   const multi = !!monthCols;
@@ -288,9 +291,9 @@ export default function Neraca({ onBack }) {
   const months = monthCols?.map((m) => ({ ...m, label: formatDate(m.range[1]) }));
   const asOf = range[1];
   const cmpDate = cmpRange?.[1] ?? null;
-  const periodLine = multi
+  const periodLine = (multi
     ? `Posisi akhir ${unit === 'year' ? 'tahun' : 'bulan'}, ${formatDate(months[0].range[1])} s.d. ${formatDate(asOf)}`
-    : `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
+    : `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`) + tags.suffix;
 
   const net = useNonprofit();
   const title = net ? 'Laporan Posisi Keuangan' : 'Neraca';
@@ -309,7 +312,8 @@ export default function Neraca({ onBack }) {
   const warning = net ? fundReviewText(cols.map(c => ({ block: c.funds }))) : '';
   const issues = cols.flatMap(({ asOf: date, unmapped, negativeCash }) => [
     ...unmapped.map(a => `Belum masuk total · ${a.code || a.name} · ${formatDate(date)} · Rp ${num(a.balance)}`),
-    ...negativeCash.map(a => `Saldo negatif · ${a.code} ${a.name} · ${formatDate(date)} · Rp ${num(a.debit - a.credit)}`),
+    // Saldo per tag hanya sebagian transaksi rekening, jadi minus di sini bukan kesalahan.
+    ...(tags.active ? [] : negativeCash).map(a => `Saldo negatif · ${a.code} ${a.name} · ${formatDate(date)} · Rp ${num(a.debit - a.credit)}`),
   ]);
   const tree = useMemo(() => buildTree(cols, multi), [cols, multi]);
 
@@ -397,7 +401,7 @@ export default function Neraca({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} />
+      <PeriodCard {...fieldProps} tagField={tags.field} />
 
       {draft && <FormModal opened onClose={() => setDraft(null)} title="Rekening dan uang jaminan"
         subtitle="Pengaturan Neraca Nirlaba tersimpan di browser ini dan berlaku untuk semua periode."
@@ -427,11 +431,11 @@ export default function Neraca({ onBack }) {
         <Callout tone="warn" title="Periksa akun">
           {issues.map((issue, i) => <div key={i}>{issue}</div>)}
           {cols.some(c => c.unmapped.length > 0) && <div>Periksa kategori akun yang belum masuk total di Daftar Akun.</div>}
-          {cols.some(c => c.negativeCash.length > 0) && <div>Periksa saldo awal dan transaksi kas. Saldo negatif tetap tercatat di aset.</div>}
+          {!tags.active && cols.some(c => c.negativeCash.length > 0) && <div>Periksa saldo awal dan transaksi kas. Saldo negatif tetap tercatat di aset.</div>}
         </Callout>
       )}
 
-      {bs.overdrafts.length > 0 && (
+      {bs.overdrafts.length > 0 && !tags.active && (
         <Callout tone="info" title={`${bs.overdrafts.length} rekening bank bersaldo minus disajikan sebagai cerukan`}>
           {bs.overdrafts.map((o) => `${o.name} ${rupiah(o.balance)}`).join(', ')} bersaldo kredit per {formatDate(asOf)}, jadi dicatat sebagai Cerukan Bank di Liabilitas jangka pendek, bukan aset minus. Saldo akunnya tidak berubah; periksa apakah ada penerimaan atau saldo awal yang belum dicatat.
         </Callout>

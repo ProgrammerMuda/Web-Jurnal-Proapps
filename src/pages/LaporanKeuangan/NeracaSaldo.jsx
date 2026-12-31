@@ -30,6 +30,7 @@ import { TODAY } from '@/pages/Penjualan/data.js';
 import { addDays, formatDate, rupiahShort } from '@/pages/Penjualan/utils.js';
 import { buildLedger, trialBalance } from './ledger.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
 import { AccountLink, accountHref, LeadCell, money, num, Stat, moneyShort } from './StatementParts.jsx';
 
@@ -121,10 +122,12 @@ function StatementRow({ r, phone, range }) {
 export default function NeracaSaldo({ onBack }) {
   const data = useData();
   const phone = useMediaQuery('(max-width: 47.99em)');
-  const ledger = useMemo(
+  const book = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   const { range, fieldProps } = usePeriodFilter();
 
   const [mode, setMode] = useState('rinci');
@@ -136,7 +139,7 @@ export default function NeracaSaldo({ onBack }) {
   const tb = useMemo(() => trialBalance(ledger, range[0], range[1], { all: !hideZero }), [ledger, range[0], range[1], hideZero]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = tb.totals;
   const rows = flatten(tb, { mode: q ? 'rinci' : mode, hideZero, q });
-  const periodLine = rangeText(range);
+  const periodLine = rangeText(range) + tags.suffix;
   const seimbang = ['open', 'move', 'close'].every((k) => Math.round(tb.selisih[k]) === 0);
   // Selisih terbesar dari ketiga pasang kolom, untuk angka besar di kartu Keseimbangan.
   const worst = Object.values(tb.selisih).reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
@@ -186,7 +189,7 @@ export default function NeracaSaldo({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} noCompare />
+      <PeriodCard {...fieldProps} tagField={tags.field} noCompare />
 
       {!seimbang && (
         <Callout tone="warn" title="Debit dan kredit tidak sama">

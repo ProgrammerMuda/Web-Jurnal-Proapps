@@ -8,11 +8,12 @@ import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls, Scales } from '@/
 import { COMPANY } from '@/lib/company.js';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { formatDate } from '@/pages/Penjualan/utils.js';
-import { compare, DEFAULT_THRESHOLD, MONTHS, periodLabel } from '@/pages/Anggaran/budget.js';
+import { actualsByMonth, compare, DEFAULT_THRESHOLD, MONTHS, periodLabel } from '@/pages/Anggaran/budget.js';
 import { BudgetStatement } from '@/pages/Anggaran/ui.jsx';
 import { currentMonthOf, THIS_YEAR, useBudget } from '@/pages/Anggaran/useBudget.js';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx } from './statementExport.js';
 import { num } from './StatementParts.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 
 const RESULTS = {
   hpp: ['labaKotor', 'Laba kotor'],
@@ -22,7 +23,11 @@ const RESULTS = {
 
 export default function LabaRugiAnggaran({ onBack }) {
   const [year, setYear] = useState(THIS_YEAR);
-  const { actuals, budget: b, years } = useBudget(year);
+  const { ledger, budget: b, years } = useBudget(year);
+  // Anggaran disusun per akun, tidak per tag: hanya realisasinya yang mengikuti filter.
+  const tags = useTagFilter(ledger);
+  const actuals = useMemo(() => actualsByMonth(tags.ledger, year, TODAY), [tags.ledger, year]);
+  const tagNote = tags.active ? 'Filter tag hanya menyaring realisasi. Anggaran tetap untuk seluruh transaksi.' : '';
   const currentMonth = currentMonthOf(year);
   const [period, setPeriod] = useState({ mode: 'ytd', month: Math.max(0, currentMonth) });
   const [showOriginal, setShowOriginal] = useState(false);
@@ -47,11 +52,11 @@ export default function LabaRugiAnggaran({ onBack }) {
       filename: `laba-rugi-anggaran-${year}-${period.mode}-${String(period.month + 1).padStart(2, '0')}.${format}`,
       title: 'Laba Rugi Anggaran',
       company: COMPANY.name,
-      period: `${pLabel} · Anggaran Revisi ${b.revision}`,
+      period: `${pLabel} · Anggaran Revisi ${b.revision}${tags.suffix}`,
       headers: ['Kode', 'Akun', 'Realisasi', 'Anggaran', 'Selisih', '%'],
       compare: true,
       lines,
-      footnote: `Selisih = realisasi − anggaran. Untuk beban, selisih positif berarti melewati anggaran. Realisasi dari jurnal yang diposting s.d. ${formatDate(TODAY)}. Diekspor ${formatDate(TODAY)}.`,
+      footnote: `${tagNote && `${tagNote} `}Selisih = realisasi − anggaran. Untuk beban, selisih positif berarti melewati anggaran. Realisasi dari jurnal yang diposting s.d. ${formatDate(TODAY)}. Diekspor ${formatDate(TODAY)}.`,
       num,
     };
     if (format === 'pdf') exportStatementPdf(spec);
@@ -105,6 +110,7 @@ export default function LabaRugiAnggaran({ onBack }) {
               allowDeselect={false}
               onChange={(v) => setPeriod((p) => ({ ...p, month: Number(v) }))}
             />
+            {tags.control({ w: { base: '100%', sm: 280 } })}
           </Group>
           {b?.revision > 1 && <Switch size="sm" label="Tampilkan anggaran awal" checked={showOriginal} onChange={(e) => setShowOriginal(e.currentTarget.checked)} />}
         </Group>
@@ -117,8 +123,9 @@ export default function LabaRugiAnggaran({ onBack }) {
       ) : (
         <Card withBorder radius="lg" padding={0} bg="white">
           <Box px="lg" py="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
-            <Text fw={700} fz="sm" c="slate.9">{COMPANY.name} · {pLabel}</Text>
+            <Text fw={700} fz="sm" c="slate.9">{COMPANY.name} · {pLabel}{tags.suffix}</Text>
             <Text fz="xs" c="slate.6">Anggaran Revisi {b.revision}, berlaku sejak {formatDate(b.activeAt)}. Selisih + berarti menguntungkan dibanding anggaran.</Text>
+            {tagNote && <Text fz="xs" c="slate.6">{tagNote}</Text>}
           </Box>
           <BudgetStatement cmp={cmp} threshold={threshold} showOriginal={showOriginal} />
         </Card>

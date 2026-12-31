@@ -31,6 +31,7 @@ import { addDays, formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { buildLedger, generalLedger } from './ledger.js';
 import { exportLedgerCsv, exportLedgerPdf, exportLedgerXlsx } from './ledgerExport.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { AccountLink, money, num, Stat } from './StatementParts.jsx';
 
 const HEAD = ['Tanggal', 'No. Jurnal', 'Keterangan', 'Debit', 'Kredit', 'Saldo'];
@@ -140,10 +141,12 @@ function AccountBlock({ a, range, collapsed, onToggle }) {
 
 export default function BukuBesar({ onBack }) {
   const data = useData();
-  const ledger = useMemo(
+  const book = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   const { range, fieldProps } = usePeriodFilter();
   const [hideEmpty, setHideEmpty] = useState(true);
   const [query, setQuery] = useState('');
@@ -157,7 +160,7 @@ export default function BukuBesar({ onBack }) {
   const shownKeys = groups.flatMap((g) => g.accounts.map((a) => a.key));
   const allCollapsed = shownKeys.length > 0 && shownKeys.every((k) => collapsed.has(k));
   const selisih = Math.round(gl.totals.debit - gl.totals.credit);
-  const periodLine = rangeText(range);
+  const periodLine = rangeText(range) + tags.suffix;
   const toggle = (key) => setCollapsed((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const exportAs = (format) => {
@@ -204,7 +207,7 @@ export default function BukuBesar({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} noCompare />
+      <PeriodCard {...fieldProps} tagField={tags.field} noCompare />
 
       {selisih !== 0 && (
         <Callout tone="warn" title="Debit dan kredit tidak sama">
@@ -215,8 +218,8 @@ export default function BukuBesar({ onBack }) {
       <Card withBorder radius="lg" padding={0} bg="white">
         <Box className="bs-stats">
           <Stat label="Akun bertransaksi" value={`${active} akun`} delta={`dari ${all.length} akun bersaldo atau bermutasi`} />
-          <Stat label="Total mutasi debit" value={rupiah(gl.totals.debit)} delta={gl.count ? `${gl.count} jurnal · ${periodLine}` : 'Belum ada jurnal'} />
-          <Stat label="Total mutasi kredit" value={rupiah(gl.totals.credit)} delta={periodLine} />
+          <Stat label="Total mutasi debit" value={rupiah(gl.totals.debit)} delta={gl.count ? `${gl.count} jurnal · ${rangeText(range)}` : 'Belum ada jurnal'} />
+          <Stat label="Total mutasi kredit" value={rupiah(gl.totals.credit)} delta={rangeText(range)} />
           <Stat
             label="Keseimbangan"
             value={selisih === 0 ? 'Seimbang' : `Selisih ${rupiah(Math.abs(selisih))}`}

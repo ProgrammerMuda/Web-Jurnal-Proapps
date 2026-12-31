@@ -8,10 +8,10 @@ import { formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { bookable } from '@/pages/SaldoAwal/migrated.js';
 import { accountsByCode } from './ledger.js';
 
-export default function OldJournals({ journals, range }) {
+export default function OldJournals({ journals, range, match }) {
   const [open, setOpen] = useState(false);
   const kept = new Set(bookable(journals));
-  const old = journals.filter((j) => !kept.has(j) && j.date >= range[0] && j.date <= range[1]).sort((a, b) => a.date.localeCompare(b.date));
+  const old = journals.filter((j) => !kept.has(j) && match(j) && j.date >= range[0] && j.date <= range[1]).sort((a, b) => a.date.localeCompare(b.date));
   if (!old.length) return null;
   return (
     <Callout tone="info" title={`${old.length.toLocaleString('id-ID')} jurnal lama sudah termasuk di Saldo Awal`}>

@@ -39,7 +39,8 @@ export function reportHeadRows({ company = COMPANY.name, title, period, ncol, se
   rule('thin', BORDER);
   rows.push({ height: 8, cells: [] });
   full(String(title).toUpperCase(), { bold: true, size: 15, color: PRIMARY, align: 'center' }, 26);
-  full(period, { bold: true, size: 10, color: INK, align: 'center' }, 18);
+  const lines = frozen ? 1 : Math.ceil(String(period).length / 90);
+  full(period, { bold: true, size: 10, color: INK, align: 'center', ...(lines > 1 ? { wrap: true } : {}) }, 5 + lines * 13);
   rule('medium', PRIMARY);
   rows.push({ height: 10, cells: [] });
   return { rows, merges };

@@ -15,6 +15,7 @@ const percent = (v, total) =>
 const file = (r) => 'umur-' + r.kind + '-' + r.asOf;
 const rp = (v) => (round2(v) ? 'Rp ' + num(v) : 'Rp 0,00');
 const check = (r) =>
+  r.tagText ? r.tagText + '. Total per tag tidak dicocokkan dengan buku besar.' :
   'Saldo ' + r.accountLabel + ' di buku besar per ' + formatDate(r.asOf) + ' ' + rp(r.book) + (r.diff ? '  |  Selisih ' + rp(r.diff) : '  |  Cocok');
 // ---------------------------------------------------------------------------------------------
 // Excel dan CSV mengikuti susunan PDF di bawah (agingPdf): halaman pertama berisi ringkasan per
@@ -55,7 +56,7 @@ function layout(report) {
   if (report.retention != null) notes.push('Hutang retensi (di luar umur): ' + rp(report.retention));
   const totals = matrix(report.rows);
   return {
-    period: 'Per ' + formatDate(report.asOf) + ' (Dinyatakan dalam Rupiah)',
+    period: 'Per ' + formatDate(report.asOf) + ' (Dinyatakan dalam Rupiah)' + (report.tagText && ' · ' + report.tagText),
     summaryHead: [report.partyLabel, ...BUCKETS.map((b) => b.label), 'Total'],
     detailHead: [
       'No. faktur',

@@ -2,11 +2,15 @@
 // sel angka tabel laporan, kartu statistik & rasio, dan tabel mutasi jurnal di modal rincian akun.
 import { Anchor, Badge, Box, Group, Stack, Table, Text } from '@mantine/core';
 import { formatDate, rupiah, rupiahShort } from '@/pages/Penjualan/utils.js';
+import { tagQuery } from './tagHash.js';
 
 export const iso = (d) => d.toISOString().slice(0, 10);
 
-// Tautan ke halaman detail akun (Daftar Akun), membawa periode laporan bila ada.
-export const accountHref = (code, range) => `#daftar-akun/${encodeURIComponent(code)}${range ? `?from=${range[0]}&to=${range[1]}` : ''}`;
+// Tautan ke halaman detail akun (Daftar Akun), membawa periode dan tag laporan bila ada.
+export const accountHref = (code, range) => {
+  const query = `${range ? `&from=${range[0]}&to=${range[1]}` : ''}${tagQuery()}`;
+  return `#daftar-akun/${encodeURIComponent(code)}${query && `?${query.slice(1)}`}`;
+};
 
 // Nama akun berwarna biru seperti di Daftar Akun; diklik membuka detail akun.
 export function AccountLink({ code, range, children, fz = 'sm', fw = 500 }) {

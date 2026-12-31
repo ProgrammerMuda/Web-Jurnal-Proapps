@@ -27,3 +27,56 @@
 .aging-matrix tfoot tr:first-child {
   font-weight: 700;
 }
+
+.aging-result {
+  transition: opacity 150ms ease-out;
+}
+.aging-result[data-pending] {
+  opacity: 0.55;
+}
+.aging-result .bs-stat {
+  padding: 0;
+}
+.aging-bucket {
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-gray-2);
+  border-radius: var(--mantine-radius-md);
+}
+/* Layar sempit: satu baris per kelompok. Layar lebar: lima kotak berjajar. */
+@media (max-width: 61.99em) {
+  .aging-bucket {
+    display: grid;
+    grid-template-columns: 1fr auto 72px;
+    align-items: center;
+    gap: 12px;
+  }
+  .aging-bucket-count {
+    text-align: right;
+  }
+}
+@media (min-width: 62em) {
+  .aging-bucket-value {
+    margin-top: 4px;
+  }
+}
+.aging-bucket:disabled {
+  cursor: default;
+}
+@media (hover: hover) {
+  .aging-bucket:not(:disabled):hover {
+    background: var(--mantine-color-slate-0);
+  }
+}
+.aging-bucket[aria-pressed='true'] {
+  background: var(--mantine-color-primary-0);
+  border-color: var(--mantine-color-primary-6);
+}
+.aging-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.aging-pager {
+  border-top: 1px solid var(--mantine-color-gray-2);
+}

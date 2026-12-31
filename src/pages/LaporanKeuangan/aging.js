@@ -34,11 +34,15 @@ export function groupsOf(rows, unit = false) {
     .sort((a, b) => b.values[5] - a.values[5]);
 }
 
-export function agingReport(data, ledger, asOf, kind) {
+// `tags` (opsional, dari useTagFilter): faktur disaring menurut tagnya. Buku besar tidak dipecah per
+// faktur, jadi pencocokannya hanya berlaku untuk laporan tanpa filter.
+export function agingReport(data, ledger, asOf, kind, tags) {
+  const tagged = !!tags?.active;
   const ar = kind === 'piutang';
   const contacts = data.contacts ?? [];
   const vendors = new Map((data.pb?.vendors ?? []).map((v) => [v.id, v]));
-  const source = ar ? salesAgingRows(data.sales, asOf) : payableRows(data.pb, asOf);
+  const source = (ar ? salesAgingRows(data.sales, asOf) : payableRows(data.pb, asOf))
+    .filter((r) => !tagged || tags.match(ar ? r.sale : r.inv));
   const rows = source
     .map((r) => {
       const doc = ar ? r.sale : r.inv;
@@ -74,7 +78,7 @@ export function agingReport(data, ledger, asOf, kind) {
   const book = ar
     ? glCheck({ ...data, postedLedger: ledger }, rows, asOf).ledger
     : codes.reduce((n, c) => n + (balances[c] ?? 0), 0);
-  const diff = Math.round((sumBalance(rows) - book) * 100) / 100;
+  const diff = tagged ? 0 : Math.round((sumBalance(rows) - book) * 100) / 100;
   let saldo = 0;
   const candidates = [];
   if (diff) {
@@ -97,10 +101,11 @@ export function agingReport(data, ledger, asOf, kind) {
     title: ar ? 'Umur Piutang' : 'Umur Hutang',
     partyLabel: ar ? 'Pelanggan' : 'Vendor',
     accountLabel: ar ? 'Piutang Usaha' : 'Hutang Usaha',
+    tagText: tagged ? tags.text : '',
     book,
     diff,
     candidates,
-    unbilled: ar ? null : (balances[AKUN.belumDitagih] ?? 0),
-    retention: ar ? null : (balances['2-10160'] ?? 0),
+    unbilled: ar || tagged ? null : (balances[AKUN.belumDitagih] ?? 0),
+    retention: ar || tagged ? null : (balances['2-10160'] ?? 0),
   };
 }

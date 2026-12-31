@@ -25,6 +25,7 @@ import { addDays, formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import { describe } from './BukuBesar.jsx';
 import { accountsByCode, balanceSheet, buildLedger, cashFlow, OVERDRAFT_CAT } from './ledger.js';
 import { PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import {
   AccountLink,
   moneyShort,
@@ -216,7 +217,9 @@ function cashInBalanceSheet(bs) {
 export default function ArusKas({ onBack }) {
   const data = useData();
   const settings = data.companySettings?.cashFlow;
-  const ledger = useMemo(() => buildLedger(data), [data]);
+  const book = useMemo(() => buildLedger(data), [data]);
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter();
   const multi = !!months;
   const [start, end] = range;
@@ -288,7 +291,7 @@ export default function ArusKas({ onBack }) {
   );
   const labelA = shortLabel(range);
   const labelB = cmpRange ? shortLabel(cmpRange) : null;
-  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}`;
+  const periodLine = `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}${tags.suffix}`;
   const labels = multi
     ? [...months.map((m) => m.label), 'Total periode']
     : [labelA, ...(compare ? [labelB] : [])];
@@ -337,7 +340,7 @@ export default function ArusKas({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} wideDates />
+      <PeriodCard {...fieldProps} tagField={tags.field} wideDates />
       {issues && (
         <Callout tone="warn" title="Periksa rekonsiliasi kas">
           Ada selisih saldo, akun perantara, atau transaksi yang perlu ditinjau.{' '}
@@ -364,7 +367,7 @@ export default function ArusKas({ onBack }) {
           onExport={exportAs}
         />
       )}
-      {t.closing < 0 && (
+      {t.closing < 0 && !tags.active && (
         <Callout tone="info" title="Kas akhir minus">
           Pengeluaran kas lebih besar dari kas yang tersedia, jadi kas akhir {moneyShort(t.closing)}
           . Biasanya karena saldo awal kas atau penerimaan belum dicatat; di Neraca rekening yang

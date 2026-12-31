@@ -32,6 +32,7 @@ import { exportJournalCsv, exportJournalPdf, exportJournalXlsx } from './journal
 import { accountsByCode, buildLedger } from './ledger.js';
 import OldJournals from './OldJournals.jsx';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { AccountLink, MODULE_COLOR, money, num, Stat } from './StatementParts.jsx';
 
 const HEAD = ['Tanggal', 'No. Jurnal', 'Akun', 'Keterangan', 'Debit', 'Kredit'];
@@ -106,10 +107,12 @@ function JournalBlock({ e, range }) {
 
 export default function JurnalUmum({ onBack }) {
   const data = useData();
-  const ledger = useMemo(
+  const book = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   const { range, fieldProps } = usePeriodFilter();
   const [query, setQuery] = useState('');
   const [module, setModule] = useState('all');
@@ -134,7 +137,7 @@ export default function JurnalUmum({ onBack }) {
   const unbalanced = inRange.filter((e) => Math.round(sum([e], 'debit') - sum([e], 'credit')) !== 0);
   const perModule = Object.fromEntries(MODULES.map((m) => [m, inRange.filter((e) => e.module === m).length]));
   const filtered = module !== 'all' || !!q;
-  const periodLine = rangeText(range);
+  const periodLine = rangeText(range) + tags.suffix;
   const visible = shown.slice(0, limit);
 
   const exportAs = (format) => {
@@ -182,8 +185,8 @@ export default function JurnalUmum({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} noCompare />
-      <OldJournals journals={data.journals ?? []} range={range} />
+      <PeriodCard {...fieldProps} tagField={tags.field} noCompare />
+      <OldJournals journals={data.journals ?? []} range={range} match={tags.match} />
 
       {selisih !== 0 && (
         <Callout tone="warn" title="Debit dan kredit tidak sama">
@@ -198,8 +201,8 @@ export default function JurnalUmum({ onBack }) {
             value={`${inRange.length} jurnal`}
             delta={inRange.length ? MODULES.filter((m) => perModule[m]).map((m) => `${m} ${perModule[m]}`).join(' · ') : 'Belum ada jurnal'}
           />
-          <Stat label="Total debit" value={rupiah(total.debit)} delta={periodLine} />
-          <Stat label="Total kredit" value={rupiah(total.credit)} delta={periodLine} />
+          <Stat label="Total debit" value={rupiah(total.debit)} delta={rangeText(range)} />
+          <Stat label="Total kredit" value={rupiah(total.credit)} delta={rangeText(range)} />
           <Stat
             label="Keseimbangan"
             value={selisih === 0 ? 'Seimbang' : `Selisih ${rupiah(Math.abs(selisih))}`}

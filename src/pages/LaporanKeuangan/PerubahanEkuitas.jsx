@@ -29,6 +29,8 @@ import { useData } from '@/lib/store.jsx';
 import { Callout } from '@/pages/Pembelian/components.jsx';
 import { formatDate } from '@/pages/Penjualan/utils.js';
 import { PeriodCard, rangeText, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
+import { tagQuery } from './tagHash.js';
 import { AccountLink, moneyShort, MutationTable, num, num0, Stat } from './StatementParts.jsx';
 import { buildLedger } from './ledger.js';
 import {
@@ -97,7 +99,7 @@ function MatrixBlock({ title, block, cols, onPick, showTitle, net }) {
         const clickable = r.kind === 'laba' || r.refs.length > 0;
         const open = () =>
           r.kind === 'laba'
-            ? (window.location.hash = `laporan/laba-rugi?from=${block.from}&to=${block.to}`)
+            ? (window.location.hash = `laporan/laba-rugi?from=${block.from}&to=${block.to}${tagQuery()}`)
             : onPick(r);
         const sub =
           r.kind === 'subtotal'
@@ -252,7 +254,7 @@ function SummaryTable({ columns, multi, onPick }) {
                     onClick={() =>
                       item.kind === 'laba'
                         ? (window.location.hash =
-                            'laporan/laba-rugi?from=' + current.from + '&to=' + current.to)
+                            'laporan/laba-rugi?from=' + current.from + '&to=' + current.to + tagQuery())
                         : onPick(item)
                     }
                   >
@@ -404,7 +406,9 @@ function RefsModal({ row, opened, onClose }) {
 
 export default function PerubahanEkuitas({ onBack }) {
   const data = useData();
-  const ledger = useMemo(() => buildLedger(data), [data]);
+  const book = useMemo(() => buildLedger(data), [data]);
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
   const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter();
   const net = useNonprofit();
   const [commercialView, setCommercialView] = useState('ringkas');
@@ -455,9 +459,9 @@ export default function PerubahanEkuitas({ onBack }) {
     ...(prev ? [{ key: 'cmp', label: rangeText(cmpRange), block: prev }] : []),
     { key: 'cur', label: rangeText(range), block },
   ];
-  const periodLine = months
+  const periodLine = (months
     ? `Per ${unit === 'year' ? 'tahun' : 'bulan'}, ${rangeText(range)}`
-    : `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`;
+    : `${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : ''}`) + tags.suffix;
   const warning = fundReviewText(blocks);
   const failed = [...blocks.map((b) => b.block), report].flatMap((b) =>
     b.checks.filter((c) => !c.ok),
@@ -477,6 +481,7 @@ export default function PerubahanEkuitas({ onBack }) {
       report,
       company: COMPANY.name,
       period: periodLine,
+      tagText: tags.suffix,
       blocks,
       cols,
       acc,
@@ -541,7 +546,7 @@ export default function PerubahanEkuitas({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps} />
+      <PeriodCard {...fieldProps} tagField={tags.field} />
 
       {failed.length > 0 && (
         <Callout tone="stop" title={net ? 'Periksa saldo aset neto dan hasil periode berjalan' : 'Laporan tidak cocok dengan Neraca atau Laba Rugi'}>
@@ -661,11 +666,9 @@ export default function PerubahanEkuitas({ onBack }) {
           <Text fz="sm" c="slate.7" ta="center">
             {view === 'ringkas'
               ? periodLine
-              : view === 'akun'
-                ? rangeText(range)
-                : blocks.length > 1
-                  ? periodLine
-                  : rangeText(range)}
+              : view === 'akun' || blocks.length === 1
+                ? rangeText(range) + tags.suffix
+                : periodLine}
           </Text>
           <Text fz="xs" c="slate.6">
             (Dinyatakan dalam Rupiah)

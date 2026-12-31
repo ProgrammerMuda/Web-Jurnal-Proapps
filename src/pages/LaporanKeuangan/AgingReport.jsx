@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, useTransition } from 'react';
 import {
   Anchor,
   Box,
@@ -6,6 +6,7 @@ import {
   Card,
   Group,
   Menu,
+  Pagination,
   Select,
   SimpleGrid,
   Stack,
@@ -14,8 +15,10 @@ import {
   TextInput,
   UnstyledButton,
 } from '@mantine/core';
+import { useDebouncedValue } from '@mantine/hooks';
+import DateField from '@/components/DateField.jsx';
 import { BackLink, FormModal, PageIntro } from '@/components/common.jsx';
-import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls, Notebook, Printer } from '@/components/Icon.jsx';
+import { CaretDown, DownloadSimple, FileCsv, FilePdf, FileXls, MagnifyingGlass, Notebook, Printer } from '@/components/Icon.jsx';
 import { BUCKETS } from '@/lib/aging.js';
 import { useData } from '@/lib/store.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
@@ -23,12 +26,45 @@ import { formatDate } from '@/pages/Penjualan/utils.js';
 import { buildLedger } from './ledger.js';
 import { agingReport, groupsOf, matrix, sumBalance } from './aging.js';
 import { agingCsv, agingExcel, downloadAgingPdf } from './agingExport.js';
+import { PRESETS } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { moneyShort, MutationTable, num, Stat } from './StatementParts.jsx';
 
 // Rupiah lengkap untuk teks cek (nol ditulis Rp 0,00, bukan "-"); kartu nol ditulis "–".
 const rp = (v) => (Math.round(v) ? `Rp ${num(v)}` : 'Rp 0,00');
 const short = (v) => (Math.round(v) ? moneyShort(v) : '–');
 import './aging.css';
+
+const PER_PAGE = 50;
+// Pilihan periodenya sama dengan laporan lain. Umur dihitung per tanggal akhir periode, seperti Neraca.
+const asOfDate = ({ preset, date }) => PRESETS.find((p) => p.value === preset)?.range?.[1] ?? date;
+
+// Lima kelompok umur: nilai dan jumlah fakturnya, diklik untuk menyaring tabel.
+function BucketPicker({ rows, active, onPick }) {
+  return (
+    <SimpleGrid cols={{ base: 1, md: 5 }} spacing="xs" mt="lg">
+      {BUCKETS.map((b) => {
+        const list = rows.filter((r) => r.bucket === b.key);
+        return (
+          <UnstyledButton
+            key={b.key}
+            className="aging-bucket"
+            aria-pressed={active === b.key}
+            disabled={!list.length}
+            onClick={() => onPick(active === b.key ? null : b.key)}
+          >
+            <Group gap={8} wrap="nowrap">
+              <Box className="aging-dot" bg={b.color} />
+              <Text fz="sm" c="slate.7">{b.label}</Text>
+            </Group>
+            <Text fz="md" fw={600} c="slate.9" className="aging-bucket-value bs-figure">{short(sumBalance(list))}</Text>
+            <Text fz="xs" c="slate.6" className="aging-bucket-count">{list.length} faktur</Text>
+          </UnstyledButton>
+        );
+      })}
+    </SimpleGrid>
+  );
+}
 
 function Cells({ values }) {
   return values.map((v, i) => (
@@ -58,25 +94,54 @@ function InvoiceRow({ row, flat }) {
 }
 function Report({ kind, onBack, onNavigate, data }) {
   const ar = kind === 'piutang';
-  // null = ikut hari ini
-  const [picked, setDate] = useState(null);
-  const date = picked ?? TODAY;
+  // `period` = isian yang tampil, `applied` = yang dihitung. Tanggal kosong, lewat hari ini, atau yang
+  // tahunnya belum selesai diketik (0202) tidak menghitung ulang; laporan tetap di tanggal terakhir yang sah.
+  const [applied, setApplied] = useState({ preset: 'month', date: '' });
+  const [period, setPeriod] = useState(applied);
+  const [pending, startTransition] = useTransition();
+  const date = asOfDate(applied);
+  const pickedDate = asOfDate(period);
+  const dateError = !pickedDate ? 'Isi tanggalnya' : pickedDate > TODAY ? 'Tanggal tidak boleh setelah hari ini' : null;
   const [mode, setMode] = useState('party');
-  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [query] = useDebouncedValue(search, 300);
+  const [bucket, setBucket] = useState(null);
+  const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState(new Set());
   const [vendor, setVendor] = useState(null);
   const [modal, setModal] = useState(false);
   const ledger = useMemo(() => buildLedger(data), [data]);
-  const report = useMemo(() => agingReport(data, ledger, date, kind), [data, ledger, date, kind]);
+  const tags = useTagFilter(ledger);
+  const { active, match, text } = tags;
+  const report = useMemo(
+    () => agingReport(data, ledger, date, kind, { active, match, text }),
+    [data, ledger, date, kind, active, match, text],
+  );
   const rows = report.rows.filter((r) =>
-    [r.party, r.number, r.unit].some((s) => s?.toLowerCase().includes(query.trim().toLowerCase())),
+    (!bucket || r.bucket === bucket) && [r.party, r.number, r.unit].some((s) => s?.toLowerCase().includes(query.trim().toLowerCase())),
   );
   const groups = groupsOf(rows, mode === 'unit');
   const totals = matrix(rows);
   const total = totals[5];
   const pct = (v) =>
     total ? ((100 * v) / total).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%' : '–';
-  const overdue = rows.filter((r) => r.late > 0);
+  const overdue = report.rows.filter((r) => r.late > 0);
+  const bucketLabel = BUCKETS.find((b) => b.key === bucket)?.label;
+  const narrowed = !!bucket || !!query.trim();
+  const list = mode === 'invoice' ? rows : groups;
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  const at = Math.min(page, pages);
+  const shown = list.slice((at - 1) * PER_PAGE, at * PER_PAGE);
+  const noun = mode === 'invoice' ? 'faktur' : mode === 'unit' ? 'unit' : report.partyLabel.toLowerCase();
+  function changePeriod(next) {
+    setPeriod(next);
+    const d = asOfDate(next);
+    if (!d || d < '2000-01-01' || d > TODAY) return;
+    startTransition(() => {
+      setApplied(next);
+      setPage(1);
+    });
+  }
   const options = [
     { value: 'party', label: report.partyLabel },
     { value: 'invoice', label: 'Faktur' },
@@ -131,53 +196,76 @@ function Report({ kind, onBack, onNavigate, data }) {
           </Group>
         }
       />
-      <Card withBorder radius="lg">
-        <Group align="flex-end">
-          <TextInput
-            type="date"
-            label="Per tanggal"
-            value={date}
-            max={TODAY}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v && v <= TODAY) setDate(v);
-            }}
-          />
-          <Select
-            label="Kelompokkan"
-            data={options}
-            value={mode}
-            allowDeselect={false}
-            onChange={setMode}
-          />
-          <TextInput
-            label="Cari"
-            placeholder="Nama atau no. faktur"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Anchor size="sm" href={ar ? '#penjualan/tab/receivables' : '#pembelian/tab/payables'}>
-            {ar ? 'Tagih dari Piutang Usaha' : 'Ajukan bayar dari Hutang Usaha'}
-          </Anchor>
+      <Card withBorder radius="lg" className="no-print">
+        <Group align="flex-start" gap="md">
+          <Box flex={{ base: '1 1 100%', sm: '0 1 400px' }} miw={0}>
+            <Text fz="sm" fw={500} c="slate.9" mb={6}>Per tanggal</Text>
+            <Group gap={8} align="flex-start">
+              <Select
+                flex="1 1 150px"
+                miw={0}
+                aria-label="Periode"
+                data={PRESETS.map(({ value, label }) => ({ value, label }))}
+                value={period.preset}
+                allowDeselect={false}
+                onChange={(preset) => changePeriod({ preset, date: pickedDate })}
+              />
+              <DateField
+                flex="1 1 150px"
+                miw={0}
+                aria-label="Per tanggal"
+                value={pickedDate}
+                max={TODAY}
+                error={dateError}
+                onChange={(e) => changePeriod({ preset: 'custom', date: e.currentTarget.value })}
+              />
+            </Group>
+          </Box>
+          {tags.field && <Box flex={{ base: '1 1 100%', sm: '0 1 280px' }} miw={0}>{tags.field}</Box>}
         </Group>
       </Card>
-      <Card withBorder radius="lg">
-        <SimpleGrid cols={{ base: 2, md: 4 }}>
-          <Stat label={'Total ' + kind} value={short(total)} />
+      <Card withBorder radius="lg" className="aging-result" data-pending={pending || undefined}>
+        <Text fz="sm" c="slate.6" mb="md" aria-live="polite">
+          {pending ? `Menghitung per ${formatDate(pickedDate)}…` : `Per ${formatDate(date)}${tags.suffix}`}
+        </Text>
+        <SimpleGrid cols={{ base: 2, sm: 3 }}>
+          <Stat label={'Total ' + kind} value={short(sumBalance(report.rows))} delta={report.rows.length + ' faktur'} />
           <Stat
             label="Lewat jatuh tempo"
             value={short(sumBalance(overdue))}
             delta={overdue.length + ' faktur'}
           />
-          <Stat
-            label="Lebih dari 90 hari"
-            value={short(totals[4])}
-            delta={pct(totals[4]) + ' dari total'}
-          />
-          <Stat label={report.partyLabel} value={new Set(rows.map((r) => r.partyId)).size} />
+          <Stat label={report.partyLabel} value={new Set(report.rows.map((r) => r.partyId)).size} />
         </SimpleGrid>
+        <BucketPicker rows={report.rows} active={bucket} onPick={(b) => { setBucket(b); setPage(1); }} />
       </Card>
-      <Card withBorder radius="lg" p={0}>
+      <Card withBorder radius="lg" p={0} className="aging-result" data-pending={pending || undefined}>
+        <Group px="md" py="sm" gap="sm" className="no-print">
+          <TextInput
+            aria-label="Cari"
+            placeholder="Cari nama atau no. faktur"
+            leftSection={<MagnifyingGlass size={16} />}
+            value={search}
+            onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }}
+            flex={{ base: '1 1 100%', sm: '0 1 280px' }}
+          />
+          <Select
+            aria-label="Kelompokkan"
+            data={options.map((o) => ({ ...o, label: `Per ${o.label.toLowerCase()}` }))}
+            value={mode}
+            allowDeselect={false}
+            onChange={(v) => { setMode(v); setPage(1); }}
+            w={170}
+          />
+          {bucket && (
+            <Button variant="default" size="compact-sm" radius="xl" onClick={() => { setBucket(null); setPage(1); }}>
+              Hapus saringan {bucketLabel}
+            </Button>
+          )}
+          <Anchor size="sm" ml="auto" href={ar ? '#penjualan/tab/receivables' : '#pembelian/tab/payables'}>
+            {ar ? 'Tagih dari Piutang Usaha' : 'Ajukan bayar dari Hutang Usaha'}
+          </Anchor>
+        </Group>
         <Box style={{ overflowX: 'auto' }}>
           <Table className="aging-matrix" miw={960} horizontalSpacing="md" verticalSpacing="sm">
             <Table.Thead>
@@ -195,8 +283,8 @@ function Report({ kind, onBack, onNavigate, data }) {
             </Table.Thead>
             <Table.Tbody>
               {mode === 'invoice'
-                ? rows.map((r) => <InvoiceRow key={r.id} row={r} flat />)
-                : groups.map((g) => (
+                ? shown.map((r) => <InvoiceRow key={r.id} row={r} flat />)
+                : shown.map((g) => (
                     <Fragment key={g.key}>
                       <Table.Tr onClick={() => toggle(g.key)} style={{ cursor: 'pointer' }}>
                         <Table.Td>
@@ -246,13 +334,13 @@ function Report({ kind, onBack, onNavigate, data }) {
                 <Table.Tr>
                   <Table.Td colSpan={7}>
                     <Text fw={600}>
-                      {query
-                        ? 'Tidak ada hasil pencarian'
-                        : 'Tidak ada ' + kind + ' per ' + formatDate(date)}
+                      {narrowed
+                        ? 'Tidak ada faktur yang cocok'
+                        : 'Tidak ada ' + kind + ' per ' + formatDate(date) + tags.suffix}
                     </Text>
                     <Text size="sm">
-                      {query
-                        ? 'Coba nama atau nomor faktur lain.'
+                      {narrowed
+                        ? 'Ubah pencarian atau kelompok umurnya.'
                         : 'Tidak ada faktur dengan sisa tagihan pada tanggal ini.'}
                     </Text>
                   </Table.Td>
@@ -275,7 +363,15 @@ function Report({ kind, onBack, onNavigate, data }) {
             </Table.Tfoot>
           </Table>
         </Box>
-        <Stack p="md" gap={5}>
+        {list.length > 0 && (
+          <Group justify="space-between" px="md" py="sm" className="aging-pager">
+            <Text fz="xs" c="slate.6">
+              Menampilkan {(at - 1) * PER_PAGE + 1}–{(at - 1) * PER_PAGE + shown.length} dari {list.length} {noun}
+            </Text>
+            {pages > 1 && <Pagination size="sm" radius="md" total={pages} value={at} onChange={setPage} />}
+          </Group>
+        )}
+        {!tags.active && !narrowed && <Stack p="md" gap={5}>
           <Group gap="xs">
             <Text c={report.diff ? 'red.8' : 'green.8'}>●</Text>
             <Text size="sm">
@@ -302,7 +398,7 @@ function Report({ kind, onBack, onNavigate, data }) {
               </Anchor>
             </Text>
           )}
-        </Stack>
+        </Stack>}
       </Card>
       <FormModal
         opened={!!vendor}
@@ -335,7 +431,7 @@ function Report({ kind, onBack, onNavigate, data }) {
       </FormModal>
       <div className="print-sheet">
         <h2>{report.title}</h2>
-        <p>Per {formatDate(date)} · Rupiah</p>
+        <p>Per {formatDate(date)} · Rupiah{tags.suffix}{bucketLabel && ` · ${bucketLabel}`}{query.trim() && ` · Pencarian: ${query.trim()}`}</p>
         <table>
           <thead>
             <tr>
@@ -361,10 +457,10 @@ function Report({ kind, onBack, onNavigate, data }) {
             </tr>
           </tbody>
         </table>
-        <p>
+        {!tags.active && <p>
           Saldo {report.accountLabel} di buku besar {rp(report.book)} ·{' '}
           {report.diff ? 'Selisih ' + rp(report.diff) : 'Cocok'}
-        </p>
+        </p>}
         {report.retention !== null && (
           <p>Hutang retensi (di luar umur): {rp(report.retention)}</p>
         )}

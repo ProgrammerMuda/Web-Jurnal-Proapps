@@ -4,21 +4,10 @@
 import { Badge, Group, MultiSelect, TagsInput } from '@mantine/core';
 import { Tag } from '@/components/Icon.jsx';
 import { useData } from '@/lib/store.jsx';
+import { cleanTags } from '@/lib/tags.js';
 import { DEFAULT_COLOR, sameName, savedTags } from '@/pages/Pengaturan/transactionMaster.js';
 
-// Rapikan: pisahkan di koma, buang spasi, kosong, dan duplikat (tanpa beda huruf besar-kecil).
-export function cleanTags(values) {
-  const seen = new Set();
-  return (values ?? []).flatMap((v) => String(v).split(',')).reduce((out, v) => {
-    const t = v.trim();
-    const key = t.toLocaleLowerCase('id-ID');
-    if (t && !seen.has(key)) {
-      seen.add(key);
-      out.push(t);
-    }
-    return out;
-  }, []);
-}
+export { cleanTags };
 
 // Semua tag yang pernah dipakai di dokumen-dokumen ini, urut abjad.
 export const tagsOf = (docs) => cleanTags(docs.flatMap((d) => d.tags ?? [])).sort((a, b) => a.localeCompare(b, 'id-ID'));

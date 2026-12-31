@@ -17,6 +17,7 @@ import { accountFamily, accountLedger, buildLedger } from '@/pages/LaporanKeuang
 import DateField from '@/components/DateField.jsx';
 import { TODAY } from '@/pages/Penjualan/data.js';
 import { PRESETS, rangeText } from '@/pages/LaporanKeuangan/PeriodFilter.jsx';
+import { useTagFilter } from '@/pages/LaporanKeuangan/tagFilter.jsx';
 import { AccountLink, accountHref, Amount, MutationTable, Stat } from '@/pages/LaporanKeuangan/StatementParts.jsx';
 import { addDays, formatDate, rupiah } from '@/pages/Penjualan/utils.js';
 import AccountActions from './AccountActions.jsx';
@@ -54,16 +55,23 @@ const goBack = () => {
 
 export default function AccountDetail({ code, initialRange }) {
   const data = useData();
-  const ledger = useMemo(
+  const allEntries = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(allEntries);
+  const { ledger } = tags;
   // Rentang tanggal transaksi: dari tautan laporan bila ada, selain itu bulan ini. Isian kosong
   // memakai batas bulan ini; tanggal yang terbalik ditukar untuk hitungan.
   const [rawRange, setRawRange] = useState(initialRange ?? PRESETS[0].range);
   const filled = rawRange.map((d, i) => d || PRESETS[0].range[i]);
   const range = filled[0] > filled[1] ? [filled[1], filled[0]] : filled;
-  const dateFilter = <DateRange value={rawRange} onChange={setRawRange} />;
+  const filters = (
+    <>
+      <DateRange value={rawRange} onChange={setRawRange} />
+      {tags.control({ w: { base: '100%', sm: 260 } })}
+    </>
+  );
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('journal');
   const acc = accounts.find((a) => a.code === code);
@@ -88,7 +96,7 @@ export default function AccountDetail({ code, initialRange }) {
 
   // Pernah dijurnal, di tanggal mana pun (bukan hanya di rentang filter): penentu boleh dihapus.
   const family = new Set(accountFamily(code));
-  const hasTx = ledger.some((e) => e.lines.some((l) => family.has(l.code)));
+  const hasTx = allEntries.some((e) => e.lines.some((l) => family.has(l.code)));
   // Akun kas & bank (bukan induk) punya tab tambahan untuk pekerjaan rekening bank.
   const isBank = acc.category === 'Kas & Bank';
   const parent = acc.parent ? accounts.find((a) => a.code === acc.parent) : null;
@@ -166,7 +174,7 @@ export default function AccountDetail({ code, initialRange }) {
       </Card>
 
       {subs.length > 0
-        ? <SubAccounts subs={subs} book={book} range={range} query={query} setQuery={setQuery} dateFilter={dateFilter} />
+        ? <SubAccounts subs={subs} book={book} range={range} query={query} setQuery={setQuery} filters={filters} />
         : (
         <Card withBorder radius="lg" padding={0} bg="white">
           {isBank && (
@@ -201,7 +209,7 @@ export default function AccountDetail({ code, initialRange }) {
               <Text fz="xs" c="slate.6">{book.count} jurnal · {rangeText(range)}</Text>
             </Box>
             <Group gap="sm" wrap="wrap" w={{ base: '100%', md: 'auto' }}>
-              {dateFilter}
+              {filters}
               <TextInput
                 size="sm"
                 radius="md"
@@ -212,7 +220,7 @@ export default function AccountDetail({ code, initialRange }) {
                 value={query}
                 onChange={(e) => setQuery(e.currentTarget.value)}
               />
-              <JournalExport acc={acc} range={range} rows={rows} book={book} query={query} />
+              <JournalExport acc={acc} range={range} rows={rows} book={book} query={query} tagText={tags.text} />
             </Group>
           </Group>
           <Box p="lg">
@@ -243,7 +251,7 @@ const openAccount = (href) => {
   window.scrollTo({ top: 0 });
 };
 
-function SubAccounts({ subs, book, range, query, setQuery, dateFilter }) {
+function SubAccounts({ subs, book, range, query, setQuery, filters }) {
   const q = query.trim().toLowerCase();
   const conv = (b, n) => n * b.sign * book.sign;
   const rows = subs
@@ -264,7 +272,7 @@ function SubAccounts({ subs, book, range, query, setQuery, dateFilter }) {
           <Text fz="xs" c="slate.6">{subs.length} sub-akun · {rangeText(range)} · klik nama akun untuk melihat jurnalnya</Text>
         </Box>
         <Group gap="sm" wrap="wrap" w={{ base: '100%', md: 'auto' }}>
-          {dateFilter}
+          {filters}
           <TextInput
             size="sm"
             radius="md"

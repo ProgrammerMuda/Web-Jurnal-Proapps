@@ -11,7 +11,7 @@ const filename = (id) => 'Jurnal-Transaksi-' + String(id).replace(/[^\w.-]+/g, '
 const amount = (label, span = 1) => ({ label, span, fmt: 'rp' });
 const sum = (rows, key) => Math.round(rows.reduce((s, r) => s + (r[key] || 0), 0) * 100) / 100;
 
-export function accountJournalModel({ acc, range, rows, book, query }) {
+export function accountJournalModel({ acc, range, rows, book, query, tagText }) {
   const [from, to] = range;
   const filtered = !!query.trim();
   const exportedAt = exportDate();
@@ -24,10 +24,10 @@ export function accountJournalModel({ acc, range, rows, book, query }) {
   // Pencarian hanya menyaring baris. Saldo tetap berasal dari buku besar lengkap.
   if (!filtered) data.unshift([addDays(from, -1), 'Saldo awal', '', '', '', book.opening]);
   const total = filtered
-    ? ['', 'Total hasil pencarian', 'Saldo mengikuti buku besar', sum(lines, 'debit'), sum(lines, 'credit'), '']
+    ? ['', 'Total hasil pencarian', tagText ? 'Saldo mengikuti jurnal bertag ini' : 'Saldo mengikuti buku besar', sum(lines, 'debit'), sum(lines, 'credit'), '']
     : [to, 'Saldo akhir', '', book.debit, book.credit, book.closing];
   return {
-    title: title.toUpperCase(), sheet: title, section: 'Daftar Akun', exportedAt,
+    title: title.toUpperCase(), sheet: title, section: 'Daftar Akun', exportedAt, filterText: tagText,
     number: acc.code + ' · ' + acc.name, footerRight: title + ' ' + acc.code,
     filename: filename([acc.code, from, to].join('-')), orientation: 'landscape',
     widths: [17, 39, 46, 24, 24, 24], numberWidth: 76, moneyWidth: 100,
@@ -35,6 +35,7 @@ export function accountJournalModel({ acc, range, rows, book, query }) {
       { type: 'strip', cells: [
         { label: 'JUMLAH BARIS', value: rows.length + ' baris' },
         { label: 'PERIODE', value: range.map(formatDate).join(' - ') },
+        ...(tagText ? [{ label: 'TAG', value: tagText.replace(/^Tag: /, '') }] : []),
         { label: 'DIEKSPOR PADA', value: formatDate(exportedAt) },
       ] },
       { type: 'table', head: 'fill', cols: [

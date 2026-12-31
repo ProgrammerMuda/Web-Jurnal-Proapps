@@ -34,6 +34,7 @@ import { buildLedger } from './ledger.js';
 import { commercialIncome, fundChoices, incomeByFund } from './incomePresentation.js';
 import { exportStatementCsv, exportStatementPdf, exportStatementXlsx, statementLines } from './statementExport.js';
 import { hashRange, PeriodCard, rangeText, shortLabel, usePeriodFilter } from './PeriodFilter.jsx';
+import { useTagFilter } from './tagFilter.jsx';
 import { AccountLink, accountHref, LeadCell, num, NumHeads, numColCount, pct, Ratio, RowCells, Stat, moneyShort, withVals } from './StatementParts.jsx';
 
 // --- Susunan laporan ----------------------------------------------------------------------------
@@ -143,10 +144,12 @@ const ratioText = (n, d) => {
 export default function LabaRugi({ onBack }) {
   const data = useData();
   const phone = useMediaQuery('(max-width: 47.99em)');
-  const ledger = useMemo(
+  const book = useMemo(
     () => buildLedger(data),
     [data.sales, data.salesReturns, data.pb, data.stockMoves, data.products, data.aset, data.journals, data.postedLedger], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const tags = useTagFilter(book);
+  const { ledger } = tags;
 
   const { range, cmpRange, compare, months, unit, fieldProps } = usePeriodFilter(hashRange() ?? undefined);
   const multi = !!months;
@@ -191,7 +194,7 @@ export default function LabaRugi({ onBack }) {
 
   const labelA = shortLabel(range);
   const labelB = cmpRange ? shortLabel(cmpRange) : null;
-  const periodLine = `${selectable ? fundLabel + " · " : ""}${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}`;
+  const periodLine = `${selectable ? fundLabel + " · " : ""}${rangeText(range)}${compare ? ` dibandingkan ${rangeText(cmpRange)}` : multi ? `, per ${unit === 'year' ? 'tahun' : 'bulan'}` : ''}${tags.suffix}`;
 
   const note = net && hasFunds ? 'Dana dengan pembatasan mencakup pendapatan dana cadangan serta jasa giro dan pajaknya yang ditandai di jurnal. Saldo awal dan transfer antardana tidak masuk pendapatan.' : '';
   const exportAs = (format) => {
@@ -248,7 +251,7 @@ export default function LabaRugi({ onBack }) {
         }
       />
 
-      <PeriodCard {...fieldProps}>
+      <PeriodCard {...fieldProps} tagField={tags.field}>
         {selectable && <Select label="Kelompok dana" mt="md" maw={320} data={fundChoices} value={fund} onChange={setSelection} allowDeselect={false} />}
       </PeriodCard>
 

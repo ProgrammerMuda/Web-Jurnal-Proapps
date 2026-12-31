@@ -214,6 +214,7 @@ export function asetLedger({ assets = [], bas = [] } = {}, href) {
       id: j.id,
       ...(a.source === 'saldo_awal' && j.kind === 'perolehan' ? { opening: true } : {}),
       module: 'Aset Tetap',
+      tags: a.tag ? [a.tag] : [],
       date: j.date,
       title: j.title,
       ref: j.ref,

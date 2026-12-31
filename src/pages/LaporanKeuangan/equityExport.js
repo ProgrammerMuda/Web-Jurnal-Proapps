@@ -246,8 +246,8 @@ function checksBox(w, block, period, warning) {
   w.y -= h + 12;
 }
 
-function appendixPage(w, { blocks, acc, range }) {
-  const period = `Lampiran · ${rangeText(range)}`;
+function appendixPage(w, { blocks, acc, range, tagText }) {
+  const period = `Lampiran · ${rangeText(range)}${tagText}`;
   w.newPage(period);
   w.add(text('Rincian per akun ekuitas', MARGIN, w.y, { size: 11, bold: true, color: R.primary }));
   w.y -= 18;

@@ -18,6 +18,7 @@ import { productAccounts, saleJournals } from '@/pages/Penjualan/journal.js';
 import { asetLedger } from '@/pages/Aset/calc.js';
 import { formatHash as asetHash } from '@/pages/Aset/routes.js';
 import { formatHash as penjualanHash } from '@/pages/Penjualan/routes.js';
+import { cleanTags } from '@/lib/tags.js';
 import { bookable, migratedEntries } from '@/pages/SaldoAwal/migrated.js';
 import { JOURNAL_KIND } from '@/pages/KasBank/journals.js';
 
@@ -61,13 +62,24 @@ function receiptSources(sale, returns, payment, line) {
   return { ...line, sourceWeights: Object.fromEntries(weights) };
 }
 
+// Tag jurnal mengikuti dokumen sumbernya. Dokumen yang menyelesaikan beberapa faktur sekaligus
+// (penerimaan, PV) hanya membawa tag yang dimiliki semua fakturnya, supaya nilai faktur lain tidak
+// ikut terhitung di tag itu.
+const tagKey = (t) => t.toLocaleLowerCase('id-ID');
+function sharedTags(invoices) {
+  const [first, ...rest] = invoices;
+  return (first?.tags ?? []).filter((t) => rest.every((i) => (i.tags ?? []).some((x) => tagKey(x) === tagKey(t))));
+}
+
 function penjualanEntries({ sales = [], salesReturns = [], contactsById }) {
   return sales.flatMap((sale) =>
     saleJournals(sale, salesReturns).map((j) => {
       const retur = j.id.startsWith('ret');
       const ret = retur ? salesReturns.find((r) => j.id.endsWith(r.id)) : null;
+      const payment = j.id.match(/^(?:void-)?pay-.*-(\d+)$/);
       return entry({
         id: `pj-${j.id}`,
+        tags: payment ? sale.payments[payment[1]]?.tags : sale.tags,
         module: 'Penjualan',
         party: contactsById?.[sale.customerId]?.displayName,
         date: j.date,
@@ -100,10 +112,15 @@ function pembelianEntries(rawPb, ctx) {
   const pb = pbContext(rawPb);
   const receiptIds = new Set();
   const list = [];
+  const billing = new Map();
+  (pb.invoices ?? []).filter((i) => !i.cancelled).forEach((i) =>
+    new Set((i.lines ?? []).map((l) => l.receiptId).filter(Boolean)).forEach((id) => billing.set(id, [...(billing.get(id) ?? []), i])));
   (pb.receipts ?? []).filter(receiptConfirmed).forEach((r) => {
     receiptIds.add(r.id);
+    const tags = sharedTags(billing.get(r.id) ?? []);
     list.push(entry({
       id: `pb-rc-${r.id}`,
+      tags,
       module: 'Pembelian',
       date: r.journalDate || r.date,
       title: r.kind === 'jasa' ? 'Penerimaan jasa' : 'Penerimaan barang',
@@ -116,6 +133,7 @@ function pembelianEntries(rawPb, ctx) {
     priceAdjustJournals(r, pb, ctx).forEach((g, i) => {
       list.push(entry({
         id: `pb-adj-${r.id}-${i}`,
+        tags,
         module: 'Pembelian',
         date: g.date,
         title: 'Penyesuaian harga penerimaan',
@@ -133,6 +151,7 @@ function pembelianEntries(rawPb, ctx) {
   (pb.invoices ?? []).filter((i) => (!i.cancelled || i.cancelledAt) && !isPendingExpense(i) && !i.opening).forEach((inv) => {
     list.push(entry({
       id: `pb-inv-${inv.id}`,
+      tags: inv.tags,
       module: 'Pembelian',
       date: inv.date,
       title: isExpense(inv) ? 'Biaya' : isDpInvoice(inv) ? 'Faktur uang muka' : 'Faktur pembelian',
@@ -144,6 +163,7 @@ function pembelianEntries(rawPb, ctx) {
     if (inv.cancelled) {
       list.push(entry({
         id: `pb-invx-${inv.id}`,
+        tags: inv.tags,
         module: 'Pembelian',
         date: inv.cancelledAt,
         title: isExpense(inv) ? 'Pembatalan biaya' : 'Pembatalan faktur',
@@ -160,8 +180,10 @@ function pembelianEntries(rawPb, ctx) {
     returnIds.add(ret.id);
     const lines = returnJournal(ret, pb, ctx);
     if (!lines.length) return;
+    const { tags } = pb.invoicesById[ret.invoiceId] ?? {};
     list.push(entry({
       id: `pb-rt-${ret.id}`,
+      tags,
       module: 'Pembelian',
       date: ret.date,
       title: 'Retur pembelian',
@@ -173,6 +195,7 @@ function pembelianEntries(rawPb, ctx) {
     if (refund.length) {
       list.push(entry({
         id: `pb-rf-${ret.id}`,
+        tags,
         module: 'Pembelian',
         date: ret.refund.date,
         title: 'Refund retur pembelian',
@@ -202,6 +225,7 @@ function pembelianEntries(rawPb, ctx) {
     const request = pb.prsById[v.prIds?.[0]];
     list.push(entry({
       id: `pb-pv-${v.id}`,
+      tags: sharedTags(lines.map((l) => l.debit && invByNumber[(l.memo ?? '').match(/^(?:Pelunasan|Uang muka) (\S+)$/)?.[1]]).filter(Boolean)),
       module: 'Pembelian',
       date: v.journalPostedAt || v.paidAt || v.date,
       title: request?.kind === 'refund' ? 'Refund kredit pelanggan' : 'Pembayaran vendor',
@@ -268,6 +292,7 @@ function manualEntries(journals = []) {
     .filter((j) => !j.voidedAt)
     .map((j) => entry({
       id: `ju-${j.id}`,
+      tags: j.tags,
       module: JOURNAL_KIND[j.kind]?.module ?? 'Jurnal Umum',
       date: j.date,
       title: j.memo ? `${JOURNAL_KIND[j.kind]?.label ?? 'Transaksi jurnal'} · ${j.memo}` : JOURNAL_KIND[j.kind]?.label ?? 'Transaksi jurnal',
@@ -295,7 +320,7 @@ export function buildLedger(data) {
   // Nomor jurnal ("Jurnal Transaksi #17001") berurutan menurut tanggal jurnal, seperti nomor urut
   // di aplikasi produksi. Tautan memakai `id` (tetap), bukan nomor ini, karena dokumen bertanggal
   // mundur menggeser urutannya.
-  return list.map((e, i) => ({ ...e, no: JOURNAL_NO_START + i, journalHref: journalPage(e) }));
+  return list.map((e, i) => ({ ...e, tags: cleanTags(e.tags), no: JOURNAL_NO_START + i, journalHref: journalPage(e) }));
 }
 
 const JOURNAL_NO_START = 17001;

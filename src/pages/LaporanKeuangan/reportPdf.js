@@ -53,10 +53,10 @@ export function reportHead({ title, period, page = PAGE, section = 'Laporan keua
   // karena dokumen transaksi bernomor; laporan tidak punya nomor dokumen.
   const center = MARGIN + W / 2;
   c += text(String(title).toUpperCase(), center, top - 80, { size: 16, bold: true, align: 'center', color: R.primary });
-  // Periode bisa panjang (pembanding, modul): dipotong ke dua baris.
-  const rows = wrap(period || '', W, 10).slice(0, 2);
+  // Periode bisa panjang (pembanding, modul, tag): turun ke baris berikutnya.
+  const rows = wrap(period || '', W, 10).slice(0, 5);
   rows.forEach((row, i) => { c += text(row, center, top - 98 - i * 13, { size: 10, bold: true, align: 'center', color: R.ink }); });
-  const ruleY = top - 113 - (rows.length > 1 ? 13 : 0);
+  const ruleY = top - 113 - Math.max(0, rows.length - 1) * 13;
   c += rect(MARGIN, ruleY, W, 1.6, R.primary);
   return { c, y: ruleY - 26 };
 }

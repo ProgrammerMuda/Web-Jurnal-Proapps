@@ -202,7 +202,7 @@ export function usePeriodFilter(initial) {
 // `noCompare`: laporan tanpa pembanding (Neraca Saldo) hanya menampilkan isian periode.
 // Saat "Per bulan" / "Per tahun", isian periode dikunci ke rentangnya dan sisi kanan berisi
 // pilihan bulan atau tahun.
-export function PeriodCard({ children, wideDates = false, preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, monthRaw, setMonthRaw, yearRaw, setYearRaw, months, noCompare = false }) {
+export function PeriodCard({ children, tagField, wideDates = false, preset, setPreset, rawRange, setCustomRange, cmpMode, setCmpMode, cmpRaw, setCmpCustom, monthRaw, setMonthRaw, yearRaw, setYearRaw, months, noCompare = false }) {
   const colMode = noCompare ? null : COLUMN_MODES[cmpMode];
   const monthly = !!colMode;
   return (
@@ -231,6 +231,7 @@ export function PeriodCard({ children, wideDates = false, preset, setPreset, raw
           onRange={(v) => { setCmpCustom(v); setCmpMode('custom'); }}
           disabled={cmpMode === 'none'}
         />}
+        {tagField}
       </SimpleGrid>
       {children}
     </Card>
